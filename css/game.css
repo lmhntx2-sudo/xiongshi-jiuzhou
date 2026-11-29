@@ -704,6 +704,7 @@ html, body { background: #3a4030; color: #f4f0e4; }
   box-shadow: 0 0 12px #ff8a30;
 }
 .flag { position: absolute; top: 0; left: 2px; background: #1a3a88; color: #fff; font-size: 10px; padding: 0 2px; font-style: normal; }
+.flag.foe { background: #8a2820; }
 .cell .stack { width: 42px; height: 28px; }
 .ftabs { bottom: 8px; }
 .ftabs .btn { min-height: 28px; }
@@ -711,8 +712,8 @@ html, body { background: #3a4030; color: #f4f0e4; }
 .mapveil .mapcard { pointer-events: auto; width: min(760px, 96vw); max-height: min(42dvh, 320px); }
 .node { background: rgba(40, 28, 16, 0.88); border-color: #c8b070; }
 #app { display: block; position: relative; overflow: hidden; background: #3a4030; }
-.stage { position: absolute; inset: 0; margin: 0; border: 0; background: #4a5238; }
-.canvas, .canvas.flash { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; }
+.stage { position: absolute; inset: 0; margin: 0; border: 0; background: #4a5238; display: block; }
+.stage > .canvas { position: absolute; inset: 0; width: auto; height: auto; max-width: none; max-height: none; aspect-ratio: auto; }
 .scene-svg { position: absolute; inset: 0; }
 .scene-svg .iso { width: 100%; height: 100%; display: block; }
 .hud { position: absolute; top: 0; left: 0; right: 0; z-index: 5; pointer-events: none; }
@@ -721,9 +722,9 @@ html, body { background: #3a4030; color: #f4f0e4; }
 .dock > * { pointer-events: auto; }
 .nav button { width: 52px; height: 38px; border-radius: 2px; background: linear-gradient(#5c5e54, #32342c); box-shadow: inset 1px 1px 0 #a09e8c, inset -1px -1px 0 #1a1c16; }
 .rounds .jewel { width: 58px; height: 58px; border-radius: 50%; font-size: 13px; }
-.cell.stackcell { background: transparent; border: 0; min-width: 72px; min-height: 64px; }
-.cell.stackcell .stack { width: 78px; height: 44px; }
-.grid3 { gap: 8px 14px; }
+.grids .cell, .cell.stackcell, .cell.empty { position: absolute; background: transparent; border: 0; box-shadow: none; width: 86px; min-height: 0; }
+.cell.stackcell .stack, .cell .stack { width: 78px; height: 44px; }
+.grid3 { position: relative; display: block; width: 280px; height: 220px; }
 .chatpeek { position: absolute; left: 8px; bottom: 8px; z-index: 3; width: min(280px, 36vw); text-align: left; background: rgba(12, 16, 12, 0.62); border: 1px solid #5c5e54; color: #e6e0d0; font-size: 12px; padding: 4px 8px; display: flex; flex-direction: column; gap: 2px; }
 .chatpeek span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .genrow { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 6px 8px; align-items: center; margin-bottom: 6px; padding: 4px; background: #32342e; border: 1px solid #5c5e54; }

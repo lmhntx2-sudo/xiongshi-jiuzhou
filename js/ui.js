@@ -323,16 +323,19 @@ function troopSprite(klass) {
 }
 
 function gridOf(units, last, mirror) {
-  const order = mirror ? [1, 4, 7, 2, 5, 8, 3, 6, 9] : [7, 4, 1, 8, 5, 2, 9, 6, 3];
+  const order = [7, 4, 1, 8, 5, 2, 9, 6, 3];
   return `<div class="grid3">${order.map((pos) => {
     const u = (units || []).find((one) => Number(one.pos) === pos);
-    if (!u) return `<div class="cell empty"></div>`;
+    if (!u) return "";
     const pct = Math.max(0, Math.round((u.hp / u.maxHp) * 100));
     const hit = last && last.targetId === (u.uid || u.id);
     const boom = hit && last.amount ? `<b class="float ${last.kind === "skill" || last.kind === "scheme" ? "skill" : ""}">${last.kind === "heal" ? "+" : "-"}${last.amount}</b>` : "";
     const slash = hit && last.kind !== "heal" && last.kind !== "miss" && last.kind !== "buff" ? `<i class="slash"></i>` : "";
     const flag = (u.name || "兵").slice(0, 1);
-    return `<div class="cell stackcell ${u.hp <= 0 ? "down" : ""} ${hit ? "hit" : ""}"><i class="flag">${esc(flag)}</i>${stackSvg(u.klass, mirror ? "foe" : "ally")}<b>${esc(u.name)}</b><div class="hp"><i style="width:${pct}%"></i></div>${boom}${slash}</div>`;
+    let col = pos <= 3 ? 2 : pos <= 6 ? 1 : 0;
+    if (mirror) col = 2 - col;
+    const row = [1, 4, 7].includes(pos) ? 0 : [2, 5, 8].includes(pos) ? 1 : 2;
+    return `<div class="cell stackcell ${u.hp <= 0 ? "down" : ""} ${hit ? "hit" : ""}" style="left:${col * 96}px;top:${row * 72}px"><i class="flag ${mirror ? "foe" : ""}">${esc(flag)}</i>${stackSvg(u.klass, mirror ? "foe" : "ally")}<b>${esc(u.name)}</b><div class="hp"><i style="width:${pct}%"></i></div>${boom}${slash}</div>`;
   }).join("")}</div>`;
 }
 
