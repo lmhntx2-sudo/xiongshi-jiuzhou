@@ -1,15 +1,16 @@
 import {
   BUILDINGS, CARAVAN_CITIES, FACTIONS, FORMATIONS, GENERAL, GENERALS, ITEM, ITEMS,
-  MAIN_QUESTS, MINES,   LEVY_EVENTS, NODES, NPC_FARMS, PLOTS, QUALITY, REGIONS, SKILLS, SLOTS, VASSALS,
-  portraitSrc, rankOf, rowOf,
+  LEVY_EVENTS, MAIN_QUESTS, MINES, NODES, NPC_FARMS, PLOTS, QUALITY, RANKS, REGIONS,
+  SKILLS, SLOTS, VASSALS, nextRank, portraitSrc, rankOf, rowOf,
 } from "./data.js";
 import {
-  deployCap, enhanceCost, enhanceLabel, formatNum, grainPrice, itemPower, levyLimit,
-  magicRate, marketVolume, refillFood, rushCost, rushXp, statCap, xpNeed,
+  clock, deployCap, enhanceCost, enhanceLabel, farmHour, foodCap, formatNum, grainPrice,
+  itemPower, levyGoldChance, magicRate, marketVolume, orderCap, refillFood, rushCost,
+  rushXp, silverCap, statCap, xpNeed,
 } from "./formulas.js";
 import {
-  buildingView, currentQuest, factionDone, featuredNow, gearOf, itemOf, maxTroops,
-  publicView, reminders,
+  buildingView, currentQuest, factionDone, featuredNow, gearOf, itemOf, levyPreview,
+  maxTroops, publicView, reminders,
 } from "./state.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -87,9 +88,13 @@ function renderTop(state, pub) {
       <button class="res" data-act="help" data-arg="orders">${icon("order")}${live("orders", String(state.res.orders))}</button>
       <button class="res" data-act="help" data-arg="food">${icon("food")}${live("food", formatNum(state.res.food))}</button>
       <button class="res" data-act="help" data-arg="merit">${icon("merit")}${live("merit", formatNum(state.res.merit))}</button>
-      <button class="res" data-act="help" data-arg="fame">${icon("fame")}${live("prestige", formatNum(state.res.prestige))}</button>
+      <button class="res" data-act="open" data-arg="office">${icon("fame")}${live("prestige", formatNum(state.res.prestige))}</button>
     </div>
   </header>`;
+}
+
+function paint(file, inner) {
+  return `<div class="canvas"><img class="scene-img" alt="" src="assets/scenes/${file}"><div class="canvas-ui">${inner}</div></div>`;
 }
 
 function renderStage(state, view, pub) {
@@ -115,13 +120,13 @@ function renderCity(state, pub) {
   const queue = state.queue.length
     ? state.queue.map((j) => `<div>${esc(j.label)} <b data-live="job-${j.id}">${Math.max(0, j.finish - state.abs)}</b>分<button type="button" data-act="cancel" data-arg="${j.id}">取消</button></div>`).join("")
     : "空闲";
-  return `<div class="scene city"></div>${labels}
+  return paint("scene-city.jpg", `${labels}
     <aside class="reminders">${rems}</aside>
     <aside class="queuecard">
       <div>建筑队列 ${state.queue.length}/3</div>
       <div>${queue}</div>
       <button type="button" class="btn ghost" data-act="open" data-arg="buildings">建筑列表</button>
-    </aside>`;
+    </aside>`);
 }
 
 function renderCampaign(state, view) {
@@ -140,9 +145,10 @@ function renderCampaign(state, view) {
   }).join("");
   const done = factionDone(state, faction);
   const claimed = state.claimedFaction[faction];
-  return `<div class="scene map"></div>${nodes}
+  return paint("scene-map.jpg", `${nodes}
     <button type="button" class="btn chapter" data-act="open" data-arg="chapter">${done && !claimed ? "领取平定奖励" : "战役"}</button>
-    <div class="ftabs">${tabs}</div>`;
+    <div class="free">免费征战 ${state.freeCampaign || 0}</div>
+    <div class="ftabs">${tabs}</div>`);
 }
 
 function renderWorld(state) {
@@ -154,9 +160,9 @@ function renderWorld(state) {
   }).join("");
   const mines = MINES.map((m) => `<article>${esc(m.name)} · ${esc(REGIONS.find((r) => r.id === m.region).name)} · ${m.perHour}/时
     ${state.mines[m.id] ? `<button class="btn ghost" data-act="drop-mine" data-arg="${m.id}">放弃</button>` : `<button class="btn" data-act="mine" data-arg="${m.id}">争夺</button>`}</article>`).join("");
-  const vassals = VASSALS.map((v) => `<article>${esc(v.name)} · 需威望 ${v.needPrestige}
+  const vassals = VASSALS.map((v) => `<article>${esc(v.name)} · 每日上缴约 ${Math.floor(90 * v.power * 0.1)} 银 · 需威望 ${v.needPrestige}
     ${state.vassals[v.id] ? `<button class="btn ghost" data-act="release" data-arg="${v.id}">放弃</button>` : `<button class="btn" data-act="subdue" data-arg="${v.id}">征服</button>`}</article>`).join("");
-  return `<div class="scene world"></div><div class="veil" style="position:absolute;background:transparent;align-items:stretch">
+  return `${paint("scene-map.jpg", "")}<div class="veil" style="background:rgba(0,0,0,.28);align-items:stretch">
     <section class="sheet frame" style="margin:auto"><header><h2>天下</h2></header><div class="body">
       <p>投资当前城池，提高繁荣与威望。冷却 60 分。${state.abs < state.investReady ? `剩余 ${state.investReady - state.abs} 分` : ""}</p>
       <button type="button" class="btn" data-act="invest">投资 500 银</button>
@@ -167,15 +173,23 @@ function renderWorld(state) {
 }
 
 function renderFarm(state) {
-  const plots = PLOTS.map((p) => `<article><b>${esc(p.name)}</b><br>主城 ${p.need} 级
-    ${state.plots[p.id] ? `<span class="good">耕种中</span> <button class="btn ghost" data-act="drop-plot" data-arg="${p.id}">放弃</button>` : `<button class="btn" data-act="take-plot" data-arg="${p.id}">占领</button>`}
-  </article>`).join("");
-  const npc = NPC_FARMS.map((f) => `<article><b>${esc(f.name)}</b><br>
-    ${state.npcFarms[f.id] ? `<button class="btn ghost" data-act="drop-plot" data-arg="${f.id}">放弃</button>` : `<button class="btn" data-act="npc-farm" data-arg="${f.id}">争夺</button>`}
-  </article>`).join("");
-  return `<div class="scene farm"></div><div class="veil" style="position:absolute;background:transparent">
+  const season = clock(state.abs).season;
+  const plots = PLOTS.map((p) => {
+    const hour = Math.floor(farmHour(p.kind, season, state.techs.nongzheng || 0, state.corps?.farm || 0));
+    const owned = state.plots[p.id];
+    return `<article><b>${esc(p.name)}</b><br>约 ${hour} 粮/时辰 · 主城 ${p.need} 级<br>
+      ${owned ? `<span class="good">耕种中</span> <button class="btn ghost" data-act="drop-plot" data-arg="${p.id}">放弃</button>` : `<button class="btn" data-act="take-plot" data-arg="${p.id}">占领</button>`}
+    </article>`;
+  }).join("");
+  const npc = NPC_FARMS.map((f) => {
+    const hour = Math.floor(farmHour("npc", season, state.techs.nongzheng || 0, state.corps?.farm || 0));
+    return `<article><b>${esc(f.name)}</b><br>约 ${hour} 粮/时辰<br>
+      ${state.npcFarms[f.id] ? `<button class="btn ghost" data-act="drop-plot" data-arg="${f.id}">放弃</button>` : `<button class="btn" data-act="npc-farm" data-arg="${f.id}">争夺</button>`}
+    </article>`;
+  }).join("");
+  return `${paint("scene-map.jpg", "")}<div class="veil" style="background:rgba(0,0,0,.28)">
     <section class="sheet frame"><header><h2>农田</h2><span class="spacer"></span><button class="x" data-act="screen" data-arg="city">×</button></header>
-    <div class="body"><p class="muted">产量按游戏内的时辰累计，秋季 +20%，冬季停产。主城 10 级后可经营正式田亩。</p>
+    <div class="body"><p class="muted">产量按游戏内的时辰累计。秋季 +20%，冬季停产。主城 10 级后可经营正式田亩。</p>
     <div class="shop">${plots}${npc}</div></div></section></div>`;
 }
 
@@ -205,24 +219,30 @@ function renderBattle(state, view) {
   const frame = applyPlayback(result, play.i || 0);
   const unit = (u, float) => {
     const pct = Math.max(0, Math.round((u.hp / u.maxHp) * 100));
-    const boom = float && float.targetId === (u.uid || u.id) && float.amount
+    const hit = float && float.targetId === (u.uid || u.id);
+    const boom = hit && float.amount
       ? `<b class="float ${float.kind === "skill" || float.kind === "scheme" ? "skill" : ""}">${float.kind === "heal" ? "+" : "-"}${float.amount}</b>` : "";
-    return `<div class="unit">${portrait(u.art, "")}<div><div>${esc(u.name)}</div><div class="hp"><i style="width:${pct}%"></i></div>${boom}</div></div>`;
+    const slash = hit && float.kind !== "heal" && float.kind !== "miss" && float.kind !== "buff" ? `<i class="slash"></i>` : "";
+    return `<div class="unit">${portrait(u.art, "")}<div><div>${esc(u.name)}</div><div class="hp"><i style="width:${pct}%"></i></div>${boom}${slash}</div></div>`;
   };
   const left = frame.left.sort((a, b) => rowOf(a.pos) - rowOf(b.pos)).map((u) => unit(u, frame.last)).join("");
   const right = frame.right.sort((a, b) => rowOf(a.pos) - rowOf(b.pos)).map((u) => unit(u, frame.last)).join("");
   const log = frame.shown.slice(-8).map((e) => `<div>${esc(e.text)}</div>`).join("");
   const done = play.done || (play.i || 0) >= (result.events?.length || 0);
   const reward = (result.rewards || []).join("，");
-  return `<div class="scene battle"></div>
-    <div class="vs"><span>${esc(state.lord)}</span><b>VS</b><span>${esc(result.title.replace(`${state.lord} VS `, ""))}</span></div>
+  const round = frame.shown.length ? (frame.shown[frame.shown.length - 1].round || 1) : 1;
+  const skill = frame.last?.skill;
+  return `${paint("scene-battle.jpg", `
+    <div class="vs"><span>${esc(state.lord)}</span><b>VS</b><span>${esc(String(result.title || "").replace(`${state.lord} VS `, ""))}</span></div>
+    <div class="roundchip">第 ${round} 回合</div>
+    ${skill ? `<div class="skillban">${esc(skill)}</div>` : ""}
     <div class="forces"><div class="force">${left}</div><div class="force right">${right}</div></div>
     <div class="battlelog">${log || "<span class='muted'>两军对峙</span>"}</div>
     <div class="speeds">
       <button type="button" class="btn ghost" data-act="pause">${play.paused ? "继续" : "暂停"}</button>
       <button type="button" class="btn ghost" data-act="speed">${play.speed || 1}x</button>
       <button type="button" class="btn" data-act="skip">跳过</button>
-    </div>
+    </div>`)}
     ${done ? `<div class="veil"><section class="sheet frame"><header><h2>${result.win ? "胜利" : "败北"}</h2></header><div class="body">
       <p>${result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
       <p>${esc(reward || (result.win ? "没有额外缴获。" : "主城 35 级前，战败不消耗军令。"))}</p>
@@ -279,7 +299,8 @@ function renderModal(state, view) {
   if (name === "news") return sheet("近况", state.news.map((n) => `<div>${esc(n.t)} ${esc(n.text)}</div>`).join("") || "尚无记录");
   if (name === "chapter") return sheet("战役", renderChapter(state, view));
   if (name === "node") return sheet("出战", renderNode(state, modal.id));
-  if (name === "help") return sheet("说明", renderHelp(modal.id));
+  if (name === "help") return sheet("说明", renderHelp(modal.id, state));
+  if (name === "office") return sheet("升官", renderOffice(state));
   if (name === "levy") return sheet("征收", renderLevy(state));
   return "";
 }
@@ -381,7 +402,7 @@ function renderFormation(state) {
       <button type="button" class="btn" data-act="arm">设为默认</button>
       <button type="button" class="btn ghost" data-act="research-form" data-arg="${id}">研习${esc(FORMATIONS.find((f) => f.id === id).name)}</button>
     </div>
-    <p class="muted">选中的将领会在下一次点选空位时放入。再点其姓名可从阵上撤下。</p>`;
+    <p class="muted">右列是前排。长蛇、锋矢怕横排与纵列战法；鱼鳞、雁行、锥形、七星较疏。枪克骑，弓难破盾，骑冲弓。</p>`;
 }
 
 function renderBuild(state, id) {
@@ -395,26 +416,64 @@ function renderBuild(state, id) {
     ${extra}`;
 }
 
+function meter(label, now, cap) {
+  const pct = cap > 0 ? Math.min(100, Math.round((now / cap) * 100)) : 0;
+  return `<p>${label} ${formatNum(now)} / ${formatNum(cap)}</p><div class="hp"><i style="width:${pct}%"></i></div>`;
+}
+
+function delegateBox(state) {
+  if (state.delegate) {
+    const left = Math.max(0, state.delegate.until - state.abs);
+    return `<p>委派进行中：${state.delegate.kind === "horse" ? "马商" : "披风商"} ${state.delegate.tier} 档，剩余 ${left} 分。</p>`;
+  }
+  const ready = state.buildings.main >= 30 && ((state.buildings.shop || 0) >= 21 || (state.buildings.market || 0) >= 21);
+  if (!ready) return `<p class="muted">主城 30 级，且商店或市场达到 21 级后，可委派马商、披风商。档位越高，高品质越多。</p>`;
+  const tier = (kind) => [1, 2, 3].map((n) => {
+    const cost = n === 3 ? "8 金" : `${n === 1 ? 1500 : 4000} 银`;
+    return `<button class="btn ghost" data-act="delegate" data-arg="${kind}" data-arg2="${n}">${kind === "horse" ? "马" : "披"} ${n}档 · ${cost}</button>`;
+  }).join("");
+  return `<div class="rowline">${tier("horse")}</div><div class="rowline">${tier("cloak")}</div>`;
+}
+
 function specialBuilding(state, id) {
+  const pub = publicView(state);
   if (id === "main") {
+    const preview = levyPreview(state);
     const rank = rankOf(state.res.prestige);
-    const owned = Object.keys(state.vassals).map((k) => VASSALS.find((v) => v.id === k)?.name).filter(Boolean).join("、") || "无";
-    return `<hr><div class="rowline"><button class="btn" data-act="do-levy">征收</button><button class="btn ghost" data-act="do-force">强征 2 金</button></div>
-      <p>官职 ${esc(rank.name)}。属臣：${esc(owned)}。属臣在世界界面征服。</p>
-      <button class="btn ghost" data-act="salary">领取俸禄</button>`;
+    return `${meter("军令", state.res.orders, pub.orderCap)}
+      <p class="muted">下一点军令约 ${pub.orderIn} 分。免费征战 ${pub.freeCampaign}。今日征收还剩 ${preview.left}/${preview.limit}。</p>
+      <p>普通征收约 <b>${preview.silver}</b> 银。强征收约 <b>${preview.forced}</b> 银，民忠 -5，花 2 金。出 10 金的概率 ${Math.round(preview.goldChance * 100)}%。</p>
+      <div class="rowline"><button class="btn" data-act="do-levy">征收</button><button class="btn ghost" data-act="do-force">强征</button>
+      <button class="btn ghost" data-act="open" data-arg="office">升官 · ${esc(rank.name)}</button></div>`;
   }
-  if (id === "drill") return `<p><button class="btn" data-act="open" data-arg="drill">进入校场</button></p>`;
-  if (id === "shop") return `<div class="rowline"><button class="btn" data-act="open" data-arg="shop">购买</button><button class="btn ghost" data-act="open" data-arg="enhance">强化</button></div>
-    <div class="rowline"><button class="btn ghost" data-act="delegate" data-arg="horse" data-arg2="1">委派马商</button><button class="btn ghost" data-act="delegate" data-arg="cloak" data-arg2="1">委派披风商</button></div>`;
-  if (id === "market") return `<button class="btn" data-act="open" data-arg="market">进入市场</button>`;
-  if (id === "barracks") return `<button class="btn" data-act="open" data-arg="barracks">补兵 / 义兵</button>`;
-  if (id === "post") {
-    const buttons = CARAVAN_CITIES.map((c) => `<button class="btn ghost" data-act="caravan" data-arg="${c.id}">通商${esc(c.name)}</button>`).join(" ");
-    return `<div class="rowline">${buttons}</div>`;
+  if (id === "granary") return meter("粮食", state.res.food, foodCap(state.buildings.main, state.buildings.granary || 0));
+  if (id === "vault") return meter("银币", state.res.silver, silverCap(state.buildings.main, state.buildings.vault || 0));
+  if (id === "drill" || id === "drill2") {
+    const xp = rushXp(state.buildings.drill || 1, state.buildings.drill2 || 0);
+    return `<p>此刻突飞经验 ${xp}，军功 ${rushCost(state.buildings.drill || 1)}。训练每分 ${Math.round(9 * (1 + Math.max(0, (state.buildings.drill || 1) - 1) * 0.08))} 起。</p>
+      <button class="btn" data-act="open" data-arg="drill">进入校场</button>`;
   }
-  if (id === "textile") return `<button class="btn" data-act="weave">织布（粮 100）</button>`;
-  if (id === "smith") return `<p class="muted">在强化界面选择装备，投入玉石魔化。铁匠铺 100 级且魔力 ≥ 90% 方可进行。</p><button class="btn" data-act="open" data-arg="enhance">去强化</button>`;
-  if (id === "shangshu" || id === "strategy") return `<button class="btn" data-act="open" data-arg="tech">打开科技</button>`;
+  if (id === "shop") return `<div class="rowline"><button class="btn" data-act="open" data-arg="shop">购买</button><button class="btn ghost" data-act="open" data-arg="enhance">强化</button></div>${delegateBox(state)}`;
+  if (id === "market") return `<p>现价 ${pub.price.toFixed(2)}。交易量 ${marketVolume(state.buildings.market || 0, state.techs.huozhi || 0)}。</p><button class="btn" data-act="open" data-arg="market">进入市场</button>`;
+  if (id === "barracks") return `<p class="muted">主城 16 级前战损自动补满。16 级起按剩余比例扣兵。义兵 = 兵营等级 × 200。</p><button class="btn" data-act="open" data-arg="barracks">补兵 / 义兵</button>`;
+  if (id === "account") return `<p>账房使征收 ×${(1 + (state.buildings.account || 0) * 0.05).toFixed(2)}。下一级 ×${(1 + ((state.buildings.account || 0) + 1) * 0.05).toFixed(2)}。</p>`;
+  if (id === "mint") return `<p>征收额外获得 10 金的概率 ${Math.round(levyGoldChance(state.buildings.mint || 0) * 100)}%。下一级 ${Math.round(levyGoldChance((state.buildings.mint || 0) + 1) * 100)}%。</p>`;
+  if (id === "post" || id === "bank") {
+    const post = state.buildings.post || 0;
+    const profit = 350 + post * 60 + (state.buildings.bank || 0) * 90;
+    const buttons = CARAVAN_CITIES.map((c) => `<button class="btn ghost" data-act="caravan" data-arg="${c.id}">${esc(c.name)} · 约 ${profit} 银</button>`).join(" ");
+    return `<p>同时可发 ${Math.min(3, post)} 支商队，80 分归来。在途 ${state.caravans.length}。</p><div class="rowline">${buttons}</div>`;
+  }
+  if (id === "textile") {
+    const payout = 400 + (state.buildings.textile || 0) * 150;
+    return `<p>本次可得约 ${payout} 银，耗粮 100，40 分。今日 ${state.daily.weave || 0}/${state.buildings.textile || 0}。</p><button class="btn" data-act="weave">织布</button>`;
+  }
+  if (id === "smith") return `<p>魔化需要铁匠铺 100 级，且魔力不低于 90%。当前魔力 ${Math.round(pub.magic * 100)}%，玉石 ${state.res.jade}。</p><button class="btn" data-act="open" data-arg="enhance">去强化</button>`;
+  if (id === "shangshu" || id === "strategy") return `<button class="btn" data-act="open" data-arg="tech">打开${id === "strategy" ? "军机处" : "尚书台"}</button>`;
+  if (String(id).startsWith("house")) {
+    const sum = BUILDINGS.filter((b) => b.house).reduce((n, b) => n + (state.buildings[b.id] || 0), 0);
+    return `<p>民居等级和 ${sum}。征收基础里，每 1 级民居 +48 银。</p>`;
+  }
   return "";
 }
 
@@ -499,6 +558,7 @@ function renderEnhance(state, view) {
     detail = `<p class="q-${tpl.quality}">${esc(tpl.name)} · ${enhanceLabel(item.enhance)}</p>
       <p>当前加成 ${itemPower(tpl.base, QUALITY[tpl.quality].mul, item.enhance)}，下一级 ${itemPower(tpl.base, QUALITY[tpl.quality].mul, item.enhance + 1)}</p>
       <p>成功率 ${Math.round(rate * 100)}% · 花费银 ${cost}</p>
+      ${spark(Array.from({ length: 17 }, (_, i) => magicRate(state.abs + i * 20, state.magicBoostUntil)))}
       <p>魔化 统${item.ench.lead} 勇${item.ench.courage} 智${item.ench.intel} · 玉石 ${state.res.jade}</p>
       <div class="rowline">
         <button class="btn" data-act="enhance" data-arg="${item.uid}">强化</button>
@@ -520,11 +580,12 @@ function renderRoster(state) {
 }
 
 function renderMarket(state) {
-  if ((state.buildings.market || 0) < 1) return `<p>市场在主城 12 级解锁。粮价会在 0.50 到 1.90 之间循环，低买高卖。</p>`;
+  const curve = spark(Array.from({ length: 17 }, (_, i) => grainPrice(state.abs + i * 30)));
+  if ((state.buildings.market || 0) < 1) return `<p>市场在主城 12 级解锁。粮价在 0.50 到 1.90 之间，大约八个时辰走完一轮。</p>${curve}`;
   const price = grainPrice(state.abs);
   const vol = marketVolume(state.buildings.market, state.techs.huozhi || 0);
   const left = Math.max(0, vol - state.market.used);
-  return `<p>现价 <b>${price.toFixed(2)}</b> 银 / 粮。今日剩余交易量 ${left} / ${vol}。黑市按现价两倍，不占交易量。</p>
+  return `${curve}<p>现价 <b>${price.toFixed(2)}</b> 银 / 粮。今日剩余交易量 ${left} / ${vol}。黑市按现价两倍，不占交易量。</p>
     <div class="field"><input name="qty" type="number" min="1" value="100" /></div>
     <div class="rowline">
       <button class="btn" data-act="trade" data-arg="buy">买入</button>
@@ -560,7 +621,8 @@ function renderCorps(state) {
 function renderSecretary(state) {
   const owned = new Set(state.generals.map((g) => g.id));
   const codex = GENERALS.filter((g) => !g.foe).map((g) => `<article>${owned.has(g.id) ? esc(g.name) : "???"} · ${owned.has(g.id) ? esc(g.troop) : "未相识"}<br><span class="muted">${owned.has(g.id) ? esc(SKILLS[g.skill].brief) : ""}</span></article>`).join("");
-  const reports = state.reports.map((r) => `<article><b>${r.win ? "胜" : "负"} ${esc(r.title)}</b><br>${r.lines.slice(-4).map(esc).join("<br>")}</article>`).join("") || "<p>尚无战报</p>";
+  const reports = state.reports.map((r, index) => `<article><b>${r.win ? "胜" : "负"} ${esc(r.title)}</b><br>${(r.lines || []).slice(-3).map(esc).join("<br>")}
+    ${r.snapshot?.events?.length ? `<button class="btn ghost" data-act="replay" data-arg="${index}">回放</button>` : ""}</article>`).join("") || "<p>尚无战报</p>";
   return `<p>战斗 ${state.stats.battles} · 胜 ${state.stats.wins} · 征收 ${state.stats.levy} · 玉石 ${state.res.jade}</p>
     <h3>图鉴</h3><div class="shop">${codex}</div>
     <h3>战报</h3>${reports}
@@ -590,7 +652,9 @@ function renderNode(state, id) {
   if (!node) return "没有这场战斗";
   const locked = node.req.some((r) => !state.cleared[r]);
   const foes = (node.enemies || []).map((e) => `${GENERAL[e.who].name} Lv.${e.level}`).join("、");
+  const elite = node.kind === "elite" ? `<p>本轮还可打 ${Math.max(0, (node.eliteLimit || 3) - (state.eliteUses[node.id] || 0))} / ${node.eliteLimit || 3} 次。</p>` : "";
   return `<p>${esc(node.name)} · Lv.${node.level} · ${node.kind === "leader" ? "主将" : node.kind === "elite" ? "精英" : "普通"}</p>
+    ${elite}
     <p>敌军：${esc(foes)}</p>
     <p class="muted">${locked ? "前路未清。" : "胜利消耗 1 个军令。35 级前战败会返还。若有免费征战，则优先使用。"}</p>
     <button class="btn" data-act="fight" data-arg="${id}" ${locked ? "disabled" : ""}>出战</button>`;
@@ -605,7 +669,26 @@ function renderLevy(state) {
   return `<p>${esc(event.text)}</p><div class="rowline">${choices}</div>`;
 }
 
-function renderHelp(id) {
+function renderOffice(state) {
+  const cur = rankOf(state.res.prestige);
+  const next = nextRank(state.res.prestige);
+  const rows = RANKS.map((r) => `<div class="${r.id === cur.id ? "good" : "muted"}">${esc(r.name)} · 威望 ${r.prestige} · 俸禄 银${r.silver}${r.gold ? ` 金${r.gold}` : ""}${r.dmg ? ` · 伤害 +${Math.round(r.dmg * 100)}% / 减伤 ${Math.round((r.red || 0) * 100)}%` : ""}</div>`).join("");
+  return `<p>当前 <b>${esc(cur.name)}</b>，威望 ${formatNum(state.res.prestige)}。${next ? `下一级 ${esc(next.name)} 还差 ${next.prestige - state.res.prestige}。` : "已至品级顶点。"}</p>
+    <p class="muted">大都督才有战斗加减成。威望超过 51 万后，每日卯时按档扣减。</p>
+    <button class="btn" data-act="salary">领取今日俸禄</button>
+    <div class="ranklist">${rows}</div>`;
+}
+
+function spark(values) {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => `${i * 12},${(36 - ((v - min) / span) * 32).toFixed(1)}`).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${Math.max(12, (values.length - 1) * 12)} 40" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="#e3c37a" stroke-width="2"/></svg>`;
+}
+
+function renderHelp(id, state) {
+  const pub = state ? publicView(state) : null;
   const text = {
     gold: "金币。用于 24 时训练、强征、加强培养、推高魔力与部分委派。征收有小概率直接获得 10 金，铸币厂会提高这个概率。",
     silver: "银币。建设、买卖粮食、强化和委派的主要花费。银库决定上限。",
@@ -614,7 +697,8 @@ function renderHelp(id) {
     merit: "军功。突飞、科技、阵法和军团都消耗它。打赢征战和完成任务会得到军功，主公等级高出目标越多，同一股敌军给的军功越少。",
     fame: "威望。决定官职、俸禄、属臣数量，以及能多带的将领。投资城池、战胜和部分征收事件会增加威望。",
   };
-  return `<p>${text[id] || "征战、建设、训练与布阵构成这盘棋。"}</p><p>民忠 ${id === "gold" ? "" : ""}影响征收。民忠过低时，银币会少很多。</p>`;
+  const live = pub ? `<p>此刻银 ${formatNum(state.res.silver)}/${formatNum(pub.silverCap)}，粮 ${formatNum(state.res.food)}/${formatNum(pub.foodCap)}，军令 ${state.res.orders}/${pub.orderCap}（约 ${pub.orderIn} 分后 +1）。民忠 ${state.res.loyalty}。魔力 ${Math.round(pub.magic * 100)}%。</p>` : "";
+  return `<p>${text[id] || "征战、建设、训练与布阵构成这盘棋。"}</p>${live}`;
 }
 
 export function patch(root, state) {

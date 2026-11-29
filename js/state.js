@@ -397,6 +397,27 @@ function finishJob(state, job) {
   news(state, `${job.label}完成`);
 }
 
+export function levyPreview(state) {
+  const season = clock(state.abs).season;
+  const limit = levyLimit(season);
+  const silver = levySilver({
+    houses: houseLevels(state),
+    main: state.buildings.main,
+    account: state.buildings.account || 0,
+    prosperity: state.prosperity,
+    loyalty: state.res.loyalty,
+    corpsTax: state.corps?.tax || 0,
+    taxTech: state.techs.zhengshou || 0,
+  });
+  return {
+    silver,
+    forced: Math.floor(silver * 1.6),
+    left: Math.max(0, limit - (state.daily.levy || 0)),
+    limit,
+    goldChance: levyGoldChance(state.buildings.mint || 0),
+  };
+}
+
 export function levy(state, mode = "normal") {
   if (state.pending) return fail("请先处理眼前的征收事件");
   const season = clock(state.abs).season;
@@ -836,15 +857,33 @@ function fightUnits(state, enemies, title, tag) {
     else state.res.orders += 1;
   }
   applyCasualties(state, sim.A);
+  const face = (u) => ({ id: u.id, name: u.name, art: u.art, pos: u.pos, hp: u.maxHp, maxHp: u.maxHp });
+  const left = side.units.map(face);
+  const right = enemies.map(face);
   state.reports.unshift({
     abs: state.abs,
     title,
     win,
     lines: sim.log.slice(-14).map((l) => l.text),
+    snapshot: {
+      kind: "battle",
+      title,
+      win,
+      rounds: sim.rounds,
+      events: sim.log,
+      lines: sim.log.map((l) => l.text),
+      rewards: [],
+      recruited: null,
+      replay: true,
+      left,
+      right,
+    },
   });
-  if (state.reports.length > 20) state.reports.length = 20;
-  const face = (u) => ({ id: u.id, name: u.name, art: u.art, pos: u.pos, hp: u.maxHp, maxHp: u.maxHp });
-  return ok({ sim, win, seed, spent, left: side.units.map(face), right: enemies.map(face) });
+  if (state.reports.length > 12) state.reports.length = 12;
+  state.reports.forEach((row, index) => {
+    if (index >= 5 && row.snapshot) row.snapshot = { ...row.snapshot, events: [], left: [], right: [] };
+  });
+  return ok({ sim, win, seed, spent, left, right });
 }
 
 export function campaignFight(state, nodeId) {
@@ -897,6 +936,11 @@ export function campaignFight(state, nodeId) {
     left: fought.left,
     right: fought.right,
   };
+  if (state.reports[0]?.snapshot) {
+    state.reports[0].snapshot.rewards = got;
+    state.reports[0].snapshot.recruited = recruited;
+    state.reports[0].snapshot.title = state.result.title;
+  }
   if (fought.win) news(state, `战胜 ${node.name}`);
   else news(state, `兵败于 ${node.name}`);
   refreshQuest(state);
@@ -1415,9 +1459,11 @@ export function publicView(state) {
     time: clockLabelSafe(state.abs),
     season: c.season,
     orderCap: orderCap(state.buildings.main, c.season),
+    orderIn: 60 - Math.floor(state.frac?.orders || 0),
+    freeCampaign: state.freeCampaign || 0,
     foodCap: foodCap(state.buildings.main, state.buildings.granary || 0),
     silverCap: silverCap(state.buildings.main, state.buildings.vault || 0),
-    price: (state.buildings.market || 0) > 0 ? grainPrice(state.abs) : null,
+    price: grainPrice(state.abs),
     magic: magicRate(state.abs, state.magicBoostUntil),
     rank: rankOf(state.res.prestige),
     nextRank: RANKS.find((r) => r.prestige > state.res.prestige) || null,

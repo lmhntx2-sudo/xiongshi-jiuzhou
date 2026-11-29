@@ -104,6 +104,8 @@ function hurt(def, amount) {
   return dealt;
 }
 
+let stampRound = 1;
+
 function line(partial) {
   const src = partial.src;
   const dst = partial.dst;
@@ -122,6 +124,7 @@ function line(partial) {
   row.actorId = partial.actorId || src?.uid || "";
   row.target = partial.target || dst?.name || "";
   row.targetId = partial.targetId || dst?.uid || "";
+  row.round = partial.round || stampRound;
   delete row.src;
   delete row.dst;
   return row;
@@ -349,6 +352,7 @@ export function simulate(attackers, defenders, seed) {
 
   for (let round = 1; round <= BATTLE_ROUNDS && !wiped(); round++) {
     rounds = round;
+    stampRound = round;
     for (const pos of ACT_ORDER) {
       if (wiped()) break;
       const a = A.find((u) => u.pos === pos);

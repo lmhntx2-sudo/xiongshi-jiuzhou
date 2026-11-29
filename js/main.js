@@ -41,6 +41,30 @@ function persist() {
   if (state) localStorage.setItem(KEY, JSON.stringify(state));
 }
 
+function fitCanvas() {
+  const stage = document.querySelector(".stage");
+  const canvas = stage?.querySelector(".canvas");
+  if (!stage || !canvas) return;
+  const sw = stage.clientWidth;
+  const sh = stage.clientHeight;
+  let w = sw;
+  let h = (sw * 9) / 16;
+  if (h > sh) {
+    h = sh;
+    w = (h * 16) / 9;
+  }
+  if (w > 1280) {
+    w = 1280;
+    h = 720;
+  }
+  if (h > sh) {
+    h = sh;
+    w = (h * 16) / 9;
+  }
+  canvas.style.width = `${Math.floor(w)}px`;
+  canvas.style.height = `${Math.floor(h)}px`;
+}
+
 function draw() {
   const box = document.querySelector(".sheet .body");
   const scroll = box?.scrollTop || 0;
@@ -49,6 +73,7 @@ function draw() {
   const name = typing ? active.name : "";
   const caret = typing ? active.selectionStart : 0;
   app.innerHTML = render(state, view);
+  fitCanvas();
   const next = document.querySelector(".sheet .body");
   if (next) next.scrollTop = scroll;
   if (name) {
@@ -168,6 +193,7 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "fight") {
     res = campaignFight(state, arg);
     if (res?.ok) {
+      view.back = view.screen;
       view.modal = null;
       view.screen = "battle";
       view.play = { i: 0, acc: 0, paused: false, speed: 1, done: false };
@@ -181,10 +207,20 @@ function act(name, arg, arg2, arg3, button) {
       view.play.i = state.result.events.length;
       view.play.done = true;
     }
+  } else if (name === "replay") {
+    const snap = state.reports[Number(arg)]?.snapshot;
+    if (!snap?.events?.length) say("这份战报没有可回放的过程");
+    else {
+      state.result = JSON.parse(JSON.stringify(snap));
+      view.back = "city";
+      view.screen = "battle";
+      view.modal = null;
+      view.play = { i: 0, acc: 0, paused: false, speed: 1, done: false };
+    }
   } else if (name === "leave-battle") {
     dismissResult(state);
     view.play = null;
-    view.screen = "campaign";
+    view.screen = view.back || "city";
   } else if (name === "export") {
     const area = document.querySelector("[name=savejson]");
     if (area) area.value = JSON.stringify(state);
@@ -210,6 +246,7 @@ function act(name, arg, arg2, arg3, button) {
   else if (res?.ok && view.toast && name !== "bench") view.toast = "";
   if (name === "mine" || name === "subdue" || name === "npc-farm") {
     if (res?.ok && state.result) {
+      view.back = view.screen;
       view.screen = "battle";
       view.play = { i: 0, acc: 0, paused: false, speed: 1, done: false };
       view.modal = null;
@@ -254,4 +291,5 @@ function frame() {
 }
 
 draw();
+window.addEventListener("resize", fitCanvas);
 setInterval(frame, 250);
