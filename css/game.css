@@ -671,9 +671,10 @@ html, body { background: #3a4030; color: #f4f0e4; }
   border: 1px solid #c8b888;
   color: #fff6df;
   font-size: 11px; line-height: 1.15;
-  padding: 1px 4px; text-align: center;
+  padding: 0 3px; text-align: center;
+  white-space: nowrap;
 }
-.lvl.locked { color: #b7b0a0; border-color: #6a6458; }
+.lvl.locked { color: #d5e0b4; border-color: transparent; background: transparent; font-size: 10px; }
 .reminders {
   left: 8px; top: 8px; width: 168px;
   background: rgba(16, 22, 16, 0.55);

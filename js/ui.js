@@ -117,7 +117,7 @@ function renderCity(state) {
     if (b.id === "drill2" && state.buildings.main < 85 && !(state.buildings.drill2 > 0)) return false;
     return true;
   });
-  const art = visible.slice().sort((a, b) => {
+  const art = visible.filter((b) => (state.buildings[b.id] || 0) > 0).slice().sort((a, b) => {
     const A = CITY_SLOT[a.id] || [5, 5];
     const B = CITY_SLOT[b.id] || [5, 5];
     return (A[0] + A[1]) - (B[0] + B[1]);
@@ -130,9 +130,9 @@ function renderCity(state) {
     const level = state.buildings[b.id] || 0;
     const locked = state.buildings.main < (b.unlock || 0) && level === 0;
     const [gx, gy] = CITY_SLOT[b.id] || [5, 5];
-    const p = projectPct(gx, gy - 0.35);
-    const text = locked ? `${b.unlock}级` : `${level}级`;
-    return `<button type="button" class="lvl ${locked ? "locked" : ""}" style="left:${p.left}%;top:${p.top}%" data-act="build" data-arg="${b.id}" title="${esc(b.name)}">${esc(b.name)}<br>${esc(text)}</button>`;
+    const p = projectPct(gx, gy - 0.55);
+    const text = locked ? `${b.name}·${b.unlock}` : `${b.name} ${level}`;
+    return `<button type="button" class="lvl ${locked ? "locked" : ""}" style="left:${p.left}%;top:${p.top}%" data-act="build" data-arg="${b.id}" title="${esc(b.name)}">${esc(text)}</button>`;
   }).join("");
   const rems = reminders(state).map((r) => `<button type="button" data-act="${r.act}">${esc(r.text)}</button>`).join("");
   const queue = state.queue.length
