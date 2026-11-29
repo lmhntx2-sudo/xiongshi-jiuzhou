@@ -43,27 +43,12 @@ function persist() {
 }
 
 function fitCanvas() {
-  const stage = document.querySelector(".stage");
-  const canvas = stage?.querySelector(".canvas");
-  if (!stage || !canvas) return;
-  const sw = stage.clientWidth;
-  const sh = stage.clientHeight;
-  let w = sw;
-  let h = (sw * 9) / 16;
-  if (h > sh) {
-    h = sh;
-    w = (h * 16) / 9;
-  }
-  if (w > 1280) {
-    w = 1280;
-    h = 720;
-  }
-  if (h > sh) {
-    h = sh;
-    w = (h * 16) / 9;
-  }
-  canvas.style.width = `${Math.floor(w)}px`;
-  canvas.style.height = `${Math.floor(h)}px`;
+  document.querySelectorAll(".iso-stage").forEach((el) => {
+    const w = Number(el.dataset.w) || 1000;
+    const h = Number(el.dataset.h) || 575;
+    const s = Math.max(window.innerWidth / w, window.innerHeight / h);
+    el.style.transform = `translate(-50%, -50%) scale(${s})`;
+  });
 }
 
 function draw() {
