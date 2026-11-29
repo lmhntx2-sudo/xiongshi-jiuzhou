@@ -692,7 +692,8 @@ html, body { background: #3a4030; color: #f4f0e4; }
 .rounds { margin-left: auto; }
 .dock { align-items: center; }
 .nav button { width: 52px; height: 36px; border-radius: 2px; background: linear-gradient(#4a4c44, #2e302c); }
-.vsbar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 8px; }
+.vsbar { position: absolute; top: 78px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 8px; }
+.roundchip { top: 128px; }
 .plate { min-width: 120px; padding: 4px 10px; color: #fff; font-weight: 700; }
 .plate.ally { background: linear-gradient(#2a4a88, #1a2a58); clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%); }
 .plate.foe { background: linear-gradient(#8a3030, #4a1414); clip-path: polygon(8% 0, 100% 0, 100% 100%, 0 100%); text-align: right; }
