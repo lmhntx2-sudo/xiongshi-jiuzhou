@@ -123,12 +123,18 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "open-tech") open("tech");
   else if (name === "open-quest") open("quest");
   else if (name === "levy-open") open("build", "main");
-  else if (name === "screen") { view.screen = arg; view.modal = null; if (arg !== "battle") view.play = null; }
+  else if (name === "screen") {
+    view.screen = arg;
+    view.modal = null;
+    if (arg2) view.worldTab = arg2;
+    if (arg !== "battle") view.play = null;
+  }
   else if (name === "help") open("help", arg);
   else if (name === "faction") view.faction = arg;
   else if (name === "node") open("node", arg);
   else if (name === "build") open(arg === "drill" ? "drill" : "build", arg);
   else if (name === "tab") view.tab = arg;
+  else if (name === "shop-pick") view.shopId = arg;
   else if (name === "gid") view.gid = arg;
   else if (name === "upgrade") res = enqueueBuild(state, arg);
   else if (name === "cancel") res = cancelJob(state, arg);
