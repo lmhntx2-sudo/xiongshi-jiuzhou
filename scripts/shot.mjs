@@ -42,6 +42,13 @@ async function run(width, height, tag) {
   await page.evaluate(() => document.querySelector("[data-act=open][data-arg=office]")?.click());
   await shoot(page, `${tag}-office`);
   await page.click("[data-act=close]");
+  await page.evaluate(() => document.querySelector("[data-act=screen][data-arg=world]")?.click());
+  await page.waitForSelector("[data-act=world-tab]");
+  await shoot(page, `${tag}-world`);
+  await page.click("[data-act=world-tab][data-arg=war]");
+  await shoot(page, `${tag}-war`);
+  await page.click("[data-act=world-tab][data-arg=chat]");
+  await shoot(page, `${tag}-chat`);
   await page.evaluate(() => document.querySelector("[data-act=screen][data-arg=campaign]")?.click());
   await page.waitForSelector(".ftabs");
   await shoot(page, `${tag}-map`);

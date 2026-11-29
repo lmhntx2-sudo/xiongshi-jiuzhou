@@ -376,3 +376,52 @@ export function colOf(pos) {
 export function portraitSrc(art) {
   return `assets/portraits/portrait-${art}.jpg`;
 }
+
+export const NATIONS = [
+  { id: "wei", name: "魏", color: "#8eb4e8" },
+  { id: "shu", name: "蜀", color: "#8fce8f" },
+  { id: "wu", name: "吴", color: "#e07060" },
+];
+
+export const AI_LORDS = [
+  { id: "cao", name: "曹洪", nation: "wei", color: "blue", level: 14, region: "beiping", foe: "dong_bing" },
+  { id: "xia", name: "夏侯恩", nation: "wei", color: "green", level: 18, region: "beiping", foe: "dong_bing" },
+  { id: "guan", name: "关平", nation: "shu", color: "blue", level: 15, region: "jingxiang", foe: "huangjin_qi" },
+  { id: "zhang", name: "张苞", nation: "shu", color: "gold", level: 22, region: "jingxiang", foe: "huangjin_qi" },
+  { id: "han", name: "韩当", nation: "wu", color: "green", level: 16, region: "kuaiji", foe: "bandit" },
+  { id: "jiang", name: "蒋钦", nation: "wu", color: "white", level: 12, region: "kuaiji", foe: "bandit" },
+  { id: "li", name: "李典", nation: "wei", color: "gold", level: 24, region: "luoyang", foe: "dong_bing" },
+  { id: "ma", name: "马谡", nation: "shu", color: "blue", level: 13, region: "pingyuan", foe: "huangjin_zu" },
+];
+
+export const COLOR_PRESTIGE = { white: 0, blue: 40, green: 90, gold: 160 };
+export const COLOR_DOWN = { gold: "green", green: "blue", blue: "white", white: "white" };
+
+export const MALL = [
+  { id: "orders", name: "军令", gold: 8, orders: 1, daily: 5 },
+  { id: "jade", name: "玉石", gold: 10, jade: 1, daily: 3 },
+  { id: "book", name: "青囊书", gold: 12, gear: "book_blue", daily: 2 },
+  { id: "seal", name: "铜兵符", gold: 15, gear: "seal_blue", daily: 2 },
+];
+
+export const CHAT_SEED = [
+  { ch: "世", text: "系统：辰时已过，免费征战已刷新。" },
+  { ch: "世", text: "系统：粮价正在上行，黑市仍是现价的两倍。" },
+  { ch: "魏", text: "曹洪：北平缺粮，谁有余粮通商。" },
+  { ch: "蜀", text: "关平：荆襄道上黄巾余部又聚了。" },
+  { ch: "吴", text: "韩当：会稽海风大，商队晚半个时辰。" },
+  { ch: "世", text: "系统：弱势两国自动结盟，彼此不能互攻。" },
+  { ch: "世", text: "系统：狩猎场近郊今日还可入场。" },
+  { ch: "世", text: "系统：商城兵符限购，子时后的亥时刷新。" },
+  { ch: "魏", text: "李典：洛阳城门免战的，别白跑。" },
+  { ch: "蜀", text: "张苞：绿名可以打，黄名威望更高。" },
+  { ch: "吴", text: "蒋钦：白名受保护，动手会空耗军令。" },
+  { ch: "世", text: "系统：军团战不耗军令，连胜记在贡献上。" },
+];
+
+export const LEGION_MATES = [
+  { name: "王磊", role: "都伯" },
+  { name: "陈起", role: "什长" },
+  { name: "周泰", role: "伍长" },
+  { name: "冯礼", role: "团卒" },
+];

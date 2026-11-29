@@ -1,9 +1,10 @@
 import { hashStr, mulberry32 } from "./rng.js";
 import { simulate } from "./battle.js";
 import {
-  BUILDING, BUILDINGS, CARAVAN_CITIES, FACTION_REWARDS, FACTIONS, FORMATION, FORMATIONS,
-  GENERAL, ITEM, ITEMS, LEVY_EVENTS, MAIN_QUESTS, MINES, NODE, NODES, NPC_FARMS, PLOTS,
-  QUALITY, RANKS, REGION, REGIONS, SLOTS, TECHS, VASSALS, featuredItem, rankOf, rollDailies,
+  AI_LORDS, BUILDING, BUILDINGS, CARAVAN_CITIES, COLOR_DOWN, COLOR_PRESTIGE, FACTION_REWARDS,
+  FACTIONS, FORMATION, FORMATIONS, GENERAL, ITEM, ITEMS, LEGION_MATES, LEVY_EVENTS, MALL,
+  MAIN_QUESTS, MINES, NATIONS, NODE, NODES, NPC_FARMS, PLOTS, QUALITY, RANKS, REGION, REGIONS,
+  SLOTS, TECHS, VASSALS, featuredItem, rankOf, rollDailies,
 } from "./data.js";
 import {
   DAILY_QUEST_LEVEL, LONG_TRAIN_GOLD, LOSS_LEVEL, ORDER_LOSS_LEVEL, QUEUE_SLOTS,
@@ -110,6 +111,13 @@ export function createGame({ name = "测君", generalId = "zhaolin" } = {}) {
     result: null,
     pending: null,
     volunteerReady: 0,
+    nation: null,
+    truceUntil: 0,
+    lords: {},
+    inspire: 0,
+    battleBuff: 1,
+    chat: [],
+    nationScore: { wei: 3, shu: 2, wu: 2 },
   };
   news(state, `选择主将 ${gName(generalId)}，于平原起兵。`);
   return state;
@@ -772,7 +780,7 @@ function makePlayerUnit(state, g, pos) {
     traits: { ...d.traits },
     form: formationMods(state),
     reborn: g.reborn || 0,
-    outgoing: 1 + (rank.dmg || 0),
+    outgoing: (1 + (rank.dmg || 0)) * (state.battleBuff || 1),
     takenMul: 1 - (rank.red || 0),
     hp: max,
     maxHp: max,
@@ -839,12 +847,14 @@ function applyCasualties(state, ended) {
 function fightUnits(state, enemies, title, tag) {
   if (state.result) return fail("请先关闭上一场战报");
   const season = seasonOf(state.abs);
-  if (tag !== "campaign" && !season.pvp) return fail("寒冬禁止夺田、夺矿与征服");
+  if (tag !== "campaign" && tag !== "legion" && !season.pvp) return fail("寒冬禁止夺田、夺矿与征服");
   const side = squad(state);
   if (side.error) return fail(side.error);
-  const spent = tag === "campaign" && state.freeCampaign > 0
-    ? (state.freeCampaign -= 1, { free: true })
-    : (state.res.orders < 1 ? null : (state.res.orders -= 1, { free: false }));
+  const spent = tag === "legion"
+    ? { free: true, keep: true }
+    : tag === "campaign" && state.freeCampaign > 0
+      ? (state.freeCampaign -= 1, { free: true })
+      : (state.res.orders < 1 ? null : (state.res.orders -= 1, { free: false }));
   if (!spent) return fail("军令不足");
   state.battleNonce += 1;
   const seed = hashStr(`${title}|${state.battleNonce}|${side.units.map((u) => u.uid + u.hp).join(",")}`);
@@ -852,12 +862,12 @@ function fightUnits(state, enemies, title, tag) {
   const win = sim.winner === "attacker";
   state.stats.battles += 1;
   if (win) state.stats.wins += 1;
-  if (!win && state.buildings.main < ORDER_LOSS_LEVEL) {
+  if (!win && state.buildings.main < ORDER_LOSS_LEVEL && !spent.keep) {
     if (spent.free) state.freeCampaign += 1;
     else state.res.orders += 1;
   }
   applyCasualties(state, sim.A);
-  const face = (u) => ({ id: u.id, name: u.name, art: u.art, pos: u.pos, hp: u.maxHp, maxHp: u.maxHp });
+  const face = (u) => ({ id: u.id, name: u.name, art: u.art, pos: u.pos, hp: u.maxHp, maxHp: u.maxHp, klass: u.klass });
   const left = side.units.map(face);
   const right = enemies.map(face);
   state.reports.unshift({
@@ -1180,8 +1190,14 @@ export function foundCorps(state) {
   if (state.corps) return fail("已经有军团");
   if (state.res.merit < 150) return fail("需要 150 军功");
   state.res.merit -= 150;
-  state.corps = { level: 1, tax: 0, farm: 0 };
-  news(state, "创立军团「义从」");
+  state.corps = {
+    level: 1, tax: 0, farm: 0, badge: 1, contrib: 0,
+    members: [
+      { name: state.lord, role: "军团长", contrib: 0, self: true },
+      ...LEGION_MATES.map((m) => ({ ...m, contrib: 20 })),
+    ],
+  };
+  news(state, "创立军团「义从」，四名同袍入团");
   return ok();
 }
 
@@ -1344,6 +1360,7 @@ function advance(state, notes) {
   if (["08:30", "12:30", "19:00", "21:00"].includes(mark)) {
     state.eliteUses = {};
   }
+  if (mark === "22:00") state.daily.mall = {};
   const cap = orderCap(state.buildings.main, c.season);
   if (state.res.orders < cap) {
     state.frac.orders += 1;
@@ -1418,6 +1435,209 @@ function advance(state, notes) {
       news(state, `${cvan.name}商队归来，银 +${cvan.payout}`);
     }
   }
+}
+
+function lordState(state, id) {
+  const base = AI_LORDS.find((l) => l.id === id);
+  if (!base) return null;
+  const over = state.lords?.[id] || {};
+  return { ...base, color: over.color || base.color };
+}
+
+export function listLords(state) {
+  return AI_LORDS.map((l) => lordState(state, l.id));
+}
+
+export function chooseNation(state, id) {
+  if (!NATIONS.some((n) => n.id === id)) return fail("没有这个国家");
+  if (state.nation) return fail("国家一旦选定，不能更改");
+  state.nation = id;
+  const name = NATIONS.find((n) => n.id === id).name;
+  news(state, `投效${name}国`);
+  state.chat = state.chat || [];
+  state.chat.push({ ch: name, text: `${state.lord} 入籍${name}国`, self: true, abs: state.abs });
+  return ok();
+}
+
+export function setTruce(state) {
+  const used = state.daily.truceMin || 0;
+  if (used >= 8 * 60) return fail("今日免战已满八个时辰");
+  if (state.abs < (state.truceUntil || 0)) return fail("免战尚未结束");
+  state.truceUntil = state.abs + 60;
+  state.daily.truceMin = used + 60;
+  news(state, "开启一个时辰免战");
+  return ok();
+}
+
+export function attackLord(state, id) {
+  const lord = lordState(state, id);
+  if (!lord) return fail("没有这座城");
+  if (lord.color === "white") return fail("白名受保护，不能攻打");
+  if (state.nation && lord.nation === state.nation) return fail("不能攻打本国城池");
+  if (allied(state, state.nation, lord.nation)) return fail("盟国之间不能互攻");
+  if (state.abs < (state.truceUntil || 0)) {
+    state.truceUntil = state.abs;
+    news(state, "主动出战，免战解除");
+  }
+  const fought = simpleBattle(state, lord.name, lord.foe, lord.level, "world");
+  if (!fought.ok) return fought;
+  const bits = [];
+  if (fought.win) {
+    const gain = COLOR_PRESTIGE[lord.color] || 40;
+    gainPrestige(state, gain);
+    bits.push(`威望 +${gain}`);
+    state.lords = state.lords || {};
+    state.lords[id] = { color: COLOR_DOWN[lord.color] || "white" };
+    if (state.nationScore && lord.nation) {
+      state.nationScore[lord.nation] = Math.max(0, (state.nationScore[lord.nation] || 0) - 1);
+      if (state.nation) state.nationScore[state.nation] = (state.nationScore[state.nation] || 0) + 1;
+    }
+  }
+  state.result = battleResult(state, fought, bits);
+  return ok();
+}
+
+function allied(state, a, b) {
+  if (!a || !b || a === b) return false;
+  const scores = state.nationScore || { wei: 3, shu: 2, wu: 2 };
+  const ranked = Object.entries(scores).sort((x, y) => y[1] - x[1]);
+  const top = ranked[0][0];
+  return a !== top && b !== top;
+}
+
+export function nationWar(state, target) {
+  if (!state.nation) return fail("先选定国家");
+  if (!NATIONS.some((n) => n.id === target)) return fail("没有这个国家");
+  if (target === state.nation) return fail("不能向本国开战");
+  if (allied(state, state.nation, target)) return fail("盟国不能开战");
+  const level = 10 + (state.nationScore?.[target] || 1) * 2;
+  const enemies = [
+    makeNpc("dong_bing", level, 2),
+    makeNpc("huangjin_qi", level - 1, 1),
+    makeNpc("huangjin_zu", level - 1, 3),
+  ];
+  const fought = fightUnits(state, enemies, `${NATIONS.find((n) => n.id === target).name}国军`, "world");
+  if (!fought.ok) return fought;
+  const bits = [];
+  if (fought.win) {
+    state.nationScore[state.nation] = (state.nationScore[state.nation] || 0) + 1;
+    state.nationScore[target] = Math.max(0, (state.nationScore[target] || 0) - 1);
+    gainPrestige(state, 80);
+    gainMerit(state, 30);
+    bits.push("占领一座城池", "威望 +80", "军功 +30");
+  }
+  state.result = battleResult(state, { ...fought, title: `${NATIONS.find((n) => n.id === target).name}国地区战` }, bits);
+  return ok();
+}
+
+export function hunt(state, gid, field) {
+  const g = findGeneral(state, gid);
+  if (!g) return fail("没有这位武将");
+  const near = field !== "deep";
+  const key = near ? "huntNear" : "huntDeep";
+  const used = state.daily[key] || 0;
+  const cap = near ? 3 : 1;
+  if (used >= cap) return fail("今日这个猎场的次数已尽");
+  if (near) {
+    if (state.res.food < 80) return fail("近郊猎场需要 80 粮");
+    state.res.food -= 80;
+  } else if (state.res.gold < 5) return fail("深山猎场需要 5 金");
+  else state.res.gold -= 5;
+  state.daily[key] = used + 1;
+  const stats = ["lead", "courage", "intel"];
+  const rng = mulberry32(hashStr(`hunt:${gid}:${field}:${state.abs}:${used}`));
+  const stat = stats[Math.floor(rng() * 3)];
+  const limit = statCap(g.level, near ? "steady" : "strong");
+  const names = { lead: "统", courage: "勇", intel: "智" };
+  if (g[stat] >= limit) {
+    news(state, `${GENERAL[g.id].name} 的${names[stat]}已到猎场上限`);
+    return ok({ stat, gain: 0 });
+  }
+  const gain = Math.min(near ? 1 : 2, limit - g[stat]);
+  g[stat] += gain;
+  news(state, `${GENERAL[g.id].name} 狩猎，${names[stat]} +${gain}`);
+  return ok({ stat, gain });
+}
+
+export function buyMall(state, id) {
+  const item = MALL.find((m) => m.id === id);
+  if (!item) return fail("商城没有这样东西");
+  state.daily.mall = state.daily.mall || {};
+  const used = state.daily.mall[id] || 0;
+  if (used >= item.daily) return fail("今日限购已满，亥时刷新");
+  if (state.res.gold < item.gold) return fail(`需要 ${item.gold} 金`);
+  state.res.gold -= item.gold;
+  state.daily.mall[id] = used + 1;
+  if (item.orders) state.res.orders += item.orders;
+  if (item.jade) state.res.jade += item.jade;
+  if (item.gear) addItem(state, item.gear);
+  news(state, `商城购入${item.name}`);
+  return ok();
+}
+
+export function postChat(state, text) {
+  const body = String(text || "").trim().slice(0, 40);
+  if (!body) return fail("话还没写");
+  if (!state.nation) return fail("先选定国家，才能在国家频道说话");
+  if (state.res.prestige < 100) return fail("威望满 100 才能在国家频道发言");
+  state.chat = state.chat || [];
+  state.chat.push({ ch: NATIONS.find((n) => n.id === state.nation).name, text: `${state.lord}：${body}`, self: true, abs: state.abs });
+  if (state.chat.length > 30) state.chat = state.chat.slice(-30);
+  return ok();
+}
+
+export function inspireCorps(state, mode) {
+  if (!state.corps) return fail("尚未创立军团");
+  if ((state.inspire || 0) >= 5) return fail("鼓舞已满");
+  if (mode === "gold") {
+    if (state.res.gold < 2) return fail("金币鼓舞需要 2 金");
+    state.res.gold -= 2;
+  } else if (state.res.merit < 20) return fail("军功鼓舞需要 20 军功");
+  else state.res.merit -= 20;
+  const chance = Math.max(0.25, 0.85 - (state.inspire || 0) * 0.12);
+  const rng = mulberry32(hashStr(`ins:${state.abs}:${state.inspire}`));
+  if (rng() < chance) {
+    state.inspire += 1;
+    news(state, `鼓舞成功，攻防加成 ${state.inspire}`);
+    return ok({ okBoost: true });
+  }
+  news(state, "鼓舞失败");
+  return ok({ okBoost: false });
+}
+
+export function corpsWar(state) {
+  if (!state.corps) return fail("尚未创立军团");
+  state.battleBuff = 1 + (state.inspire || 0) * 0.04;
+  const enemies = [
+    makeNpc("bandit", 8 + state.corps.level, 2),
+    makeNpc("huangjin_zu", 7 + state.corps.level, 1),
+    makeNpc("huangjin_qi", 7 + state.corps.level, 3),
+  ];
+  const fought = fightUnits(state, enemies, "军团农场", "legion");
+  state.battleBuff = 1;
+  if (!fought.ok) return fought;
+  const bits = [];
+  if (fought.win) {
+    state.corps.contrib += 40;
+    const self = state.corps.members?.find((m) => m.self);
+    if (self) self.contrib += 40;
+    gainFood(state, 200 + state.corps.level * 40);
+    bits.push("贡献 +40", `军粮 +${200 + state.corps.level * 40}`);
+  }
+  state.result = battleResult(state, { ...fought, title: "军团战" }, bits);
+  if (fought.win) news(state, "军团战获胜");
+  return ok();
+}
+
+export function upgradeBadge(state) {
+  if (!state.corps) return fail("尚未创立军团");
+  if (state.corps.badge >= 5) return fail("军徽已满");
+  const cost = 5 * state.corps.badge;
+  if (state.res.gold < cost) return fail(`升级军徽需要 ${cost} 金`);
+  state.res.gold -= cost;
+  state.corps.badge += 1;
+  news(state, `军徽升至 ${state.corps.badge}`);
+  return ok();
 }
 
 export function tick(state, now) {

@@ -203,6 +203,24 @@ test("save revive keeps the lord and the queue", () => {
   assert.throws(() => revive({ version: 0 }));
 });
 
+test("hunt, mall, and nation chat are single-player systems", async () => {
+  const { hunt, buyMall, chooseNation, postChat, attackLord, listLords } = await import("../js/state.js");
+  const game = createGame();
+  const near = hunt(game, "zhaolin", "near");
+  assert.equal(near.ok, true);
+  assert.equal(game.res.food, 520);
+  const mall = buyMall(game, "orders");
+  assert.equal(mall.ok, true);
+  assert.equal(game.res.orders, 7);
+  assert.equal(game.res.gold, 32);
+  assert.equal(chooseNation(game, "shu").ok, true);
+  assert.equal(chooseNation(game, "wei").ok, false);
+  game.res.prestige = 100;
+  assert.equal(postChat(game, "荆襄见").ok, true);
+  const white = listLords(game).find((l) => l.color === "white");
+  assert.equal(attackLord(game, white.id).ok, false);
+});
+
 test("cultivate cannot pass the published cap", () => {
   const game = createGame();
   const z = game.generals[0];

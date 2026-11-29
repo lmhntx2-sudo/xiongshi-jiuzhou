@@ -1,5 +1,5 @@
 import {
-  BUILDINGS, CARAVAN_CITIES, FACTIONS, FORMATIONS, GENERAL, GENERALS, ITEM, ITEMS,
+  AI_LORDS, BUILDINGS, CARAVAN_CITIES, CHAT_SEED, FACTIONS, FORMATIONS, GENERAL, GENERALS, ITEM, ITEMS, MALL, NATIONS,
   LEVY_EVENTS, MAIN_QUESTS, MINES, NODES, NPC_FARMS, PLOTS, QUALITY, RANKS, REGIONS,
   SKILLS, SLOTS, VASSALS, nextRank, portraitSrc, rankOf, rowOf,
 } from "./data.js";
@@ -10,7 +10,7 @@ import {
 } from "./formulas.js";
 import {
   buildingView, currentQuest, factionDone, featuredNow, gearOf, itemOf, levyPreview,
-  maxTroops, publicView, reminders,
+  listLords, maxTroops, publicView, reminders,
 } from "./state.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -100,7 +100,7 @@ function paint(file, inner) {
 function renderStage(state, view, pub) {
   if (view.screen === "battle") return renderBattle(state, view);
   if (view.screen === "campaign") return renderCampaign(state, view);
-  if (view.screen === "world") return renderWorld(state);
+  if (view.screen === "world") return renderWorld(state, view);
   if (view.screen === "farm") return renderFarm(state);
   return renderCity(state, pub);
 }
@@ -151,7 +151,7 @@ function renderCampaign(state, view) {
     <div class="ftabs">${tabs}</div>`);
 }
 
-function renderWorld(state) {
+function renderWorld(state, view) {
   const cards = REGIONS.map((r) => {
     const open = !r.need || factionDone(state, r.need);
     return `<article><b>${esc(r.name)}</b> ${r.min}-${r.max}级<br><span class="muted">${esc(r.desc)}</span><br>
@@ -162,14 +162,80 @@ function renderWorld(state) {
     ${state.mines[m.id] ? `<button class="btn ghost" data-act="drop-mine" data-arg="${m.id}">放弃</button>` : `<button class="btn" data-act="mine" data-arg="${m.id}">争夺</button>`}</article>`).join("");
   const vassals = VASSALS.map((v) => `<article>${esc(v.name)} · 每日上缴约 ${Math.floor(90 * v.power * 0.1)} 银 · 需威望 ${v.needPrestige}
     ${state.vassals[v.id] ? `<button class="btn ghost" data-act="release" data-arg="${v.id}">放弃</button>` : `<button class="btn" data-act="subdue" data-arg="${v.id}">征服</button>`}</article>`).join("");
+  const tab = view?.worldTab || "region";
+  const tabs = [["region", "地区"], ["war", "国战"], ["rank", "竞技"], ["hunt", "狩猎"], ["mall", "商城"], ["chat", "聊天"]]
+    .map(([id, name]) => `<button type="button" class="btn ${tab === id ? "" : "ghost"}" data-act="world-tab" data-arg="${id}">${name}</button>`).join("");
+  let body = "";
+  if (tab === "war") body = renderNation(state);
+  else if (tab === "rank") body = renderRank(state);
+  else if (tab === "hunt") body = renderHunt(state, view);
+  else if (tab === "mall") body = renderMall(state);
+  else if (tab === "chat") body = renderChat(state);
+  else body = `<p>投资当前城池，提高繁荣与威望。冷却 60 分。${state.abs < state.investReady ? `剩余 ${state.investReady - state.abs} 分` : ""}</p>
+      <button type="button" class="btn" data-act="invest">投资 500 银</button>
+      <button type="button" class="btn ghost" data-act="truce">${state.abs < (state.truceUntil || 0) ? `免战中 ${state.truceUntil - state.abs} 分` : "免战一个时辰"}</button>
+      <h3>地区</h3><div class="shop">${cards}</div>
+      <h3>城池</h3><div class="shop">${renderLordCards(state)}</div>
+      <h3>银矿</h3><div class="shop">${mines}</div>
+      <h3>属臣 · 上缴其征收的一成</h3><div class="shop">${vassals}</div>`;
   return `${paint("scene-map.jpg", "")}<div class="veil" style="background:rgba(0,0,0,.28);align-items:stretch">
     <section class="sheet frame" style="margin:auto"><header><h2>天下</h2></header><div class="body">
-      <p>投资当前城池，提高繁荣与威望。冷却 60 分。${state.abs < state.investReady ? `剩余 ${state.investReady - state.abs} 分` : ""}</p>
-      <button type="button" class="btn" data-act="invest">投资 500 银</button>
-      <h3>地区</h3><div class="shop">${cards}</div>
-      <h3>银矿</h3><div class="shop">${mines}</div>
-      <h3>属臣 · 上缴其征收的一成</h3><div class="shop">${vassals}</div>
+      <div class="rowline">${tabs}</div>
+      ${body}
     </div></section></div>`;
+}
+
+function renderLordCards(state) {
+  return listLords(state).map((lord) => `<article class="tone-${lord.color}"><b>${esc(lord.name)}</b> · ${esc(NATIONS.find((n) => n.id === lord.nation)?.name || "")} · Lv.${lord.level}<br>
+    <span class="muted">${esc(REGIONS.find((r) => r.id === lord.region)?.name || "")} · ${lord.color === "white" ? "白名受保护" : lord.color === "gold" ? "黄名" : lord.color === "green" ? "绿名" : "蓝名"}</span><br>
+    <button class="btn" data-act="attack-lord" data-arg="${lord.id}">攻打</button></article>`).join("");
+}
+
+function renderNation(state) {
+  const scores = state.nationScore || { wei: 3, shu: 2, wu: 2 };
+  const bars = NATIONS.map((n) => `<article><b style="color:${n.color}">${n.name}</b> 城 ${scores[n.id] || 0}<br>
+    ${state.nation === n.id ? `<span class="good">本国</span>` : `<button class="btn" data-act="nation-war" data-arg="${n.id}">地区战</button>`}
+    ${state.nation ? "" : `<button class="btn ghost" data-act="nation" data-arg="${n.id}">投效</button>`}
+  </article>`).join("");
+  const mine = state.nation ? NATIONS.find((n) => n.id === state.nation).name : "未定";
+  return `<p>本国：${mine}。城池少的两国自动结盟，彼此不能互攻。冬季不能开战。</p><div class="shop">${bars}</div>`;
+}
+
+function renderRank(state) {
+  const rows = [{ name: state.lord, prestige: state.res.prestige, self: true }, ...listLords(state).map((l) => ({ name: l.name, prestige: { white: 200, blue: 800, green: 2200, gold: 6000 }[l.color] || 400, id: l.id }))]
+    .sort((a, b) => b.prestige - a.prestige);
+  return `<p>竞技按威望排列。挑战会打一场，胜则按对方颜色记威望。</p>` + rows.map((r, i) => `<div class="rowline"><span>${i + 1}. ${esc(r.name)} · ${r.prestige}</span>${r.self ? `<span class="good">自己</span>` : `<button class="btn ghost" data-act="attack-lord" data-arg="${r.id}">挑战</button>`}</div>`).join("");
+}
+
+function renderHunt(state, view) {
+  const gid = view?.gid || state.mainGeneral;
+  const names = state.generals.map((g) => `<button class="btn ${g.id === gid ? "" : "ghost"}" data-act="gid" data-arg="${g.id}">${esc(GENERAL[g.id].name)}</button>`).join(" ");
+  return `<p>近郊每日 3 次，80 粮，三维 +1，不超过等级+20。深山每日 1 次，5 金，+2，不超过等级+30。</p>
+    <div class="rowline">${names}</div>
+    <div class="rowline">
+      <button class="btn" data-act="hunt" data-arg="${gid}" data-arg2="near">近郊 ${state.daily.huntNear || 0}/3</button>
+      <button class="btn ghost" data-act="hunt" data-arg="${gid}" data-arg2="deep">深山 ${state.daily.huntDeep || 0}/1</button>
+    </div>`;
+}
+
+function renderMall(state) {
+  const bought = state.daily.mall || {};
+  return `<p>只用游戏里的金子。不连接任何支付。亥时刷新限购。</p><div class="shop">${MALL.map((item) => `<article><b>${esc(item.name)}</b><br>${item.gold} 金 · 今日 ${bought[item.id] || 0}/${item.daily}
+    <button class="btn" data-act="mall" data-arg="${item.id}">购买</button></article>`).join("")}</div>`;
+}
+
+function chatLines(state) {
+  const n = Math.floor((state.abs || 0) / 40);
+  const seeded = [0, 1, 2, 3, 4, 5].map((i) => CHAT_SEED[(n + i) % CHAT_SEED.length]);
+  return [...seeded, ...(state.chat || [])].slice(-12);
+}
+
+function renderChat(state) {
+  const lines = chatLines(state).map((line) => `<div><b>${esc(line.ch)}</b> ${esc(line.text)}</div>`).join("");
+  return `<div class="battlelog" style="position:static;width:auto;max-height:180px">${lines}</div>
+    <p class="muted">国家频道需要已选国家，且威望至少 100。世界频道只有系统公告。</p>
+    <div class="field"><input name="chat" type="text" maxlength="40" placeholder="写给本国" /></div>
+    <button class="btn" data-act="say">发送</button>`;
 }
 
 function renderFarm(state) {
@@ -212,21 +278,40 @@ function applyPlayback(result, index) {
   return { left, right, shown, last };
 }
 
+function troopSprite(klass) {
+  const ink = "#e7d3a4";
+  const body = {
+    cavalry: `<ellipse cx="14" cy="20" rx="8" ry="4" fill="none" stroke="${ink}" stroke-width="1.7"/><circle cx="23" cy="16" r="3" fill="${ink}"/><path d="M6 20l3 6M18 20l3 6" stroke="${ink}" stroke-width="1.7"/>`,
+    spear: `<path d="M16 3l3 6h-6z" fill="${ink}"/><path d="M16 8v16M8 26h16" stroke="${ink}" stroke-width="1.7"/>`,
+    archer: `<path d="M6 22c6-14 14-14 20 0" fill="none" stroke="${ink}" stroke-width="1.7"/><path d="M16 10v12M12 16h8" stroke="${ink}" stroke-width="1.7"/>`,
+    shield: `<path d="M16 3l9 4v8c0 7-9 12-9 12S7 22 7 15V7z" fill="none" stroke="${ink}" stroke-width="1.7"/>`,
+    mechanic: `<rect x="5" y="14" width="16" height="8" fill="none" stroke="${ink}" stroke-width="1.7"/><path d="M21 16h6M8 14V9h8v5" stroke="${ink}" stroke-width="1.7"/>`,
+    support: `<circle cx="16" cy="9" r="4" fill="none" stroke="${ink}" stroke-width="1.7"/><path d="M8 26c2-8 14-8 16 0" fill="none" stroke="${ink}" stroke-width="1.7"/>`,
+    scheme: `<path d="M16 4v8M8 22c3-8 13-8 16 0" fill="none" stroke="${ink}" stroke-width="1.7"/><circle cx="16" cy="16" r="2" fill="${ink}"/>`,
+    medic: `<path d="M13 5h6v7h7v6h-7v7h-6v-7H6v-6h7z" fill="${ink}"/>`,
+  };
+  const d = body[klass] || body.spear;
+  return `<svg class="sprite" viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`;
+}
+
+function gridOf(units, last, mirror) {
+  const order = mirror ? [1, 4, 7, 2, 5, 8, 3, 6, 9] : [7, 4, 1, 8, 5, 2, 9, 6, 3];
+  return `<div class="grid3">${order.map((pos) => {
+    const u = (units || []).find((one) => Number(one.pos) === pos);
+    if (!u) return `<div class="cell empty"></div>`;
+    const pct = Math.max(0, Math.round((u.hp / u.maxHp) * 100));
+    const hit = last && last.targetId === (u.uid || u.id);
+    const boom = hit && last.amount ? `<b class="float ${last.kind === "skill" || last.kind === "scheme" ? "skill" : ""}">${last.kind === "heal" ? "+" : "-"}${last.amount}</b>` : "";
+    const slash = hit && last.kind !== "heal" && last.kind !== "miss" && last.kind !== "buff" ? `<i class="slash"></i>` : "";
+    return `<div class="cell ${u.hp <= 0 ? "down" : ""} ${hit ? "hit" : ""}">${troopSprite(u.klass)}<b>${esc(u.name)}</b><div class="hp"><i style="width:${pct}%"></i></div>${boom}${slash}</div>`;
+  }).join("")}</div>`;
+}
+
 function renderBattle(state, view) {
   const result = state.result;
   if (!result) return `<div class="scene battle"></div>`;
   const play = view.play || { i: result.events?.length || 0, done: true };
   const frame = applyPlayback(result, play.i || 0);
-  const unit = (u, float) => {
-    const pct = Math.max(0, Math.round((u.hp / u.maxHp) * 100));
-    const hit = float && float.targetId === (u.uid || u.id);
-    const boom = hit && float.amount
-      ? `<b class="float ${float.kind === "skill" || float.kind === "scheme" ? "skill" : ""}">${float.kind === "heal" ? "+" : "-"}${float.amount}</b>` : "";
-    const slash = hit && float.kind !== "heal" && float.kind !== "miss" && float.kind !== "buff" ? `<i class="slash"></i>` : "";
-    return `<div class="unit">${portrait(u.art, "")}<div><div>${esc(u.name)}</div><div class="hp"><i style="width:${pct}%"></i></div>${boom}${slash}</div></div>`;
-  };
-  const left = frame.left.sort((a, b) => rowOf(a.pos) - rowOf(b.pos)).map((u) => unit(u, frame.last)).join("");
-  const right = frame.right.sort((a, b) => rowOf(a.pos) - rowOf(b.pos)).map((u) => unit(u, frame.last)).join("");
   const log = frame.shown.slice(-8).map((e) => `<div>${esc(e.text)}</div>`).join("");
   const done = play.done || (play.i || 0) >= (result.events?.length || 0);
   const reward = (result.rewards || []).join("，");
@@ -236,7 +321,7 @@ function renderBattle(state, view) {
     <div class="vs"><span>${esc(state.lord)}</span><b>VS</b><span>${esc(String(result.title || "").replace(`${state.lord} VS `, ""))}</span></div>
     <div class="roundchip">第 ${round} 回合</div>
     ${skill ? `<div class="skillban">${esc(skill)}</div>` : ""}
-    <div class="forces"><div class="force">${left}</div><div class="force right">${right}</div></div>
+    <div class="grids"><div class="sidegrid">${gridOf(frame.left, frame.last, false)}</div><div class="sidegrid mirror">${gridOf(frame.right, frame.last, true)}</div></div>
     <div class="battlelog">${log || "<span class='muted'>两军对峙</span>"}</div>
     <div class="speeds">
       <button type="button" class="btn ghost" data-act="pause">${play.paused ? "继续" : "暂停"}</button>
@@ -607,15 +692,21 @@ function renderBarracks(state) {
 }
 
 function renderCorps(state) {
-  if (!state.corps) return `<p>以 150 军功创立军团「义从」。军团科技提高征收与农田，每日可收一次军粮。</p><button class="btn" data-act="found-corps">创立</button>`;
+  if (!state.corps) return `<p>以 150 军功创立军团「义从」。团里会有同袍。军团战不耗军令。</p><button class="btn" data-act="found-corps">创立</button>`;
   const c = state.corps;
-  return `<p>义从 ${c.level} 级 · 征收科技 ${c.tax} · 农事 ${c.farm}</p>
+  const mates = (c.members || []).map((m) => `<article>${esc(m.name)} · ${esc(m.role)} · 贡献 ${m.contrib || 0}</article>`).join("");
+  return `<p>义从 ${c.level} 级 · 军徽 ${c.badge || 1} · 征收 ${c.tax} · 农事 ${c.farm} · 鼓舞 ${state.inspire || 0}/5</p>
     <div class="rowline">
       <button class="btn" data-act="corps-up">升级军团</button>
       <button class="btn ghost" data-act="corps-tech" data-arg="tax">升级征收</button>
       <button class="btn ghost" data-act="corps-tech" data-arg="farm">升级农事</button>
       <button class="btn ghost" data-act="harvest">收取军粮</button>
-    </div>`;
+      <button class="btn" data-act="corps-war">军团战</button>
+      <button class="btn ghost" data-act="inspire" data-arg="merit">军功鼓舞</button>
+      <button class="btn ghost" data-act="inspire" data-arg="gold">金币鼓舞</button>
+      <button class="btn ghost" data-act="badge">升级军徽</button>
+    </div>
+    <div class="shop">${mates}</div>`;
 }
 
 function renderSecretary(state) {

@@ -1,7 +1,8 @@
 import { render, patch, readField } from "./ui.js";
 import {
-  abandonMine, arm, boostMagic, buy, campaignFight, cancelJob, claimDaily, claimFaction,
-  claimMain, claimSalary, conquerFarm, conquerMine, createGame, cultivate, delegate,
+  abandonMine, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
+  claimDaily, claimFaction, claimMain, claimSalary, conquerFarm, conquerMine, corpsWar, createGame,
+  cultivate, delegate, hunt, inspireCorps, nationWar, postChat, setTruce, upgradeBadge,
   dismissResult, dropFarm, enchantItem, enhanceItem, enqueueBuild, enqueueForm, enqueueTech,
   equip, foundCorps, harvestCorps, investCity, levy, pickForm, place, raiseCorps,
   raiseCorpsTech, rebirth, refillTroops, releaseVassal, relocate, resolveLevy, revive,
@@ -174,7 +175,18 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "caravan") res = sendCaravan(state, arg);
   else if (name === "weave") res = startWeave(state);
   else if (name === "move") res = relocate(state, arg);
+  else if (name === "world-tab") view.worldTab = arg;
   else if (name === "invest") res = investCity(state);
+  else if (name === "truce") res = setTruce(state);
+  else if (name === "attack-lord") res = attackLord(state, arg);
+  else if (name === "nation") res = chooseNation(state, arg);
+  else if (name === "nation-war") res = nationWar(state, arg);
+  else if (name === "hunt") res = hunt(state, arg, arg2);
+  else if (name === "mall") res = buyMall(state, arg);
+  else if (name === "say") res = postChat(state, readField(app, "chat"));
+  else if (name === "inspire") res = inspireCorps(state, arg);
+  else if (name === "corps-war") res = corpsWar(state);
+  else if (name === "badge") res = upgradeBadge(state);
   else if (name === "mine") res = conquerMine(state, arg);
   else if (name === "drop-mine") res = abandonMine(state, arg);
   else if (name === "subdue") res = subdueVassal(state, arg);
@@ -244,7 +256,7 @@ function act(name, arg, arg2, arg3, button) {
   if (res?.error) say(res.error);
   else if (res?.text) say(res.text);
   else if (res?.ok && view.toast && name !== "bench") view.toast = "";
-  if (name === "mine" || name === "subdue" || name === "npc-farm") {
+  if (name === "mine" || name === "subdue" || name === "npc-farm" || name === "attack-lord" || name === "nation-war" || name === "corps-war") {
     if (res?.ok && state.result) {
       view.back = view.screen;
       view.screen = "battle";
