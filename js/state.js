@@ -1,0 +1,1428 @@
+import { hashStr, mulberry32 } from "./rng.js";
+import { simulate } from "./battle.js";
+import {
+  BUILDING, BUILDINGS, CARAVAN_CITIES, FACTION_REWARDS, FACTIONS, FORMATION, FORMATIONS,
+  GENERAL, ITEM, ITEMS, LEVY_EVENTS, MAIN_QUESTS, MINES, NODE, NODES, NPC_FARMS, PLOTS,
+  QUALITY, RANKS, REGION, REGIONS, SLOTS, TECHS, VASSALS, featuredItem, rankOf, rollDailies,
+} from "./data.js";
+import {
+  DAILY_QUEST_LEVEL, LONG_TRAIN_GOLD, LOSS_LEVEL, ORDER_LOSS_LEVEL, QUEUE_SLOTS,
+  REAL_MS_PER_GAME_MIN, REBIRTH_LEVEL, RUSH_COOLDOWN, TRAIN_LONG, TRAIN_SHORT, TRAIN_SLOTS,
+  clamp, clock, enhanceCost, enhanceLabel, fatigueMul, foodCap, grainPrice, itemPower, levyGoldChance,
+  levyLimit, levySilver, magicRate, marketVolume, meritAfterLevelGap, orderCap,
+  prestigeDecay, refillFood, rushCost, rushXp, seasonOf, silverCap, statCap,
+  cultivateGain, techCost, trainXpPerMin, troopMax, upgradeCost, vassalCap,
+  xpNeed, deployCap, farmHour, growStat,
+} from "./formulas.js";
+
+const SAVE_VERSION = 1;
+
+function fail(error) { return { ok: false, error }; }
+function ok(extra = {}) { return { ok: true, ...extra }; }
+
+function blankMods() {
+  return { normal: 0, tactic: 0, scheme: 0, dodge: 0, block: 0, crit: 0, counter: 0, defense: 0 };
+}
+
+export function freshDaily(dayIndex, bestStar, mainLevel) {
+  return {
+    builds: 0,
+    levy: 0,
+    salary: false,
+    harvest: false,
+    weave: 0,
+    volunteer: 0,
+    freeGiven: {},
+    caravan: {},
+    progress: {},
+    claimed: {},
+    tasks: mainLevel >= DAILY_QUEST_LEVEL ? rollDailies(dayIndex, bestStar) : null,
+  };
+}
+
+function makeGeneral(id) {
+  const d = GENERAL[id];
+  return {
+    id,
+    level: 1,
+    xp: 0,
+    reborn: 0,
+    lead: d.lead,
+    courage: d.courage,
+    intel: d.intel,
+    troops: troopMax({ level: 1 }),
+    equip: { weapon: null, armor: null, horse: null, cloak: null, book: null, seal: null },
+    train: null,
+    rushReady: 0,
+  };
+}
+
+export function createGame({ name = "测君", generalId = "zhaolin" } = {}) {
+  if (!GENERAL[generalId] || !GENERAL[generalId].starter) generalId = "zhaolin";
+  const buildings = {};
+  for (const b of BUILDINGS) buildings[b.id] = b.start || 0;
+  const g = makeGeneral(generalId);
+  const abs = 8 * 60;
+  const state = {
+    version: SAVE_VERSION,
+    started: true,
+    abs,
+    lastReal: Date.now(),
+    bank: 0,
+    nextId: 1,
+    battleNonce: 0,
+    lord: name.trim().slice(0, 8) || "测君",
+    mainGeneral: generalId,
+    res: { gold: 40, silver: 3200, orders: 6, food: 600, merit: 140, prestige: 0, loyalty: 80, jade: 0 },
+    region: "pingyuan",
+    prosperity: 100,
+    investReady: 0,
+    buildings,
+    queue: [],
+    techs: Object.fromEntries(["bingqi", "kaijia", "chongfeng", "liedui", "gongcheng", "zhencha", "jiazhou", "junqi", "xiwen", "nongzheng", "huozhi", "zhengshou", "guanzhen"].map((id) => [id, 0])),
+    forms: { changshe: 1, yulin: 0, fengshi: 0, yanyue: 0, zhuixing: 0, bagua: 0, qixing: 0, yanxing: 0 },
+    formation: { id: "changshe", slots: { 2: generalId }, armed: true },
+    generals: [g],
+    items: {},
+    bag: [],
+    cleared: {},
+    eliteUses: {},
+    claimedFaction: {},
+    plots: { garden: true, thin: false, normal: false, rich: false },
+    npcFarms: {},
+    mines: {},
+    vassals: {},
+    corps: null,
+    market: { used: 0 },
+    weave: null,
+    caravans: [],
+    delegate: null,
+    magicBoostUntil: 0,
+    enhanceNonce: 1,
+    freeCampaign: 0,
+    frac: { food: 0, orders: 0, mines: 0 },
+    daily: freshDaily(clock(abs).dayIndex, 0, 1),
+    dayKey: clock(abs).dayIndex,
+    quest: { index: 0, ready: false, bestStar: 0 },
+    stats: { trains: 0, levy: 0, weapons: 0, equips: 0, battles: 0, wins: 0 },
+    news: [],
+    reports: [],
+    result: null,
+    pending: null,
+    volunteerReady: 0,
+  };
+  news(state, `选择主将 ${gName(generalId)}，于平原起兵。`);
+  return state;
+}
+
+export function revive(data) {
+  if (!data || data.version !== SAVE_VERSION || !data.buildings || !data.generals) {
+    throw new Error("存档无法读取");
+  }
+  data.lastReal = Date.now();
+  data.bank = 0;
+  return data;
+}
+
+function gName(id) { return GENERAL[id]?.name || id; }
+
+function news(state, text) {
+  state.news.unshift({ t: clockLabelSafe(state.abs), text, abs: state.abs });
+  if (state.news.length > 40) state.news.length = 40;
+}
+
+function clockLabelSafe(abs) {
+  const c = clock(abs);
+  return `${String(c.hh).padStart(2, "0")}:${String(c.mm).padStart(2, "0")}`;
+}
+
+function findGeneral(state, id) {
+  return state.generals.find((g) => g.id === id) || null;
+}
+
+function addItem(state, tplId, extra = {}) {
+  const uid = `i${state.nextId++}`;
+  state.items[uid] = { uid, tpl: tplId, enhance: 0, ench: { lead: 0, courage: 0, intel: 0 }, ...extra };
+  state.bag.push(uid);
+  return state.items[uid];
+}
+
+export function itemOf(state, uid) {
+  return uid ? state.items[uid] || null : null;
+}
+
+export function gearOf(state, g) {
+  const out = { weapon: 0, armor: 0, horse: 0, cloak: 0, book: 0, seal: 0, ench: { lead: 0, courage: 0, intel: 0 } };
+  for (const slot of SLOTS) {
+    const item = itemOf(state, g.equip[slot.id]);
+    if (!item) continue;
+    const tpl = ITEM[item.tpl];
+    if (!tpl) continue;
+    out[slot.id] = itemPower(tpl.base, QUALITY[tpl.quality].mul, item.enhance);
+    out.ench.lead += item.ench?.lead || 0;
+    out.ench.courage += item.ench?.courage || 0;
+    out.ench.intel += item.ench?.intel || 0;
+  }
+  return out;
+}
+
+export function maxTroops(state, g) {
+  const gear = gearOf(state, g);
+  return troopMax({
+    level: g.level,
+    reborn: g.reborn || 0,
+    armorTech: state.techs.jiazhou || 0,
+    bannerTech: state.techs.junqi || 0,
+    seal: gear.seal,
+  });
+}
+
+function grantXp(state, g, amount) {
+  if (amount > 0) g.xp += amount;
+  let ups = 0;
+  const cap = state.buildings.main;
+  while (g.level < cap && g.xp >= xpNeed(g.level)) {
+    g.xp -= xpNeed(g.level);
+    g.level += 1;
+    g.troops += 18;
+    ups += 1;
+  }
+  const max = maxTroops(state, g);
+  if (g.troops > max) g.troops = max;
+  return ups;
+}
+
+function promoteAll(state) {
+  for (const g of state.generals) grantXp(state, g, 0);
+}
+
+function pay(state, cost) {
+  for (const [k, v] of Object.entries(cost)) {
+    if (!v) continue;
+    if ((state.res[k] || 0) < v) return false;
+  }
+  for (const [k, v] of Object.entries(cost)) if (v) state.res[k] -= v;
+  return true;
+}
+
+function gainSilver(state, n) {
+  const cap = silverCap(state.buildings.main, state.buildings.vault || 0);
+  const room = Math.max(0, cap - state.res.silver);
+  const got = Math.max(0, Math.min(Math.floor(n), room));
+  state.res.silver += got;
+  return { got, capped: got < Math.floor(n) };
+}
+
+function gainFood(state, n) {
+  const cap = foodCap(state.buildings.main, state.buildings.granary || 0);
+  const room = Math.max(0, cap - state.res.food);
+  const got = Math.max(0, Math.min(Math.floor(n), room));
+  state.res.food += got;
+  return got;
+}
+
+function gainMerit(state, n) {
+  const mul = 1 + (state.techs.xiwen || 0) * 0.01;
+  const got = Math.max(0, Math.floor(n * mul));
+  state.res.merit += got;
+  return got;
+}
+
+function gainPrestige(state, n) {
+  const mul = 1 + (state.techs.guanzhen || 0) * 0.02;
+  const got = Math.max(0, Math.floor(n * mul));
+  state.res.prestige += got;
+  return got;
+}
+
+function houseLevels(state) {
+  return BUILDINGS.filter((b) => b.house).map((b) => state.buildings[b.id] || 0);
+}
+
+export function factionDone(state, faction) {
+  return NODES.filter((n) => n.faction === faction && n.kind !== "locked").every((n) => state.cleared[n.id]);
+}
+
+function refreshQuest(state) {
+  const q = MAIN_QUESTS[state.quest.index];
+  if (!q) { state.quest.ready = false; return; }
+  const tests = {
+    hq: () => state.buildings.main >= 2,
+    tr: () => state.stats.trains >= 1,
+    bt: () => !!state.cleared.hj1,
+    buy: () => state.stats.weapons >= 1,
+    eq: () => state.stats.equips >= 1,
+    drill: () => state.buildings.drill >= 3,
+    scout: () => !!state.cleared.hj2,
+    levy3: () => state.stats.levy >= 3,
+    recruit: () => state.generals.length >= 2,
+    jingxiang: () => factionDone(state, "huangjin"),
+  };
+  state.quest.ready = !!(tests[q.id] && tests[q.id]());
+}
+
+function bump(state, type) {
+  state.daily.progress[type] = (state.daily.progress[type] || 0) + 1;
+}
+
+function giveReward(state, reward = {}) {
+  const got = [];
+  if (reward.silver) {
+    const r = gainSilver(state, reward.silver);
+    got.push(`银 ${r.got}${r.capped ? "（银库已满）" : ""}`);
+  }
+  if (reward.food) { gainFood(state, reward.food); got.push(`粮 ${reward.food}`); }
+  if (reward.merit) got.push(`军功 ${gainMerit(state, reward.merit)}`);
+  if (reward.prestige) got.push(`威望 ${gainPrestige(state, reward.prestige)}`);
+  if (reward.gold) { state.res.gold += reward.gold; got.push(`金 ${reward.gold}`); }
+  if (reward.jade) { state.res.jade += reward.jade; got.push(`玉石 ${reward.jade}`); }
+  if (reward.loyalty) state.res.loyalty = clamp(state.res.loyalty + reward.loyalty, 0, 100);
+  if (reward.gear) {
+    const it = addItem(state, reward.gear);
+    got.push(ITEM[it.tpl]?.name || "装备");
+  }
+  return got;
+}
+
+export function buildingView(state, id) {
+  const def = BUILDING[id];
+  const level = state.buildings[id] || 0;
+  const main = state.buildings.main;
+  const region = REGION[state.region];
+  const locked = main < (def.unlock || 0);
+  const capped = id !== "main" && level >= main;
+  const regionCap = id === "main" && level >= region.max;
+  const queued = state.queue.some((j) => j.kind === "build" && j.key === id);
+  const cost = upgradeCost(def, Math.max(0, level));
+  const minutes = Math.max(1, Math.ceil(cost.minutes * fatigueMul(state.daily.builds || 0)));
+  let block = "";
+  if (locked) block = `主城 ${def.unlock} 级解锁`;
+  else if (queued) block = "已在队列中";
+  else if (capped) block = "不可超过主城";
+  else if (regionCap) block = `${region.name}上限 ${region.max} 级，请先迁移`;
+  else if (state.res.silver < cost.silver) block = "银币不足";
+  else if (state.res.food < cost.food) block = "粮食不足";
+  else if (state.queue.length >= QUEUE_SLOTS) block = "建筑队列已满";
+  return { def, level, locked, cost, minutes, block, can: !block };
+}
+
+function enqueue(state, job) {
+  if (state.queue.length >= QUEUE_SLOTS) return fail("建筑队列已满（3/3）");
+  if (state.queue.some((j) => j.kind === job.kind && j.key === job.key)) return fail("该项已在队列中");
+  const mul = fatigueMul(state.daily.builds || 0);
+  const minutes = Math.max(1, Math.ceil(job.minutes * mul));
+  const cost = {};
+  if (job.silver) cost.silver = job.silver;
+  if (job.food) cost.food = job.food;
+  if (job.merit) cost.merit = job.merit;
+  if (!pay(state, cost)) return fail("资源不足");
+  state.daily.builds = (state.daily.builds || 0) + 1;
+  const entry = {
+    id: `q${state.nextId++}`,
+    ...job,
+    minutes,
+    finish: state.abs + minutes,
+    paid: cost,
+  };
+  state.queue.push(entry);
+  news(state, `开始${job.label}，需 ${minutes} 分钟`);
+  return ok({ job: entry });
+}
+
+export function enqueueBuild(state, id) {
+  const view = buildingView(state, id);
+  if (!view.can) return fail(view.block || "无法建造");
+  const level = state.buildings[id] || 0;
+  return enqueue(state, {
+    kind: "build",
+    key: id,
+    label: `${view.def.name} 升至 ${level + 1} 级`,
+    to: level + 1,
+    silver: view.cost.silver,
+    food: view.cost.food,
+    minutes: view.cost.minutes,
+  });
+}
+
+export function enqueueTech(state, id) {
+  const tech = TECHS.find((t) => t.id === id);
+  if (!tech || state.techs[id] === undefined) return fail("没有这项科技");
+  const level = state.techs[id] || 0;
+  const cap = tech.group === "civ" ? (state.buildings.shangshu || 0) : (state.buildings.strategy || 0);
+  if (tech.group === "mil" && (state.buildings.strategy || 0) < 1) return fail("军机处未开启");
+  if (level >= cap) return fail(`不能超过${tech.group === "civ" ? "尚书台" : "军机处"}等级`);
+  const cost = techCost(tech, level);
+  return enqueue(state, { kind: "tech", key: id, label: `${tech.name} 升至 ${level + 1} 级`, to: level + 1, ...cost });
+}
+
+export function enqueueForm(state, id) {
+  const def = FORMATION[id];
+  if (!def) return fail("没有这个阵法");
+  const level = state.forms[id] || 0;
+  const strategy = state.buildings.strategy || 0;
+  const shangshu = state.buildings.shangshu || 0;
+  if (def.unlock > 0 && strategy < def.unlock) return fail(`军机处 ${def.unlock} 级后研习`);
+  const cap = def.unlock > 0 ? strategy : Math.max(strategy, shangshu);
+  if (level >= cap) return fail("已达当前可研习上限");
+  if (level >= 10) return fail("阵法已满级");
+  const cost = techCost({ merit: 14, silver: 80, minutes: 8 }, level);
+  return enqueue(state, { kind: "form", key: id, label: `${def.name} 升至 ${level + 1} 级`, to: level + 1, ...cost });
+}
+
+export function cancelJob(state, jobId) {
+  const i = state.queue.findIndex((j) => j.id === jobId);
+  if (i < 0) return fail("队列中没有这项");
+  const job = state.queue[i];
+  state.queue.splice(i, 1);
+  if (job.paid?.silver) gainSilver(state, Math.floor(job.paid.silver * 0.7));
+  if (job.paid?.food) gainFood(state, Math.floor(job.paid.food * 0.7));
+  if (job.paid?.merit) state.res.merit += Math.floor(job.paid.merit * 0.7);
+  news(state, `取消${job.label}，返还七成资源`);
+  return ok();
+}
+
+function finishJob(state, job) {
+  if (job.kind === "build") {
+    state.buildings[job.key] = job.to;
+    if (job.key === "main") {
+      state.res.orders += 1;
+      promoteAll(state);
+      if (state.buildings.main >= DAILY_QUEST_LEVEL && !state.daily.tasks) {
+        state.daily.tasks = rollDailies(state.dayKey, state.quest.bestStar || 0);
+      }
+    }
+    if (job.key === "market") state.market.used = 0;
+  } else if (job.kind === "tech") state.techs[job.key] = job.to;
+  else if (job.kind === "form") state.forms[job.key] = job.to;
+  news(state, `${job.label}完成`);
+}
+
+export function levy(state, mode = "normal") {
+  if (state.pending) return fail("请先处理眼前的征收事件");
+  const season = clock(state.abs).season;
+  const limit = levyLimit(season);
+  if (state.daily.levy >= limit) return fail(`今日征收已用尽（${limit} 次）`);
+  if (mode === "force" && state.res.gold < 2) return fail("强征需要 2 金");
+  if (mode === "force") state.res.gold -= 2;
+  state.daily.levy += 1;
+  state.stats.levy += 1;
+  bump(state, "levy");
+  let silver = levySilver({
+    houses: houseLevels(state),
+    main: state.buildings.main,
+    account: state.buildings.account || 0,
+    prosperity: state.prosperity,
+    loyalty: state.res.loyalty,
+    corpsTax: state.corps?.tax || 0,
+    taxTech: state.techs.zhengshou || 0,
+  });
+  if (mode === "force") {
+    silver = Math.floor(silver * 1.6);
+    state.res.loyalty = clamp(state.res.loyalty - 5, 0, 100);
+  }
+  const rng = mulberry32(hashStr(`levy:${state.dayKey}:${state.daily.levy}:${state.abs}`));
+  const gold = rng() < levyGoldChance(state.buildings.mint || 0) ? 10 : 0;
+  if (rng() < 0.35) {
+    const event = LEVY_EVENTS[Math.floor(rng() * LEVY_EVENTS.length)];
+    state.pending = { kind: "levy", silver, gold, forced: mode === "force", event: event.id, silverMul: 1 };
+    refreshQuest(state);
+    return ok({ event });
+  }
+  return applyLevy(state, silver, gold, 1);
+}
+
+function applyLevy(state, silver, gold, mul) {
+  const packed = Math.floor(silver * mul);
+  const got = gainSilver(state, packed);
+  if (gold) state.res.gold += gold;
+  const bits = [`征收银币 ${got.got}`];
+  if (got.capped) bits.push("银库已满");
+  if (gold) bits.push(`额外获得 ${gold} 金`);
+  news(state, bits.join("，"));
+  refreshQuest(state);
+  return ok({ silver: got.got, gold, text: bits.join("，") });
+}
+
+export function resolveLevy(state, choiceIndex) {
+  const pending = state.pending;
+  if (!pending || pending.kind !== "levy") return fail("没有待处理的征收");
+  const event = LEVY_EVENTS.find((e) => e.id === pending.event);
+  const choice = event?.choices?.[choiceIndex];
+  if (!choice) return fail("没有这个选项");
+  if (choice.gold && state.res.gold + choice.gold < 0) return fail("金币不足");
+  if (choice.food && state.res.food + choice.food < 0) return fail("粮食不足");
+  if (choice.gold) state.res.gold += choice.gold;
+  if (choice.food) state.res.food += choice.food;
+  if (choice.loyalty) state.res.loyalty = clamp(state.res.loyalty + choice.loyalty, 0, 100);
+  if (choice.merit) gainMerit(state, choice.merit);
+  if (choice.prestige) gainPrestige(state, choice.prestige);
+  const mul = choice.silverMul || pending.silverMul || 1;
+  state.pending = null;
+  const applied = applyLevy(state, pending.silver, pending.gold, mul);
+  news(state, choice.label);
+  return applied;
+}
+
+export function train(state, gid, mode) {
+  const g = findGeneral(state, gid);
+  if (!g) return fail("没有这位武将");
+  if (g.train) return fail("该武将已在训练");
+  const busy = state.generals.filter((x) => x.train).length;
+  if (busy >= TRAIN_SLOTS) return fail("训练位已满（3/3）");
+  if (mode === "long") {
+    if (state.res.gold < LONG_TRAIN_GOLD) return fail(`长时训练需要 ${LONG_TRAIN_GOLD} 金`);
+    state.res.gold -= LONG_TRAIN_GOLD;
+  }
+  const duration = mode === "long" ? TRAIN_LONG : TRAIN_SHORT;
+  g.train = { mode: mode === "long" ? "long" : "short", until: state.abs + duration };
+  state.stats.trains += 1;
+  news(state, `${GENERAL[g.id].name} 开始${mode === "long" ? "24 时" : "20 分"}训练`);
+  refreshQuest(state);
+  return ok();
+}
+
+export function stopTrain(state, gid) {
+  const g = findGeneral(state, gid);
+  if (!g?.train) return fail("该武将不在训练");
+  g.train = null;
+  news(state, `${GENERAL[g.id].name} 中止训练`);
+  return ok();
+}
+
+export function rush(state, gid) {
+  const g = findGeneral(state, gid);
+  if (!g) return fail("没有这位武将");
+  if (state.abs < g.rushReady) return fail(`冷却中，还需 ${g.rushReady - state.abs} 分`);
+  const drill = state.buildings.drill || 1;
+  const cost = rushCost(drill);
+  const xp = rushXp(drill, state.buildings.drill2 || 0);
+  if (state.res.merit < cost) return fail(`军功不足（需要 ${cost}）`);
+  state.res.merit -= cost;
+  const ups = grantXp(state, g, xp);
+  g.rushReady = state.abs + RUSH_COOLDOWN;
+  state.stats.trains += 1;
+  news(state, `${GENERAL[g.id].name} 突飞猛进，经验 +${xp}${ups ? `，升至 ${g.level} 级` : ""}`);
+  refreshQuest(state);
+  return ok({ xp, ups });
+}
+
+export function cultivate(state, gid, stat, tier) {
+  const g = findGeneral(state, gid);
+  if (!g) return fail("没有这位武将");
+  if (!["lead", "courage", "intel"].includes(stat)) return fail("没有这项属性");
+  const names = { lead: "统", courage: "勇", intel: "智" };
+  const gain = cultivateGain(tier);
+  const cap = statCap(g.level, tier === "strong" || tier === "supreme" ? tier : "steady");
+  if (g[stat] >= cap) return fail(`${names[stat]}已达此法上限 ${cap}`);
+  const real = Math.min(gain, cap - g[stat]);
+  if (tier === "strong") {
+    if (state.res.gold < 2) return fail("加强培养需要 2 金");
+    state.res.gold -= 2;
+  } else if (tier === "supreme") {
+    if (state.res.gold < 20) return fail("至尊培养需要 20 金");
+    state.res.gold -= 20;
+  } else {
+    const merit = 4 * state.buildings.main;
+    if (state.res.merit < merit) return fail(`稳固培养需要 ${merit} 军功`);
+    state.res.merit -= merit;
+  }
+  g[stat] += real;
+  bump(state, "cultivate");
+  news(state, `${GENERAL[g.id].name} 的${names[stat]} +${real}`);
+  return ok({ gain: real });
+}
+
+export function rebirth(state, gid) {
+  const g = findGeneral(state, gid);
+  if (!g) return fail("没有这位武将");
+  if (g.level < REBIRTH_LEVEL) return fail(`需达到 ${REBIRTH_LEVEL} 级`);
+  g.level = 1;
+  g.xp = 0;
+  g.reborn = (g.reborn || 0) + 1;
+  g.train = null;
+  g.troops = maxTroops(state, g);
+  news(state, `${GENERAL[g.id].name} 转生，兵种品级提升`);
+  return ok();
+}
+
+export function pickForm(state, id) {
+  const def = FORMATION[id];
+  if (!def) return fail("没有这个阵法");
+  const strategy = state.buildings.strategy || 0;
+  if (def.unlock > 0 && strategy < def.unlock) return fail(`军机处 ${def.unlock} 级后开放`);
+  if ((state.forms[id] || 0) < 1 && def.unlock === 0 && id !== "changshe") {
+    /* allowed to select only after research; changshe starts learned */
+  }
+  if ((state.forms[id] || 0) < 1) return fail("此阵尚未研习");
+  state.formation.id = id;
+  state.formation.armed = false;
+  return ok();
+}
+
+export function place(state, gid, pos) {
+  const g = findGeneral(state, gid);
+  if (!g) return fail("没有这位武将");
+  const slots = { ...state.formation.slots };
+  for (const k of Object.keys(slots)) if (slots[k] === gid) delete slots[k];
+  if (pos) {
+    const cap = deployCap(state.forms[state.formation.id] || 0, state.res.prestige);
+    if (!slots[pos] && Object.keys(slots).length >= cap) return fail(`此阵当前可上阵 ${cap} 人`);
+    slots[pos] = gid;
+  }
+  state.formation.slots = slots;
+  state.formation.armed = false;
+  return ok();
+}
+
+export function arm(state) {
+  const level = state.forms[state.formation.id] || 0;
+  if (level < 1) return fail("此阵尚未研习");
+  const ids = Object.values(state.formation.slots);
+  if (!ids.length) return fail("阵中无人");
+  const cap = deployCap(level, state.res.prestige);
+  if (ids.length > cap) return fail(`此阵当前只能上阵 ${cap} 人`);
+  state.formation.armed = true;
+  news(state, `默认阵型设为${FORMATION[state.formation.id].name}`);
+  return ok();
+}
+
+export function buy(state, tplId) {
+  const tpl = ITEM[tplId];
+  if (!tpl) return fail("商店没有这样东西");
+  const featured = featuredNow(state);
+  if (!tpl.shop && featured?.id !== tpl.id) return fail("今日不售此物");
+  if (state.res.silver < tpl.price) return fail("银币不足");
+  state.res.silver -= tpl.price;
+  addItem(state, tpl.id);
+  if (tpl.slot === "weapon") state.stats.weapons += 1;
+  news(state, `购入${tpl.name}`);
+  refreshQuest(state);
+  return ok();
+}
+
+export function featuredNow(state) {
+  return featuredItem(state.dayKey);
+}
+
+export function sell(state, uid) {
+  const idx = state.bag.indexOf(uid);
+  const item = itemOf(state, uid);
+  if (idx < 0 || !item) return fail("行囊里没有这件装备");
+  const tpl = ITEM[item.tpl];
+  const value = Math.floor(tpl.price * 0.45 * (1 + item.enhance * 0.05));
+  state.bag.splice(idx, 1);
+  delete state.items[uid];
+  gainSilver(state, value);
+  news(state, `出售${tpl.name}，获得银币 ${value}`);
+  return ok({ value });
+}
+
+export function equip(state, gid, uid) {
+  const g = findGeneral(state, gid);
+  const item = itemOf(state, uid);
+  if (!g || !item) return fail("无法装备");
+  const idx = state.bag.indexOf(uid);
+  if (idx < 0) return fail("这件装备不在行囊");
+  const tpl = ITEM[item.tpl];
+  const prev = g.equip[tpl.slot];
+  state.bag.splice(idx, 1);
+  if (prev) state.bag.push(prev);
+  g.equip[tpl.slot] = uid;
+  if (g.troops > maxTroops(state, g)) g.troops = maxTroops(state, g);
+  if (tpl.slot === "weapon") state.stats.equips += 1;
+  news(state, `${GENERAL[g.id].name} 装备${tpl.name}`);
+  refreshQuest(state);
+  return ok();
+}
+
+export function unequip(state, gid, slot) {
+  const g = findGeneral(state, gid);
+  if (!g?.equip[slot]) return fail("该栏为空");
+  state.bag.push(g.equip[slot]);
+  g.equip[slot] = null;
+  if (g.troops > maxTroops(state, g)) g.troops = maxTroops(state, g);
+  return ok();
+}
+
+export function enhanceItem(state, uid) {
+  const item = itemOf(state, uid);
+  if (!item) return fail("没有这件装备");
+  const tpl = ITEM[item.tpl];
+  const cost = enhanceCost(tpl.price, QUALITY[tpl.quality].mul, item.enhance);
+  if (state.res.silver < cost) return fail(`需要银币 ${cost}`);
+  state.res.silver -= cost;
+  bump(state, "enhance");
+  const rate = state.buildings.main <= 10 ? 1 : magicRate(state.abs, state.magicBoostUntil);
+  const rng = mulberry32(hashStr(`enh:${uid}:${item.enhance}:${state.enhanceNonce++}`));
+  const success = rng() < rate;
+  if (success) {
+    item.enhance += 1;
+    news(state, `${tpl.name} 强化成功，现为${enhanceLabel(item.enhance)}`);
+    return ok({ success: true, rate, cost });
+  }
+  if (item.enhance >= 6) item.enhance -= 1;
+  news(state, `${tpl.name} 强化失败`);
+  return ok({ success: false, rate, cost });
+}
+
+export function boostMagic(state) {
+  if (state.res.gold < 2) return fail("需要 2 金");
+  state.res.gold -= 2;
+  state.magicBoostUntil = state.abs + 30;
+  news(state, "以金币推高魔力，30 分钟内不低于 92%");
+  return ok();
+}
+
+export function delegate(state, kind, tier) {
+  if (state.delegate) return fail("已有委派在途");
+  const shopOk = state.buildings.main >= 30 && ((state.buildings.shop || 0) >= 21 || (state.buildings.market || 0) >= 21);
+  if (!shopOk) return fail("主城 30 级，且商店或市场达到 21 级后开放委派");
+  if (kind !== "horse" && kind !== "cloak") return fail("只能委派马商或披风商");
+  const tierN = [1, 2, 3].includes(tier) ? tier : 1;
+  const cost = tierN === 1 ? { silver: 1500 } : tierN === 2 ? { silver: 4000 } : { gold: 8 };
+  const minutes = tierN === 1 ? 40 : tierN === 2 ? 70 : 50;
+  if (!pay(state, cost)) return fail("资源不足");
+  state.delegate = { kind, tier: tierN, until: state.abs + minutes };
+  news(state, `委派${kind === "horse" ? "马商" : "披风商"}出发`);
+  return ok();
+}
+
+export function enchantItem(state, uid, jade) {
+  const item = itemOf(state, uid);
+  if (!item) return fail("没有这件装备");
+  if ((state.buildings.smith || 0) < 100) return fail("铁匠铺需达到 100 级");
+  const rate = magicRate(state.abs, state.magicBoostUntil);
+  if (rate < 0.9) return fail("魔力不足 90%，此时不可魔化");
+  const spend = [1, 3, 6].includes(jade) ? jade : 1;
+  if (state.res.jade < spend) return fail("玉石不足");
+  state.res.jade -= spend;
+  const cap = 1 + Math.floor((state.buildings.smith || 0) / 20);
+  const rolls = spend >= 6 ? 3 : spend >= 3 ? 2 : 1;
+  const rng = mulberry32(hashStr(`enc:${uid}:${state.enhanceNonce++}`));
+  const stats = ["lead", "courage", "intel"];
+  let gained = 0;
+  for (let i = 0; i < rolls; i++) {
+    if (rng() > 0.72) continue;
+    const stat = stats[Math.floor(rng() * 3)];
+    const total = (item.ench.lead || 0) + (item.ench.courage || 0) + (item.ench.intel || 0);
+    if (total >= cap) break;
+    item.ench[stat] += 1;
+    gained += 1;
+  }
+  if (gained === 0 && spend >= 3) state.res.jade += 1;
+  const tpl = ITEM[item.tpl];
+  news(state, gained ? `${tpl.name} 魔化，附加属性 +${gained}` : `${tpl.name} 魔化没有成色`);
+  return ok({ gained });
+}
+
+function formationMods(state) {
+  const mods = blankMods();
+  const id = state.formation.id;
+  const def = FORMATION[id];
+  const level = state.forms[id] || 0;
+  if (def && level > 0) mods[def.stat] = def.base + def.step * (level - 1);
+  return mods;
+}
+
+function makePlayerUnit(state, g, pos) {
+  const d = GENERAL[g.id];
+  const gear = gearOf(state, g);
+  const rank = rankOf(state.res.prestige);
+  const max = state.buildings.main < LOSS_LEVEL ? maxTroops(state, g) : Math.max(1, g.troops);
+  return {
+    uid: g.id,
+    id: g.id,
+    name: d.name,
+    art: d.art,
+    pos,
+    level: g.level,
+    lead: g.lead + gear.ench.lead,
+    courage: g.courage + gear.ench.courage,
+    intel: g.intel + gear.ench.intel,
+    flatAtk: gear.weapon + (state.techs.bingqi || 0) * 10,
+    flatDef: gear.armor + (state.techs.kaijia || 0) * 7,
+    flatTAtk: gear.horse + (state.techs.chongfeng || 0) * 25,
+    flatTDef: gear.cloak + (state.techs.liedui || 0) * 18,
+    flatSAtk: gear.book + (state.techs.gongcheng || 0) * 12,
+    flatSDef: (state.techs.zhencha || 0) * 8,
+    klass: d.klass,
+    role: d.role,
+    skill: d.skill,
+    traits: { ...d.traits },
+    form: formationMods(state),
+    reborn: g.reborn || 0,
+    outgoing: 1 + (rank.dmg || 0),
+    takenMul: 1 - (rank.red || 0),
+    hp: max,
+    maxHp: max,
+  };
+}
+
+function makeNpc(who, level, pos, hp) {
+  const d = GENERAL[who];
+  const max = hp || troopMax({ level });
+  const form = blankMods();
+  if (level >= 10) form.normal = 0.08;
+  return {
+    uid: `${who}@${pos}`,
+    id: d.id,
+    name: d.name,
+    art: d.art,
+    pos,
+    level,
+    lead: growStat(d.lead, level),
+    courage: growStat(d.courage, level),
+    intel: growStat(d.intel, level),
+    flatAtk: Math.floor(Math.max(0, level - 1) * 1.2),
+    flatDef: Math.floor(Math.max(0, level - 1) * 0.8),
+    flatTAtk: Math.floor(Math.max(0, level - 1) * 1.4),
+    flatTDef: Math.floor(Math.max(0, level - 1) * 0.7),
+    flatSAtk: Math.floor(Math.max(0, level - 1) * 1.1),
+    flatSDef: Math.floor(Math.max(0, level - 1) * 0.5),
+    klass: d.klass,
+    role: d.role,
+    skill: d.skill,
+    traits: { ...d.traits },
+    form,
+    reborn: 0,
+    outgoing: 1,
+    takenMul: 1,
+    hp: max,
+    maxHp: max,
+  };
+}
+
+function squad(state) {
+  if (!state.formation.armed) return { error: "请先在校场布阵，并设为默认" };
+  const units = [];
+  for (const [pos, gid] of Object.entries(state.formation.slots)) {
+    const g = findGeneral(state, gid);
+    if (!g) continue;
+    if (state.buildings.main >= LOSS_LEVEL && g.troops <= 0) continue;
+    units.push(makePlayerUnit(state, g, Number(pos)));
+  }
+  if (!units.length) return { error: "上阵武将没有兵力，请到兵营补充" };
+  return { units };
+}
+
+function applyCasualties(state, ended) {
+  for (const g of state.generals) {
+    const unit = ended.find((u) => u.uid === g.id);
+    if (!unit) continue;
+    const max = maxTroops(state, g);
+    if (state.buildings.main < LOSS_LEVEL) g.troops = max;
+    else g.troops = Math.max(0, Math.round(max * (unit.hp / unit.maxHp)));
+  }
+}
+
+function fightUnits(state, enemies, title, tag) {
+  if (state.result) return fail("请先关闭上一场战报");
+  const season = seasonOf(state.abs);
+  if (tag !== "campaign" && !season.pvp) return fail("寒冬禁止夺田、夺矿与征服");
+  const side = squad(state);
+  if (side.error) return fail(side.error);
+  const spent = tag === "campaign" && state.freeCampaign > 0
+    ? (state.freeCampaign -= 1, { free: true })
+    : (state.res.orders < 1 ? null : (state.res.orders -= 1, { free: false }));
+  if (!spent) return fail("军令不足");
+  state.battleNonce += 1;
+  const seed = hashStr(`${title}|${state.battleNonce}|${side.units.map((u) => u.uid + u.hp).join(",")}`);
+  const sim = simulate(side.units, enemies, seed);
+  const win = sim.winner === "attacker";
+  state.stats.battles += 1;
+  if (win) state.stats.wins += 1;
+  if (!win && state.buildings.main < ORDER_LOSS_LEVEL) {
+    if (spent.free) state.freeCampaign += 1;
+    else state.res.orders += 1;
+  }
+  applyCasualties(state, sim.A);
+  state.reports.unshift({
+    abs: state.abs,
+    title,
+    win,
+    lines: sim.log.slice(-14).map((l) => l.text),
+  });
+  if (state.reports.length > 20) state.reports.length = 20;
+  const face = (u) => ({ id: u.id, name: u.name, art: u.art, pos: u.pos, hp: u.maxHp, maxHp: u.maxHp });
+  return ok({ sim, win, seed, spent, left: side.units.map(face), right: enemies.map(face) });
+}
+
+export function campaignFight(state, nodeId) {
+  const node = NODE[nodeId];
+  if (!node || node.kind === "locked") return fail("此处尚不可攻");
+  if (node.req.some((id) => !state.cleared[id])) return fail("前路未清");
+  if (node.kind === "elite" && (state.eliteUses[node.id] || 0) >= (node.eliteLimit || 3)) {
+    return fail("本轮精英可攻击次数已尽");
+  }
+  const enemies = node.enemies.map((e) => makeNpc(e.who, e.level, e.pos, e.hp));
+  const fought = fightUnits(state, enemies, node.name, "campaign");
+  if (!fought.ok) return fought;
+  if (node.kind === "elite") state.eliteUses[node.id] = (state.eliteUses[node.id] || 0) + 1;
+  const first = !state.cleared[node.id];
+  const reward = {};
+  if (fought.win) {
+    const scale = first ? 1 : 0.4;
+    reward.silver = Math.floor((node.reward.silver || 0) * scale);
+    reward.food = Math.floor((node.reward.food || 0) * scale);
+    reward.merit = meritAfterLevelGap(Math.floor((node.reward.merit || 0) * scale), state.buildings.main, node.level);
+    reward.prestige = Math.floor((node.reward.prestige || 0) * scale);
+    if (first) {
+      reward.gold = node.reward.gold || 0;
+      reward.jade = node.reward.jade || 0;
+      reward.gear = node.reward.gear;
+    }
+    state.cleared[node.id] = (state.cleared[node.id] || 0) + 1;
+    bump(state, "campaign");
+  }
+  let recruited = null;
+  if (fought.win && first && node.reward.recruit && !findGeneral(state, node.reward.recruit)) {
+    const ng = makeGeneral(node.reward.recruit);
+    ng.troops = maxTroops(state, ng);
+    state.generals.push(ng);
+    recruited = ng.id;
+    news(state, `${GENERAL[ng.id].name} 归降`);
+  }
+  const got = fought.win ? giveReward(state, reward) : [];
+  state.result = {
+    kind: "battle",
+    title: `${state.lord} VS Lv.${node.level} ${node.name}`,
+    nodeId,
+    win: fought.win,
+    rounds: fought.sim.rounds,
+    events: fought.sim.log,
+    lines: fought.sim.log.map((l) => l.text),
+    rewards: got,
+    recruited,
+    repeat: !first && fought.win,
+    left: fought.left,
+    right: fought.right,
+  };
+  if (fought.win) news(state, `战胜 ${node.name}`);
+  else news(state, `兵败于 ${node.name}`);
+  refreshQuest(state);
+  return ok({ result: state.result });
+}
+
+function simpleBattle(state, title, enemyId, level, tag) {
+  const enemies = [makeNpc(enemyId, level, 2)];
+  const fought = fightUnits(state, enemies, title, tag);
+  if (!fought.ok) return fought;
+  return { ...fought, title };
+}
+
+export function conquerMine(state, id) {
+  const mine = MINES.find((m) => m.id === id);
+  if (!mine) return fail("没有这座矿");
+  if (state.buildings.main < mine.needMain) return fail(`主城 ${mine.needMain} 级可争夺`);
+  if (state.region !== mine.region) return fail("不在该矿所在地区");
+  if (state.mines[id]) return fail("已占此矿");
+  const fought = simpleBattle(state, mine.name, mine.enemy, mine.level, "world");
+  if (!fought.ok) return fought;
+  if (fought.win) {
+    state.mines[id] = true;
+    bump(state, "mine");
+    gainMerit(state, 20);
+    news(state, `占领${mine.name}`);
+  }
+  state.result = battleResult(state, fought, fought.win ? [`占领${mine.name}`] : []);
+  return ok();
+}
+
+export function abandonMine(state, id) {
+  if (!state.mines[id]) return fail("并未占领");
+  delete state.mines[id];
+  news(state, "放弃银矿");
+  return ok();
+}
+
+export function conquerFarm(state, id) {
+  const farm = NPC_FARMS.find((f) => f.id === id);
+  if (!farm) return fail("没有这块田");
+  if (state.buildings.main < farm.needMain) return fail(`主城 ${farm.needMain} 级可争夺`);
+  if (state.npcFarms[id]) return fail("已占此田");
+  const fought = simpleBattle(state, farm.name, farm.enemy, farm.level, "world");
+  if (!fought.ok) return fought;
+  if (fought.win) {
+    state.npcFarms[id] = true;
+    bump(state, "farm");
+    news(state, `占领${farm.name}`);
+  }
+  state.result = battleResult(state, fought, fought.win ? [`占领${farm.name}`] : []);
+  return ok();
+}
+
+export function dropFarm(state, id) {
+  if (state.plots[id]) {
+    state.plots[id] = false;
+    news(state, "放弃农田");
+    return ok();
+  }
+  if (state.npcFarms[id]) {
+    delete state.npcFarms[id];
+    state.res.prestige = Math.max(0, state.res.prestige - 20);
+    news(state, "放弃田土，威望 -20");
+    return ok();
+  }
+  return fail("并未占领");
+}
+
+export function takePlot(state, id) {
+  const plot = PLOTS.find((p) => p.id === id);
+  if (!plot) return fail("没有这块田");
+  if (state.buildings.main < plot.need) return fail(`主城 ${plot.need} 级可开垦`);
+  if (state.plots[id]) return fail("已在耕种");
+  state.plots[id] = true;
+  bump(state, "farm");
+  news(state, `占领${plot.name}`);
+  return ok();
+}
+
+function battleResult(state, fought, rewards) {
+  return {
+    kind: "battle",
+    title: fought.title,
+    win: fought.win,
+    rounds: fought.sim.rounds,
+    events: fought.sim.log,
+    lines: fought.sim.log.map((l) => l.text),
+    rewards,
+    recruited: null,
+    left: fought.left,
+    right: fought.right,
+  };
+}
+
+export function dismissResult(state) {
+  state.result = null;
+  return ok();
+}
+
+export function subdueVassal(state, id) {
+  const v = VASSALS.find((x) => x.id === id);
+  if (!v) return fail("没有此人");
+  if (state.vassals[id]) return fail("已是属臣");
+  if (state.res.prestige < v.needPrestige) return fail(`威望达到 ${v.needPrestige} 可征服`);
+  if (state.region !== v.region) return fail("人不在本郡");
+  const owned = Object.keys(state.vassals).length;
+  if (owned >= vassalCap(state.res.prestige)) return fail("属臣名额已满");
+  const fought = simpleBattle(state, v.name, v.enemy, v.level, "world");
+  if (!fought.ok) return fought;
+  if (fought.win) {
+    state.vassals[id] = true;
+    bump(state, "attack");
+    gainPrestige(state, 30);
+    news(state, `${v.name} 称臣`);
+  }
+  state.result = battleResult(state, fought, fought.win ? [`${v.name} 称臣`] : []);
+  return ok();
+}
+
+export function releaseVassal(state, id) {
+  if (!state.vassals[id]) return fail("并非属臣");
+  delete state.vassals[id];
+  news(state, "放弃属臣");
+  return ok();
+}
+
+export function claimMain(state) {
+  if (!state.quest.ready) return fail("任务尚未完成");
+  const q = MAIN_QUESTS[state.quest.index];
+  if (!q) return fail("主线已尽");
+  const got = giveReward(state, q.reward);
+  state.quest.index += 1;
+  news(state, `完成任务「${q.title}」`);
+  refreshQuest(state);
+  return ok({ got, title: q.title });
+}
+
+export function claimDaily(state, id) {
+  const task = (state.daily.tasks || []).find((t) => t.id === id);
+  if (!task) return fail("没有这个日常");
+  if (state.daily.claimed[id]) return fail("已领取");
+  if ((state.daily.progress[task.type] || 0) < task.need) return fail("尚未完成");
+  gainMerit(state, task.merit);
+  let book = null;
+  if (task.book && ITEM[task.book]) {
+    addItem(state, task.book);
+    book = ITEM[task.book].name;
+  }
+  state.daily.claimed[id] = true;
+  if (task.stars > (state.quest.bestStar || 0)) state.quest.bestStar = task.stars;
+  news(state, `领取日常「${task.name}」`);
+  return ok({ book });
+}
+
+export function claimFaction(state, faction) {
+  if (!factionDone(state, faction)) return fail("该势力尚未扫平");
+  if (state.claimedFaction[faction]) return fail("奖励已领");
+  const reward = FACTION_REWARDS[faction];
+  const got = giveReward(state, reward);
+  state.claimedFaction[faction] = true;
+  const name = FACTIONS.find((f) => f.id === faction)?.name || faction;
+  news(state, `领取${name}平定奖励`);
+  return ok({ got });
+}
+
+export function claimSalary(state) {
+  if (state.daily.salary) return fail("今日俸禄已领");
+  const rank = rankOf(state.res.prestige);
+  if (!rank.silver && !rank.gold) return fail("白身没有俸禄");
+  state.daily.salary = true;
+  const got = giveReward(state, { silver: rank.silver, gold: rank.gold });
+  news(state, `领取${rank.name}俸禄`);
+  return ok({ got, rank });
+}
+
+export function tradeFood(state, dir, qty, black = false) {
+  if ((state.buildings.market || 0) < 1) return fail("市场未开");
+  const n = Math.floor(Number(qty));
+  if (!Number.isFinite(n) || n <= 0) return fail("数量无效");
+  const price = grainPrice(state.abs);
+  const vol = marketVolume(state.buildings.market, state.techs.huozhi || 0);
+  if (dir === "buy") {
+    const p = black ? price * 2 : price;
+    const cost = Math.ceil(n * p);
+    if (!black && state.market.used + n > vol) return fail(`交易量不足，今日剩余 ${Math.max(0, vol - state.market.used)}`);
+    if (state.res.silver < cost) return fail("银币不足");
+    const room = foodCap(state.buildings.main, state.buildings.granary) - state.res.food;
+    if (room < n) return fail("粮仓装不下");
+    state.res.silver -= cost;
+    state.res.food += n;
+    if (!black) state.market.used += n;
+  } else {
+    if (state.res.food < n) return fail("粮食不足");
+    if (state.market.used + n > vol) return fail("交易量不足");
+    state.res.food -= n;
+    gainSilver(state, Math.floor(n * price));
+    state.market.used += n;
+  }
+  bump(state, "trade");
+  news(state, dir === "buy" ? `买入粮食 ${n}` : `卖出粮食 ${n}`);
+  return ok({ price });
+}
+
+export function investCity(state) {
+  if (state.abs < state.investReady) return fail(`投资冷却中，还需 ${state.investReady - state.abs} 分`);
+  if (state.res.silver < 500) return fail("需要 500 银");
+  state.res.silver -= 500;
+  const gain = Math.max(8, Math.floor(4800 / Math.max(20, state.prosperity)));
+  state.prosperity += 3;
+  gainPrestige(state, gain);
+  state.investReady = state.abs + 60;
+  news(state, `投资${REGION[state.region].name}，繁荣 +3，威望 +${gain}`);
+  return ok({ gain });
+}
+
+export function relocate(state, regionId) {
+  const dest = REGION[regionId];
+  if (!dest) return fail("没有这个地区");
+  if (dest.id === state.region) return fail("已在此地");
+  if (dest.need && !factionDone(state, dest.need)) return fail("去路未开");
+  if (state.buildings.main < dest.min) return fail(`主城达到 ${dest.min} 级后可迁入`);
+  if (state.buildings.main > dest.max) return fail("等级已超过该地上限");
+  const idx = REGIONS.findIndex((r) => r.id === dest.id);
+  const cost = 800 * (idx + 1);
+  if (state.res.silver < cost) return fail(`迁移需要 ${cost} 银`);
+  state.res.silver -= cost;
+  state.region = dest.id;
+  state.prosperity = 80 + idx * 15;
+  state.mines = {};
+  state.npcFarms = {};
+  news(state, `迁往${dest.name}。外地的矿与客田已经放弃。`);
+  return ok();
+}
+
+export function foundCorps(state) {
+  if (state.corps) return fail("已经有军团");
+  if (state.res.merit < 150) return fail("需要 150 军功");
+  state.res.merit -= 150;
+  state.corps = { level: 1, tax: 0, farm: 0 };
+  news(state, "创立军团「义从」");
+  return ok();
+}
+
+export function raiseCorps(state) {
+  if (!state.corps) return fail("尚未创立军团");
+  if (state.corps.level >= 10) return fail("军团已满级");
+  const cost = 100 * state.corps.level;
+  if (state.res.merit < cost) return fail(`需要 ${cost} 军功`);
+  state.res.merit -= cost;
+  state.corps.level += 1;
+  news(state, `义从升至 ${state.corps.level} 级`);
+  return ok();
+}
+
+export function raiseCorpsTech(state, which) {
+  if (!state.corps) return fail("尚未创立军团");
+  if (which !== "tax" && which !== "farm") return fail("没有这项军团科技");
+  if (state.corps[which] >= 5) return fail("已满级");
+  if (state.corps[which] >= state.corps.level) return fail("不能超过军团等级");
+  const cost = 50 * (state.corps[which] + 1);
+  if (state.res.merit < cost) return fail(`需要 ${cost} 军功`);
+  state.res.merit -= cost;
+  state.corps[which] += 1;
+  news(state, which === "tax" ? "军团征收科技提升" : "军团农事科技提升");
+  return ok();
+}
+
+export function harvestCorps(state) {
+  if (!state.corps) return fail("尚未创立军团");
+  if (state.daily.harvest) return fail("今日军粮已收");
+  state.daily.harvest = true;
+  const food = Math.floor(150 * state.corps.level * (1 + state.corps.farm * 0.05));
+  const got = gainFood(state, food);
+  news(state, `军团收粮 ${got}`);
+  return ok({ got });
+}
+
+export function volunteers(state) {
+  const barracks = state.buildings.barracks || 0;
+  if (barracks < 1) return fail("兵营未开");
+  if ((state.daily.volunteer || 0) >= 10) return fail("今日义兵次数已尽");
+  if (state.abs < state.volunteerReady) return fail(`义兵冷却中，还需 ${state.volunteerReady - state.abs} 分`);
+  const pool = barracks * 200;
+  let left = pool;
+  const wounded = state.generals
+    .map((g) => ({ g, miss: maxTroops(state, g) - g.troops }))
+    .filter((x) => x.miss > 0)
+    .sort((a, b) => b.miss - a.miss);
+  for (const row of wounded) {
+    if (left <= 0) break;
+    const add = Math.min(left, row.miss);
+    row.g.troops += add;
+    left -= add;
+  }
+  state.daily.volunteer += 1;
+  state.volunteerReady = state.abs + 30;
+  const used = pool - left;
+  news(state, used ? `募集义兵 ${used}` : "全军满员，义兵空跑一趟");
+  return ok({ used });
+}
+
+export function refillTroops(state, gid) {
+  const g = findGeneral(state, gid);
+  if (!g) return fail("没有这位武将");
+  if ((state.buildings.barracks || 0) < 1 && state.buildings.main >= LOSS_LEVEL) return fail("需要兵营");
+  const max = maxTroops(state, g);
+  const miss = max - g.troops;
+  if (miss <= 0) return fail("兵力已满");
+  const cost = state.buildings.main >= LOSS_LEVEL ? refillFood(miss, state.buildings.main) : 0;
+  if (state.res.food < cost) return fail(`需要粮食 ${cost}`);
+  state.res.food -= cost;
+  g.troops = max;
+  news(state, `${GENERAL[g.id].name} 补兵 ${miss}`);
+  return ok({ cost, miss });
+}
+
+export function sendCaravan(state, cityId) {
+  const post = state.buildings.post || 0;
+  if (post < 1) return fail("驿站未开");
+  const city = CARAVAN_CITIES.find((c) => c.id === cityId);
+  if (!city) return fail("没有这个城");
+  if (state.daily.caravan[cityId]) return fail("今日已与该城通商");
+  if (state.caravans.length >= Math.min(3, post)) return fail("商队都在路上");
+  const payout = 350 + post * 60 + (state.buildings.bank || 0) * 90;
+  state.caravans.push({ city: cityId, name: city.name, until: state.abs + 80, payout });
+  state.daily.caravan[cityId] = true;
+  news(state, `商队前往${city.name}`);
+  return ok();
+}
+
+export function startWeave(state) {
+  const level = state.buildings.textile || 0;
+  if (level < 1) return fail("纺织局未开");
+  if (state.weave) return fail("正在织布");
+  if ((state.daily.weave || 0) >= level) return fail("今日纺织次数已尽");
+  if (state.res.food < 100) return fail("需要粮食 100");
+  state.res.food -= 100;
+  state.daily.weave += 1;
+  const payout = 400 + level * 150;
+  state.weave = { until: state.abs + 40, payout };
+  news(state, "纺织局开工");
+  return ok();
+}
+
+function onDay(state) {
+  const c = clock(state.abs);
+  const prevSeason = SEASONS_SAFE(state.dayKey);
+  state.dayKey = c.dayIndex;
+  const best = state.quest.bestStar || 0;
+  state.daily = freshDaily(c.dayIndex, best, state.buildings.main);
+  const loss = prestigeDecay(state.res.prestige);
+  if (loss) state.res.prestige = Math.max(0, state.res.prestige - loss);
+  let tithe = 0;
+  for (const id of Object.keys(state.vassals)) {
+    const v = VASSALS.find((x) => x.id === id);
+    if (!v) continue;
+    tithe += Math.floor(90 * v.power * 0.1);
+  }
+  if (tithe) gainSilver(state, tithe);
+  const season = seasonOf(state.abs);
+  const bits = [`进入${c.year}年${season.name}`];
+  if (tithe) bits.push(`属臣上缴银 ${tithe}`);
+  if (loss) bits.push(`威望衰减 ${loss}`);
+  news(state, bits.join("，"));
+  if (prevSeason !== season.id) news(state, season.note);
+}
+
+function SEASONS_SAFE(dayIndex) {
+  return ["spring", "summer", "autumn", "winter"][((dayIndex % 4) + 4) % 4];
+}
+
+function hourProduction(state) {
+  const season = clock(state.abs).season;
+  let hour = 0;
+  for (const plot of PLOTS) {
+    if (!state.plots[plot.id]) continue;
+    hour += farmHour(plot.kind, season, state.techs.nongzheng || 0, state.corps?.farm || 0);
+  }
+  for (const farm of NPC_FARMS) {
+    if (!state.npcFarms[farm.id]) continue;
+    hour += farmHour("npc", season, state.techs.nongzheng || 0, state.corps?.farm || 0);
+  }
+  return hour;
+}
+
+function advance(state, notes) {
+  state.abs += 1;
+  const c = clock(state.abs);
+  if (c.dayIndex !== state.dayKey) onDay(state);
+  if (c.clockMin === 0) {
+    state.market.used = 0;
+    notes.push("市场交易量已刷新");
+  }
+  const mark = `${c.hh}:${String(c.mm).padStart(2, "0")}`;
+  if (["08:30", "12:30", "19:00"].includes(mark) && !state.daily.freeGiven[mark]) {
+    state.daily.freeGiven[mark] = true;
+    state.freeCampaign = Math.min(3, (state.freeCampaign || 0) + 1);
+    notes.push("获得一次免费征战");
+  }
+  if (["08:30", "12:30", "19:00", "21:00"].includes(mark)) {
+    state.eliteUses = {};
+  }
+  const cap = orderCap(state.buildings.main, c.season);
+  if (state.res.orders < cap) {
+    state.frac.orders += 1;
+    if (state.frac.orders >= 60) {
+      state.frac.orders -= 60;
+      state.res.orders += 1;
+    }
+  }
+  state.frac.food += hourProduction(state) / 60;
+  if (state.frac.food >= 1) {
+    const whole = Math.floor(state.frac.food);
+    state.frac.food -= whole;
+    gainFood(state, whole);
+  }
+  let mineHour = 0;
+  for (const mine of MINES) if (state.mines[mine.id]) mineHour += mine.perHour;
+  if (c.season === 3) mineHour *= 0.8;
+  state.frac.mines += mineHour / 60;
+  if (state.frac.mines >= 1) {
+    const whole = Math.floor(state.frac.mines);
+    state.frac.mines -= whole;
+    gainSilver(state, whole);
+  }
+  for (const g of state.generals) {
+    if (!g.train) continue;
+    if (state.abs <= g.train.until) {
+      const per = trainXpPerMin(state.buildings.drill || 1, g.train.mode, c.season);
+      grantXp(state, g, per);
+    }
+    if (state.abs >= g.train.until) {
+      g.train = null;
+      notes.push(`${GENERAL[g.id].name} 训练结束`);
+      news(state, `${GENERAL[g.id].name} 训练结束`);
+    }
+  }
+  const done = state.queue.filter((j) => state.abs >= j.finish);
+  if (done.length) {
+    state.queue = state.queue.filter((j) => state.abs < j.finish);
+    for (const job of done) finishJob(state, job);
+    refreshQuest(state);
+  }
+  if (state.weave && state.abs >= state.weave.until) {
+    const payout = state.weave.payout;
+    state.weave = null;
+    gainSilver(state, payout);
+    news(state, `织成布匹，银 +${payout}`);
+  }
+  if (state.delegate && state.abs >= state.delegate.until) {
+    const job = state.delegate;
+    state.delegate = null;
+    const rng = mulberry32(hashStr(`del:${state.abs}:${job.kind}`));
+    const tables = [
+      [["white", 70], ["blue", 25], ["green", 5]],
+      [["blue", 45], ["green", 35], ["yellow", 20]],
+      [["green", 30], ["yellow", 40], ["red", 25], ["purple", 5]],
+    ];
+    let roll = rng() * 100;
+    let quality = "white";
+    for (const [q, w] of tables[job.tier - 1]) {
+      roll -= w;
+      if (roll <= 0) { quality = q; break; }
+    }
+    const tpl = `${job.kind}_${quality}`;
+    if (ITEM[tpl]) addItem(state, tpl);
+    news(state, `委派归来，获得${ITEM[tpl]?.name || "货物"}`);
+  }
+  const arrived = state.caravans.filter((cvan) => state.abs >= cvan.until);
+  if (arrived.length) {
+    state.caravans = state.caravans.filter((cvan) => state.abs < cvan.until);
+    for (const cvan of arrived) {
+      gainSilver(state, cvan.payout);
+      news(state, `${cvan.name}商队归来，银 +${cvan.payout}`);
+    }
+  }
+}
+
+export function tick(state, now) {
+  const notes = [];
+  if (!state.started) return { notes };
+  const elapsed = Math.max(0, now - (state.lastReal ?? now));
+  state.lastReal = now;
+  state.bank = (state.bank || 0) + elapsed / REAL_MS_PER_GAME_MIN;
+  const whole = Math.floor(state.bank);
+  const steps = Math.min(whole, 60000);
+  state.bank -= whole;
+  if (whole > steps) notes.push("离线过久，只结算了最近一段时日");
+  for (let i = 0; i < steps; i++) advance(state, notes);
+  return { notes };
+}
+
+export function currentQuest(state) {
+  return MAIN_QUESTS[state.quest.index] || null;
+}
+
+export function reminders(state) {
+  const lines = [];
+  const limit = levyLimit(clock(state.abs).season);
+  if (state.daily.levy < limit) lines.push({ act: "levy-open", text: "征收可能" });
+  const training = state.generals.filter((g) => g.train).length;
+  lines.push({ act: "open-drill", text: `训练 ${training}/${TRAIN_SLOTS}` });
+  const rushReady = state.generals.some((g) => state.abs >= g.rushReady && state.res.merit >= rushCost(state.buildings.drill || 1));
+  if (rushReady) lines.push({ act: "open-drill", text: "突飞猛进可用" });
+  if ((state.buildings.strategy || 0) > 0) lines.push({ act: "open-tech", text: "军机处已开" });
+  const q = currentQuest(state);
+  if (q) lines.push({ act: "open-quest", text: `任务：${state.quest.ready ? "可交付 · " : ""}${q.title}` });
+  return lines;
+}
+
+export function publicView(state) {
+  const c = clock(state.abs);
+  return {
+    clockText: `${c.year}年${["春", "夏", "秋", "冬"][c.season]}`,
+    time: clockLabelSafe(state.abs),
+    season: c.season,
+    orderCap: orderCap(state.buildings.main, c.season),
+    foodCap: foodCap(state.buildings.main, state.buildings.granary || 0),
+    silverCap: silverCap(state.buildings.main, state.buildings.vault || 0),
+    price: (state.buildings.market || 0) > 0 ? grainPrice(state.abs) : null,
+    magic: magicRate(state.abs, state.magicBoostUntil),
+    rank: rankOf(state.res.prestige),
+    nextRank: RANKS.find((r) => r.prestige > state.res.prestige) || null,
+    trainCount: state.generals.filter((g) => g.train).length,
+  };
+}
+
+export { RANKS, clockLabelSafe as formatTime };
