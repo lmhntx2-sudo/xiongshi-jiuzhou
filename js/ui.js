@@ -15,7 +15,7 @@ import {
 import { districtSvg, farmSvg, gearMark, keep, worldSvg } from "./iso.js";
 import { ART } from "./artmeta.js";
 import {
-  BUILD_SPOT, FORM, HOUSE_SPOT, campDraw, flagDraw, placed, stackDraw, stackKind,
+  BUILD_SPOT, FORM, HOUSE_SPOT, campDraw, flagDraw, foot, placed, stackDraw, stackKind,
 } from "./sceneart.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -132,9 +132,22 @@ function renderCity(state) {
     if (level <= 0) continue;
     spots.push({ id, name: "民居", level, file: level >= 8 ? "city/bld_minju_lv2.webp" : "city/bld_minju.webp", i, j, fp: 1 });
   }
+  const locks = [];
+  const consider = (id, i, j, fp) => {
+    const level = state.buildings[id] || 0;
+    if (level > 0) return;
+    const def = BUILDINGS.find((b) => b.id === id);
+    if (!def) return;
+    if (def.house && (def.unlock || 0) > state.buildings.main + 40) return;
+    const f = fp === 2 ? foot(i + 0.5, j + 0.5) : foot(i, j);
+    const text = (def.unlock || 0) > state.buildings.main ? `${def.name} ${def.unlock}` : def.name;
+    locks.push(`<button type="button" class="slotlock" style="left:${f.x}px;top:${f.y}px;z-index:3" data-act="build" data-arg="${id}">${esc(text)}</button>`);
+  };
+  for (const [id, spec] of Object.entries(BUILD_SPOT)) consider(id, spec[1], spec[2], spec[3]);
+  for (const [id, i, j] of HOUSE_SPOT) consider(id, i, j, 1);
   const buttons = spots.map((s) => {
     const p = placed(s.file, s.i, s.j, s.fp);
-    return `<button type="button" class="plotbtn" style="left:${p.left}px;top:${p.top}px;width:${p.w}px;height:${p.h}px;z-index:${p.z}" data-act="build" data-arg="${s.id}" title="${esc(s.name)} ${s.level}级"><img src="${p.src}" alt="" decoding="async"><span class="lvtag">${s.level}级</span></button>`;
+    return `<button type="button" class="plotbtn" style="left:${p.left}px;top:${p.top}px;width:${p.w}px;height:${p.h}px;z-index:${p.z}" data-act="build" data-arg="${s.id}" title="${esc(s.name)} ${s.level}级"><img src="${p.src}" alt=""><span class="lvtag">${s.level}级</span></button>`;
   }).join("");
   const rems = reminders(state).map((r) => `<button type="button" data-act="${r.act}">${esc(r.text)}</button>`).join("");
   const queue = state.queue.length
@@ -143,7 +156,8 @@ function renderCity(state) {
   const peek = chatLines(state).slice(-3).map((line) => `<span><b>${esc(line.ch)}</b> ${esc(line.text)}</span>`).join("");
   return `<div class="canvas flash">
     <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="575" style="width:1000px;height:575px">
-      <img class="city-base" src="${ART}/city-base.webp" alt="" width="1000" height="575" decoding="async">
+      <img class="city-base" src="${ART}/city-base.webp" alt="" width="1000" height="575" decoding="sync" fetchpriority="high">
+      ${locks.join("")}
       ${buttons}
     </div></div>
     <div class="canvas-ui"><aside class="reminders">${rems}${queue}</aside>
@@ -333,26 +347,52 @@ function troopSprite(klass) {
   return `<svg class="sprite" viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`;
 }
 
+const WEDGE = [7, 4, 1, 8, 2];
+const KIND_CHAR = { cavalry: "骑", spearman: "枪", archer: "弓", huangjin: "黄", infantry: "步" };
+
+function sideStacks(units) {
+  const list = units || [];
+  const out = [];
+  const used = new Set();
+  for (const u of list) {
+    if (out.length >= 5) break;
+    let pos = Number(u.pos);
+    if (!WEDGE.includes(pos) || used.has(pos)) pos = WEDGE.find((slot) => !used.has(slot));
+    if (pos == null) break;
+    used.add(pos);
+    out.push({ u, pos, escort: false });
+  }
+  const lead = list.find((u) => u.hp > 0) || list[0];
+  if (lead) {
+    for (const pos of WEDGE) {
+      if (out.length >= 5) break;
+      if (used.has(pos)) continue;
+      used.add(pos);
+      out.push({ u: lead, pos, escort: true });
+    }
+  }
+  return out;
+}
+
 function armyHtml(units, last, mirror) {
-  return (units || []).map((u) => {
-    const pos = Number(u.pos);
+  return sideStacks(units).map(({ u, pos, escort }) => {
     const spot = FORM[pos] || FORM[5];
     const footX = mirror ? 1000 - spot[0] : spot[0];
     const footY = spot[1];
     const id = u.uid || u.id;
-    const attacking = last && last.actorId && last.actorId === id;
+    const attacking = !escort && last && last.actorId && last.actorId === id;
     const kind = stackKind(u);
     const draw = stackDraw(kind, attacking ? "attack" : "idle", mirror ? "l" : "r");
     const flag = flagDraw(mirror ? "red" : "blue", mirror);
-    const ch = (u.name || "兵").slice(0, 1);
-    const hit = last && last.targetId === id;
+    const ch = escort ? (KIND_CHAR[kind] || "兵") : (u.name || "兵").slice(0, 1);
+    const hit = !escort && last && last.targetId === id;
     const boom = hit && last.amount ? `<b class="float ${last.kind === "skill" || last.kind === "scheme" ? "skill" : ""}">${last.kind === "heal" ? "+" : "-"}${last.amount}</b>` : "";
     const fx = hit && last.amount && last.kind !== "heal" && last.kind !== "miss"
       ? `<img class="fx" src="${ART}/battle/${last.kind === "skill" || last.kind === "scheme" ? "fx_fire_cone" : "fx_slash_arc"}.webp" alt="">`
       : "";
-    return `<div class="unitstack ${mirror ? "foe" : ""} ${attacking ? "atk" : ""} ${u.hp <= 0 ? "down" : ""}" style="left:${footX - draw.w / 2}px;top:${footY - draw.h}px;width:${draw.w}px;height:${draw.h}px;z-index:${Math.round(footY)}">
+    return `<div class="unitstack ${mirror ? "foe" : ""} ${escort ? "escort" : ""} ${attacking ? "atk" : ""} ${!escort && u.hp <= 0 ? "down" : ""}" style="left:${footX - draw.w / 2}px;top:${footY - draw.h}px;width:${draw.w}px;height:${draw.h}px;z-index:${Math.round(footY)}">
       <span class="bflag" style="width:${flag.w}px;height:${flag.h}px"><img src="${flag.src}" alt=""><b>${esc(ch)}</b></span>
-      <img class="troop" src="${draw.src}" alt="" decoding="async">${fx}${boom}
+      <img class="troop" src="${draw.src}" alt="">${fx}${boom}
     </div>`;
   }).join("");
 }
