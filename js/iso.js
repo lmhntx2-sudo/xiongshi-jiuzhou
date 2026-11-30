@@ -129,9 +129,9 @@ export function citySvg() {
     for (let gy = 1; gy <= 6; gy += 1) tiles += tile(gx, gy);
   }
   return `<svg class="iso" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect width="1000" height="560" fill="#5e6840"/>
-    <ellipse cx="500" cy="300" rx="470" ry="230" fill="#6d7848"/>
-    <ellipse cx="500" cy="250" rx="250" ry="40" fill="#7a6a48" opacity="0.35"/>
+    <rect width="1000" height="560" fill="#e6d7bc"/>
+    <ellipse cx="500" cy="300" rx="470" ry="230" fill="#d9c7a4"/>
+    <ellipse cx="500" cy="250" rx="250" ry="40" fill="#c4b48a" opacity="0.35"/>
     ${tiles}
     ${brickRun()}
     <g id="slots"></g>
@@ -140,13 +140,13 @@ export function citySvg() {
 
 export function campaignSvg() {
   return `<svg class="iso" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect width="1000" height="560" fill="#7a6a48"/>
-    <ellipse cx="220" cy="120" rx="180" ry="70" fill="#8a7848"/>
-    <ellipse cx="780" cy="150" rx="200" ry="80" fill="#6a5a38"/>
-    <ellipse cx="500" cy="430" rx="280" ry="90" fill="#8e7c50"/>
-    <path d="M40 400 C 200 340, 360 460, 560 380 S 860 300, 980 390" fill="none" stroke="#5c4a30" stroke-width="16"/>
-    <path d="M40 400 C 200 340, 360 460, 560 380 S 860 300, 980 390" fill="none" stroke="#c2a56a" stroke-width="4"/>
-    <path d="M60 160 C 220 210, 400 140, 620 190 S 860 230, 960 170" fill="none" stroke="#4e6e62" stroke-width="10"/>
+    <rect width="1000" height="560" fill="#e7d8be"/>
+    <ellipse cx="220" cy="120" rx="180" ry="70" fill="#c9d2c2"/>
+    <ellipse cx="780" cy="150" rx="200" ry="80" fill="#d5c4a4"/>
+    <ellipse cx="500" cy="430" rx="280" ry="90" fill="#efe4cc"/>
+    <path d="M40 400 C 200 340, 360 460, 560 380 S 860 300, 980 390" fill="none" stroke="#8a7a62" stroke-width="16"/>
+    <path d="M40 400 C 200 340, 360 460, 560 380 S 860 300, 980 390" fill="none" stroke="#c4b48a" stroke-width="4"/>
+    <path d="M60 160 C 220 210, 400 140, 620 190 S 860 230, 960 170" fill="none" stroke="#7f9488" stroke-width="10"/>
     <rect x="70" y="250" width="90" height="46" fill="none" stroke="#6a5038" stroke-width="3"/>
     ${trees()}
   </svg>`;
@@ -179,10 +179,10 @@ export function worldSvg() {
     [640, 210, "北海"], [720, 240, "下邳"],
   ];
   return `<svg class="iso" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect width="1000" height="560" fill="#121a16"/>
-    <path d="M200 90 C 300 40, 460 55, 560 48 C 700 36, 840 90, 880 170 C 930 270, 900 390, 760 450 C 600 510, 400 480, 300 500 C 180 470, 70 360, 90 240 C 100 150, 130 120, 200 90 Z" fill="#24362c" stroke="#3e5644"/>
-    <path d="M280 140 C 420 200, 540 170, 700 230 C 760 300, 640 360, 500 340 C 340 320, 250 250, 280 140" fill="none" stroke="#1a4068" stroke-width="7"/>
-    <path d="M340 300 C 420 340, 520 360, 640 340" fill="none" stroke="#1a4068" stroke-width="4"/>
+    <rect width="1000" height="560" fill="#e6d5b8"/>
+    <path d="M200 90 C 300 40, 460 55, 560 48 C 700 36, 840 90, 880 170 C 930 270, 900 390, 760 450 C 600 510, 400 480, 300 500 C 180 470, 70 360, 90 240 C 100 150, 130 120, 200 90 Z" fill="#efe6d2" stroke="#3a342c"/>
+    <path d="M280 140 C 420 200, 540 170, 700 230 C 760 300, 640 360, 500 340 C 340 320, 250 250, 280 140" fill="none" stroke="#8aa0a0" stroke-width="7"/>
+    <path d="M340 300 C 420 340, 520 360, 640 340" fill="none" stroke="#8aa0a0" stroke-width="4"/>
     ${flag(455, 188, "魏", "#2a3a78")}
     ${flag(560, 268, "蜀", "#1e5a32")}
     ${flag(730, 300, "吴", "#7a2828")}
@@ -195,14 +195,14 @@ function flag(x, y, ch, color) {
 }
 
 function cityPin(x, y, name) {
-  return `<g transform="translate(${x} ${y})"><polygon points="0,-8 7,0 0,6 -7,0" fill="#9a9484" stroke="#1a1814"/><text x="0" y="18" text-anchor="middle" font-size="11" fill="#e6e0d0">${name}</text></g>`;
+  return `<g transform="translate(${x} ${y})"><polygon points="0,-8 7,0 0,6 -7,0" fill="#f4efe4" stroke="#1c140e"/><text x="0" y="18" text-anchor="middle" font-size="11" fill="#1c140e">${name}</text></g>`;
 }
 
 export function districtSvg() {
   return `<svg class="iso" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect width="1000" height="560" fill="#5a6a40"/>
-    <ellipse cx="500" cy="300" rx="420" ry="200" fill="#6e7e4c"/>
-    <path d="M80 420 C 300 360, 620 460, 920 380" fill="none" stroke="#4e6a58" stroke-width="14"/>
+    <rect width="1000" height="560" fill="#e7d8be"/>
+    <ellipse cx="500" cy="300" rx="420" ry="200" fill="#d5e0d2"/>
+    <path d="M80 420 C 300 360, 620 460, 920 380" fill="none" stroke="#7f9488" stroke-width="14"/>
   </svg>`;
 }
 
@@ -216,15 +216,15 @@ export function farmSvg() {
     for (let j = 0; j < 4; j += 1) {
       const x = 340 + (i - j) * 54;
       const y = 150 + (i + j) * 28;
-      const fill = (i + j) % 2 ? "#d2b15a" : "#6e8e46";
-      plots += `<polygon points="${x},${y - 20} ${x + 46},${y} ${x},${y + 20} ${x - 46},${y}" fill="${fill}" stroke="#3a4a28"/>`;
+      const fill = (i + j) % 2 ? "#d7c08a" : "#b7c4a4";
+      plots += `<polygon points="${x},${y - 20} ${x + 46},${y} ${x},${y + 20} ${x - 46},${y}" fill="${fill}" stroke="#3a3428"/>`;
       plots += `<polygon points="${x},${y - 10} ${x + 10},${y - 4} ${x},${y + 2} ${x - 10},${y - 4}" fill="#6a4030"/>`;
     }
   }
   return `<svg class="iso" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-    <rect width="1000" height="560" fill="#4a5a38"/>
-    <ellipse cx="160" cy="120" rx="120" ry="50" fill="#3e5234"/>
-    <ellipse cx="840" cy="140" rx="130" ry="56" fill="#3e5234"/>
+    <rect width="1000" height="560" fill="#e6d7bc"/>
+    <ellipse cx="160" cy="120" rx="120" ry="50" fill="#c5d0c0"/>
+    <ellipse cx="840" cy="140" rx="130" ry="56" fill="#c5d0c0"/>
     ${plots}
   </svg>`;
 }
