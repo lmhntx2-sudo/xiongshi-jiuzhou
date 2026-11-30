@@ -374,7 +374,7 @@ export function colOf(pos) {
 }
 
 export function portraitSrc(art) {
-  return `assets/portraits/portrait-${art}.jpg`;
+  return `assets/portraits/portrait-${art || "lord"}.webp`;
 }
 
 export const NATIONS = [
