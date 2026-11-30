@@ -43,12 +43,10 @@ function persist() {
 }
 
 function fitCanvas() {
-  document.querySelectorAll(".iso-stage").forEach((el) => {
-    const w = Number(el.dataset.w) || 1000;
-    const h = Number(el.dataset.h) || 575;
-    const s = Math.max(window.innerWidth / w, window.innerHeight / h);
-    el.style.transform = `translate(-50%, -50%) scale(${s})`;
-  });
+  const board = document.querySelector(".board");
+  if (!board) return;
+  const s = Math.min(window.innerWidth / 1000, window.innerHeight / 600);
+  board.style.transform = `translate(-50%, -50%) scale(${s})`;
 }
 
 function draw() {
@@ -111,8 +109,15 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "screen") {
     view.screen = arg;
     view.modal = null;
+    view.tools = false;
     if (arg2) view.worldTab = arg2;
     if (arg !== "battle") view.play = null;
+  }
+  else if (name === "tools") view.tools = !view.tools;
+  else if (name === "skip-advisor") view.hideAdvisor = true;
+  else if (name === "stage-x") {
+    if (view.modal) view.modal = null;
+    else view.hideAdvisor = true;
   }
   else if (name === "help") open("help", arg);
   else if (name === "faction") view.faction = arg;

@@ -52,12 +52,10 @@ function live(key, text) {
 export function render(state, view) {
   if (view.mode !== "play" || !state) return renderTitle(state, view);
   const pub = publicView(state);
-  const seasonClass = ["season-spring", "season-summer", "season-autumn", "season-winter"][pub.season];
-  return `<div class="${seasonClass}" style="display:contents">
-    ${renderTop(state, pub)}
+  return `<div class="board">
     <main class="stage">${renderStage(state, view, pub)}</main>
-    ${renderDock(state, view, pub)}
-    ${renderModal(state, view, pub)}
+    ${renderChrome(state, view, pub)}
+    ${renderModal(state, view)}
     ${view.toast ? `<div class="toast">${esc(view.toast)}</div>` : ""}
   </div>`;
 }
@@ -66,41 +64,96 @@ function renderTitle(state, view) {
   const picked = view.pick || "zhaolin";
   const cards = GENERALS.filter((g) => g.starter).map((g) => `
     <button type="button" class="card ${g.id === picked ? "on" : ""}" data-act="pick" data-arg="${g.id}">
-      ${portrait(g.art, "portrait")}
-      <span><b>${esc(g.name)}</b><br><span class="muted">${esc(g.troop)} · ${esc(SKILLS[g.skill].name)}</span><br>${g.brief}<br>统${g.lead} 勇${g.courage} 智${g.intel}</span>
+      ${portrait(g.art, "portrait sm")}
+      <span><b>${esc(g.name)}</b><br><span class="muted">${esc(g.troop)}</span></span>
     </button>`).join("");
-  return `<div class="title"><div class="panel frame">
-    <h1>雄視九州</h1>
-    <p>单机策略 · 横屏</p>
-    <div class="field"><label>主公名号 <input name="lord" type="text" maxlength="8" value="${esc(view.lordName || "测君")}" /></label></div>
-    <div class="starters">${cards}</div>
-    <div class="rowline" style="justify-content:center;margin-top:12px">
-      <button type="button" class="btn" data-act="begin">于平原起兵</button>
-      ${state ? `<button type="button" class="btn ghost" data-act="continue">继续征程</button>` : ""}
-    </div>
+  return `<div class="board titleboard"><div class="create">
+    <p class="create-title">立足乱世的英雄，请先给自己取个响亮的名字</p>
+    <section class="plaque">
+      <p>英雄，请输入您的大名</p>
+      <input name="lord" type="text" maxlength="8" value="${esc(view.lordName || "测君")}" />
+      <div class="starters">${cards}</div>
+      <div class="create-actions">
+        <button type="button" class="metal-ok" data-act="begin">确定</button>
+        ${state ? `<button type="button" class="metal-ok ghost" data-act="continue">继续</button>` : ""}
+      </div>
+    </section>
   </div></div>`;
 }
 
-function iconImg(name) {
-  return `<img src="${ART}/ui/icon_${name}_32.webp" alt="" width="16" height="16">`;
+function mark(kind) {
+  const svg = {
+    coin: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="#e2b34a" stroke="#7a4e12"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="#8a5a18"/></svg>`,
+    ingot: `<svg viewBox="0 0 16 16"><path d="M3 11 L5 6 H11 L13 11 Z" fill="#e6c15a" stroke="#7a5010"/></svg>`,
+    gift: `<svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="6" fill="#a33a32" stroke="#f0d2a0"/><path d="M8 7 V13 M3 9 H13 M6 7 C6 4 8 4 8 6 C8 4 10 4 10 7" fill="none" stroke="#f0d2a0"/></svg>`,
+    sack: `<svg viewBox="0 0 16 16"><path d="M6 3 H10 L11 6 C13 8 13 13 8 13 C3 13 3 8 5 6 Z" fill="#d9d0c0" stroke="#6a5a40"/></svg>`,
+    troop: `<svg viewBox="0 0 16 16"><circle cx="8" cy="4" r="2" fill="#9ec4e8"/><path d="M5 14 L6 7 H10 L11 14" fill="#2a4a88"/><path d="M11 5 H14 V8" stroke="#c4473a" stroke-width="1.4"/></svg>`,
+    star: `<svg viewBox="0 0 16 16"><path d="M8 2 L9.6 6.2 H14 L10.5 8.7 L11.8 13 L8 10.4 L4.2 13 L5.5 8.7 L2 6.2 H6.4 Z" fill="#d7c07a" stroke="#6a5018"/></svg>`,
+    pagoda: `<svg viewBox="0 0 16 16"><path d="M8 1 L12 5 H4 Z M3 7 H13 L12 9 H4 Z M4 10 H12 L11 13 H5 Z" fill="#6a8eb8" stroke="#d8e4f0"/></svg>`,
+    globe: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#2a4a38" stroke="#c8b888"/><path d="M2 8 H14 M8 2 C6 5 6 11 8 14 C10 11 10 5 8 2" fill="none" stroke="#8fbf9a"/></svg>`,
+    jar: `<svg viewBox="0 0 16 16"><path d="M6 2 H10 V4 C12 5 13 8 12 13 H4 C3 8 4 5 6 4 Z" fill="#6a4030" stroke="#e0c8a0"/></svg>`,
+    book: `<svg viewBox="0 0 16 16"><path d="M3 3 H8 V13 H3 Z M8 3 H13 V13 H8 Z" fill="#c8b070" stroke="#5a4018"/><path d="M8 3 V13" stroke="#5a4018"/></svg>`,
+  };
+  return `<i class="mark">${svg[kind] || ""}</i>`;
 }
 
-function renderTop(state, pub) {
+function renderChrome(state, view, pub) {
+  const fighting = view.screen === "battle";
   const cap = pub.orderCap || 8;
-  return `<header class="hud">
-    <button type="button" class="emblem" data-act="build" data-arg="main">
-      <img src="${ART}/city/bld_zhucheng.webp" alt="">
-      <b>${esc(state.lord.slice(0, 2))}</b><small>${state.buildings.main}级</small>
-    </button>
-    <div class="resoval">
-      <button type="button" data-act="help" data-arg="gold">${iconImg("gold")} <b data-live="gold">${formatNum(state.res.gold)}</b></button>
-      <button type="button" data-act="help" data-arg="silver">${iconImg("silver")} <b data-live="silver">${formatNum(state.res.silver)}</b>/${formatNum(pub.silverCap)}</button>
-      <button type="button" data-act="help" data-arg="food">${iconImg("grain")} <b data-live="food">${formatNum(state.res.food)}</b></button>
-      <button type="button" data-act="help" data-arg="merit">${iconImg("jungong")} <b data-live="merit">${formatNum(state.res.merit)}</b></button>
-      <button type="button" data-act="open" data-arg="office">${iconImg("weiwang")} <b data-live="prestige">${formatNum(state.res.prestige)}</b></button>
-      <button type="button" data-act="help" data-arg="orders">${iconImg("junling")} <b data-live="orders">${state.res.orders}</b>/${cap}</button>
-    </div>
-  </header>`;
+  const pct = Math.max(4, Math.min(100, Math.round((state.res.orders / cap) * 100)));
+  const troops = state.generals.reduce((sum, g) => sum + (g.troops || 0), 0);
+  const region = view.screen === "campaign"
+    ? (FACTIONS.find((f) => f.id === (view.faction || "huangjin"))?.region || "平原")
+    : (REGIONS.find((r) => r.id === state.region)?.name || "平原");
+  const quest = currentQuest(state);
+  const plaque = quest ? quest.title : (state.news[0]?.text || "城中无事");
+  const advice = quest?.hint || quest?.title || "主公，先升主城，再练兵，然后出征。";
+  const general = GENERAL[state.mainGeneral] || GENERAL.zhaolin;
+  const tools = view.tools ? `<div class="toolpop">
+      <button type="button" data-act="screen" data-arg="farm">农田</button>
+      <button type="button" data-act="screen" data-arg="world" data-arg2="region">地区</button>
+      <button type="button" data-act="open" data-arg="tech">尚书台</button>
+      <button type="button" data-act="open" data-arg="enhance">强化</button>
+      <button type="button" data-act="open" data-arg="secretary">秘书</button>
+      <button type="button" data-act="open" data-arg="corps">军团</button>
+    </div>` : "";
+  const advisor = !fighting && view.screen === "city" && !view.hideAdvisor ? `<div class="advisor">
+      <div class="advisor-ring">${portrait("lord", "portrait")}</div>
+      <div class="advisor-plaque"><p>${esc(advice)}</p></div>
+      <button type="button" class="plate-next" data-act="open" data-arg="quest">下一步</button>
+      <button type="button" class="plate-skip" data-act="skip-advisor" title="跳过"></button>
+    </div>` : "";
+  return `<header class="ironhud">
+      <button type="button" class="thumb" data-act="build" data-arg="main"><img src="${ART}/city/bld_zhucheng.webp" alt=""></button>
+      <div class="lordline"><b>${esc(state.lord)}</b><span>${state.buildings.main}</span></div>
+      <div class="strips">
+        <button type="button" class="iron gold" data-act="help" data-arg="gold">${mark("coin")}<b data-live="gold">${formatNum(state.res.gold)}</b>${mark("ingot")}${mark("gift")}</button>
+        <button type="button" class="iron meter" data-act="screen" data-arg="world" data-arg2="mall">${mark("pagoda")}<i style="width:${pct}%"></i><em data-act="screen" data-arg="world" data-arg2="mall">＋</em></button>
+        <button type="button" class="iron" data-act="help" data-arg="food">${mark("sack")}<b data-live="food">${formatNum(state.res.food)}</b>/${formatNum(pub.foodCap)}</button>
+        <button type="button" class="iron" data-act="open" data-arg="roster">${mark("troop")}<b>${troops}</b></button>
+        <button type="button" class="iron star" data-act="help" data-arg="merit">${mark("star")}<b data-live="merit">${formatNum(state.res.merit)}</b></button>
+      </div>
+    </header>
+    <button type="button" class="stage-x" data-act="stage-x" aria-label="关闭">×</button>
+    ${fighting ? "" : `<footer class="ironfoot">
+      <div class="chatbar">
+        <button type="button" data-act="tools" aria-label="展开">⌃</button>
+        <input name="chat" type="text" maxlength="40" placeholder="" />
+        <button type="button" data-act="say" aria-label="发送">✓</button>
+        <button type="button" data-act="screen" data-arg="world" data-arg2="chat">C</button>
+        ${tools}
+      </div>
+      <button type="button" class="questplaque" data-act="open" data-arg="quest">${esc(plaque)}</button>
+      <div class="corner">
+        <button type="button" class="util" data-act="open" data-arg="shop" title="商店">${mark("jar")}</button>
+        <button type="button" class="util" data-act="open" data-arg="quest" title="任务">${mark("book")}</button>
+        <button type="button" class="util bust" data-act="open" data-arg="drill" title="部队">${portrait(general.art, "portrait")}</button>
+        <button type="button" class="util" data-act="screen" data-arg="campaign" title="征战">${mark("troop")}</button>
+        <button type="button" class="util" data-act="screen" data-arg="world" data-arg2="war" title="世界">${mark("globe")}</button>
+        <button type="button" class="minimap" data-act="screen" data-arg="city" title="${esc(region)}"><span>${esc(region)}</span></button>
+      </div>
+    </footer>`}
+    ${advisor}`;
 }
 
 function paint(file, inner) {
@@ -153,16 +206,13 @@ function renderCity(state) {
   const queue = state.queue.length
     ? state.queue.map((j) => `<div>建造 ${esc(j.label)} <b data-live="job-${j.id}">${Math.max(0, j.finish - state.abs)}</b>分 <button type="button" data-act="cancel" data-arg="${j.id}">×</button></div>`).join("")
     : "";
-  const peek = chatLines(state).slice(-3).map((line) => `<span><b>${esc(line.ch)}</b> ${esc(line.text)}</span>`).join("");
   return `<div class="canvas flash">
     <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="575" style="width:1000px;height:575px">
       <img class="city-base" src="${ART}/city-base.webp" alt="" width="1000" height="575" decoding="sync" fetchpriority="high">
       ${locks.join("")}
       ${buttons}
     </div></div>
-    <div class="canvas-ui"><aside class="reminders">${rems}${queue}</aside>
-      <button type="button" class="chatpeek" data-act="screen" data-arg="world" data-arg2="chat">${peek}</button>
-    </div></div>`;
+    <div class="canvas-ui"><aside class="reminders">${rems}${queue}</aside></div></div>`;
 }
 
 function renderCampaign(state, view) {
