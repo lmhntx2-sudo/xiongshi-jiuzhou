@@ -180,15 +180,11 @@ function renderStage(state, view, pub) {
 
 function lifeLayer() {
   return `<div class="life" aria-hidden="true">
-    <i class="mist m1"></i><i class="mist m2"></i><i class="mist m3"></i>
-    <svg class="crane c1" viewBox="0 0 64 28"><path d="M4 18 C16 8 22 6 30 14 C34 8 40 6 52 16" fill="none" stroke="#1c140e" stroke-width="1.2"/><path d="M30 14 l6 2" stroke="#9c2a22" stroke-width="1"/></svg>
-    <svg class="crane c2" viewBox="0 0 64 28"><path d="M6 16 C18 6 26 8 34 15 C40 7 48 6 58 14" fill="none" stroke="#1c140e" stroke-width="1.2"/></svg>
-    <svg class="willow w1" viewBox="0 0 80 120"><path d="M40 8 C42 40 38 70 44 112" fill="none" stroke="#1c140e" stroke-width="1.4"/><path d="M44 30 C20 48 16 80 22 108 M44 40 C64 58 70 86 60 110 M44 50 C30 70 28 96 36 114" fill="none" stroke="#3c342c" stroke-width="1"/></svg>
-    <svg class="pine p1" viewBox="0 0 70 110"><path d="M35 8 L52 40 H18 Z M35 28 L58 64 H12 Z M35 50 L62 92 H8 Z" fill="#5e7a62" stroke="#1c140e" stroke-width="1"/><path d="M35 92 V108" stroke="#1c140e"/></svg>
-    <i class="pond"></i>
-    <i class="lantern l1"></i><i class="lantern l2"></i>
-    <i class="banner bn"></i>
-    <i class="walker k1"></i><i class="walker k2"></i><i class="smoke"></i>
+    <i class="mist m1"></i><i class="mist m2"></i>
+    <i class="fig soldier" style="left:250px;top:330px;z-index:36"></i>
+    <i class="fig farmer" style="left:120px;top:250px;z-index:28"></i>
+    <i class="fig merchant" style="left:520px;top:390px;z-index:48"></i>
+    <i class="fig horse" style="left:680px;top:300px;z-index:40"></i>
   </div>`;
 }
 
@@ -484,6 +480,7 @@ function renderBattle(state, view) {
     const now = (list || []).reduce((s, u) => s + Math.max(0, u.hp || 0), 0);
     return Math.round((now / max) * 100);
   };
+  const loot = (result.rewards || []).map((bit) => `<i class="loot">${esc(bit)}</i>`).join("");
   return `<div class="canvas flash">
     <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="562" style="width:1000px;height:562px;background-image:url(${ART}/battle/bg_dusty_plain.webp)">
       ${armyHtml(frame.left, frame.last, false)}
@@ -504,9 +501,9 @@ function renderBattle(state, view) {
       <button type="button" class="btn" data-act="skip">跳过</button>
     </div>
     </div></div>
-    ${done ? `<div class="veil"><section class="sheet frame verdict ${result.win ? "win" : "loss"}"><header><h2>${result.win ? "胜利" : "败北"}</h2></header><div class="body">
-      <p>${result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
-      <p>${esc(reward || (result.win ? "没有额外缴获。" : "主城 35 级前，战败不消耗军令。"))}</p>
+    ${done ? `<div class="veil"><section class="sheet frame verdict ${result.win ? "win" : "loss"}"><header><h2>${result.win ? "胜" : "败"}</h2></header><div class="body">
+      <p class="verdict-line">${result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
+      <div class="lootrow">${loot || `<p>${esc(reward || (result.win ? "没有额外缴获。" : "主城 35 级前，战败不消耗军令。"))}</p>`}</div>
       ${result.recruited ? `<p class="good">${esc(GENERAL[result.recruited].name)} 归入帐下。</p>` : ""}
       <button type="button" class="btn" data-act="leave-battle">返回</button>
     </div></section></div>` : ""}`;
@@ -600,20 +597,27 @@ function renderTrain(state, view) {
     const pct = Math.min(100, Math.round((g.xp / xpCap) * 100));
     const rushLeft = Math.max(0, g.rushReady - state.abs);
     const status = g.train ? `训练 ${Math.max(0, g.train.until - state.abs)} 分` : "空闲";
-    return `<article class="genrow ${on ? "on" : ""}">
-      <button type="button" class="card" data-act="gid" data-arg="${g.id}">${portrait(d.art, "portrait sm")}<span><b>${esc(d.name)}</b> Lv.${g.level}${g.id === state.mainGeneral ? " ★" : ""}<br>${esc(d.troop)} · ${esc(status)}<br>经验 ${Math.floor(g.xp)}/${xpCap}</span></button>
+    const slots = SLOTS.map((s) => {
+      const uid = g.equip[s.id];
+      const item = itemOf(state, uid);
+      const label = item ? ITEM[item.tpl].name : s.name;
+      return `<button type="button" class="slot" data-act="tab" data-arg="equip">${gearMark(s.id)}<small>${esc(label)}</small></button>`;
+    }).join("");
+    return `<article class="genrow desk ${on ? "on" : ""}">
+      <button type="button" class="genhero" data-act="gid" data-arg="${g.id}">${portrait(d.art, "portrait")}</button>
+      <div class="genbody">
+      <p><b>${esc(d.name)}</b> Lv.${g.level}${g.id === state.mainGeneral ? " ★" : ""} · ${esc(d.troop)} · ${esc(status)} · 经验 ${Math.floor(g.xp)}/${xpCap}</p>
       <div class="seals"><i>统<b>${g.lead}</b></i><i>勇<b>${g.courage}</b></i><i>智<b>${g.intel}</b></i></div>
+      <div class="slotrow">${slots}</div>
       <div class="xp"><i style="width:${pct}%"></i></div>
-      <div class="rowline">
-        <button type="button" class="btn ghost" data-act="tab" data-arg="equip">装备</button>
-        <button type="button" class="btn ghost" data-act="tab" data-arg="grow">洗属性</button>
-        <button type="button" class="btn ghost" data-act="open" data-arg="enhance">强化</button>
-      </div>
       <div class="genact">
         <button type="button" class="btn" data-act="train" data-arg="${g.id}" data-arg2="short">20 分</button>
         <button type="button" class="btn ghost" data-act="train" data-arg="${g.id}" data-arg2="long">24 时</button>
         <button type="button" class="btn rush" data-act="rush" data-arg="${g.id}">突飞猛进${rushLeft ? ` ${rushLeft}分` : ""}</button>
         ${g.train ? `<button type="button" class="btn ghost" data-act="stop-train" data-arg="${g.id}">中止</button>` : ""}
+        <button type="button" class="btn ghost" data-act="tab" data-arg="grow">洗属性</button>
+        <button type="button" class="btn ghost" data-act="open" data-arg="enhance">强化</button>
+      </div>
       </div>
     </article>`;
   }).join("");
@@ -839,21 +843,28 @@ function renderWelfare(state) {
     const got = state.online?.claimed?.[t.id];
     const sec = Math.floor(state.online?.sec || 0);
     const ready = sec >= t.sec && !got;
-    return `<article>${esc(t.name)} ${Math.min(sec, t.sec)}/${t.sec} 秒 · ${rewardText(t.reward)}<br>
-      ${got ? "已领" : ready ? `<button class="btn" data-act="claim-online" data-arg="${t.id}">领取</button>` : `<span class="muted">未到</span>`}</article>`;
+    const pct = Math.min(100, Math.round((sec / t.sec) * 100));
+    return `<article class="otile" style="--p:${pct}"><span class="ring"></span><div><b>${esc(t.name)}</b><br>${Math.min(sec, t.sec)}/${t.sec} 秒 · ${rewardText(t.reward)}<br>
+      ${got ? "已领" : ready ? `<button class="btn" data-act="claim-online" data-arg="${t.id}">领取</button>` : `<span class="muted">未到</span>`}</div></article>`;
   }).join("");
   const deeds = ACHIEVEMENTS.map((a) => {
     const got = state.achievements?.[a.id];
     const ready = a.test(state) && !got;
-    return `<article>${esc(a.name)} · ${esc(a.blurb)}<br>${got ? "已领" : ready ? `<button class="btn" data-act="claim-deed" data-arg="${a.id}">领取</button>` : `<span class="muted">未达成</span>`}</article>`;
+    return `<article class="deed ${got ? "got" : ""}"><b>${esc(a.name)}</b><span>${esc(a.blurb)}</span>${got ? "<em>印</em>" : ready ? `<button class="btn" data-act="claim-deed" data-arg="${a.id}">领取</button>` : `<span class="muted">未达成</span>`}</article>`;
+  }).join("");
+  const stamped = signed ? ((streak - 1) % 7) + 1 : (streak % 7);
+  const days = SIGN_REWARDS.map((reward, index) => {
+    const stateClass = index < stamped ? "stamped" : index === stamped && !signed ? "today" : "";
+    const act = stateClass === "today" ? `data-act="sign"` : "";
+    return `<button type="button" class="daycard ${stateClass}" ${act}><b>第${index + 1}日</b><span>${rewardText(reward)}</span>${index < stamped ? `<em>印</em>` : ""}</button>`;
   }).join("");
   const loyalty = state.res.loyalty;
   return `<h3>签到</h3>
     <p>连续 ${streak} 日。${signed ? "今日已签。" : `今日可领 ${rewardText(next)}。`}</p>
-    ${signed ? "" : `<button class="btn" data-act="sign">签到</button>`}
+    <div class="dayrow">${days}</div>
     <p>民忠 ${loyalty}</p><div class="loyalty"><i style="width:${loyalty}%"></i></div>
-    <h3>在线</h3><div class="shop">${online}</div>
-    <h3>功名</h3><div class="shop">${deeds}</div>
+    <h3>在线</h3><div class="otiles">${online}</div>
+    <h3>功名</h3><div class="deeds">${deeds}</div>
     <div class="rowline">
       <button class="btn ghost" data-act="open" data-arg="office">官职俸禄</button>
       <button class="btn ghost" data-act="open" data-arg="market">粮商</button>
