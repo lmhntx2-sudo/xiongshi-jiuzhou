@@ -121,10 +121,11 @@ export function rushCost(drill) {
   return Math.floor(10 * drill * (1 + Math.max(0, drill - 1) * 0.12));
 }
 
-export function statCap(level, tier) {
-  if (tier === "strong") return level + 30;
-  if (tier === "supreme") return Math.min(120, level + 40);
-  return level + 20;
+/** Room above the general's innate stat. Steady/strong/supreme add 20/30/40, plus a little per level. */
+export function statCap(level, tier, innate = 0) {
+  const room = tier === "supreme" ? 40 : tier === "strong" ? 30 : 20;
+  const growth = Math.floor(Math.max(0, level - 1) * 0.5);
+  return innate + growth + room;
 }
 
 export function cultivateGain(tier) {

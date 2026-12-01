@@ -148,6 +148,7 @@ export function revive(data) {
   if (data.version !== 1 && data.version !== SAVE_VERSION) throw new Error("存档无法读取");
   data.version = SAVE_VERSION;
   ensureLife(data);
+  refreshQuest(data);
   data.lastReal = Date.now();
   data.bank = 0;
   return data;
@@ -563,7 +564,8 @@ export function cultivate(state, gid, stat, tier) {
   if (!["lead", "courage", "intel"].includes(stat)) return fail("没有这项属性");
   const names = { lead: "统", courage: "勇", intel: "智" };
   const gain = cultivateGain(tier);
-  const cap = statCap(g.level, tier === "strong" || tier === "supreme" ? tier : "steady");
+  const innate = GENERAL[g.id]?.[stat] ?? 0;
+  const cap = statCap(g.level, tier === "strong" || tier === "supreme" ? tier : "steady", innate);
   if (g[stat] >= cap) return fail(`${names[stat]}已达此法上限 ${cap}`);
   const real = Math.min(gain, cap - g[stat]);
   if (tier === "strong") {
@@ -953,7 +955,7 @@ export function campaignFight(state, nodeId) {
     recruited = ng.id;
     news(state, `${GENERAL[ng.id].name} 归降`);
   }
-  const got = fought.win ? giveReward(state, reward) : [];
+  const got = describeReward(reward);
   state.result = {
     kind: "battle",
     title: `${state.lord} VS Lv.${node.level} ${node.name}`,
@@ -962,7 +964,9 @@ export function campaignFight(state, nodeId) {
     rounds: fought.sim.rounds,
     events: fought.sim.log,
     lines: fought.sim.log.map((l) => l.text),
-    rewards: got,
+    rewards: fought.win ? got : [],
+    pendingReward: fought.win ? reward : null,
+    granted: !fought.win,
     recruited,
     repeat: !first && fought.win,
     left: fought.left,
@@ -1069,8 +1073,26 @@ function battleResult(state, fought, rewards) {
 }
 
 export function dismissResult(state) {
+  const result = state.result;
+  if (result?.pendingReward && !result.granted) {
+    giveReward(state, result.pendingReward);
+    result.granted = true;
+  }
   state.result = null;
+  refreshQuest(state);
   return ok();
+}
+
+function describeReward(reward = {}) {
+  const got = [];
+  if (reward.silver) got.push(`银 ${reward.silver}`);
+  if (reward.food) got.push(`粮 ${reward.food}`);
+  if (reward.merit) got.push(`军功 ${reward.merit}`);
+  if (reward.prestige) got.push(`威望 ${reward.prestige}`);
+  if (reward.gold) got.push(`金 ${reward.gold}`);
+  if (reward.jade) got.push(`玉石 ${reward.jade}`);
+  if (reward.gear) got.push(ITEM[reward.gear]?.name || "装备");
+  return got;
 }
 
 export function subdueVassal(state, id) {
@@ -1621,7 +1643,7 @@ export function hunt(state, gid, field) {
   const stats = ["lead", "courage", "intel"];
   const rng = mulberry32(hashStr(`hunt:${gid}:${field}:${state.abs}:${used}`));
   const stat = stats[Math.floor(rng() * 3)];
-  const limit = statCap(g.level, near ? "steady" : "strong");
+  const limit = statCap(g.level, near ? "steady" : "strong", GENERAL[g.id]?.[stat] ?? 0);
   const names = { lead: "统", courage: "勇", intel: "智" };
   if (g[stat] >= limit) {
     news(state, `${GENERAL[g.id].name} 的${names[stat]}已到猎场上限`);

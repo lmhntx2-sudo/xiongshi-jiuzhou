@@ -35,7 +35,7 @@ function icon(kind) {
 
 function portrait(art, cls = "portrait") {
   const src = portraitSrc(art || "lord");
-  return `<img class="${cls}" src="${src}" alt="" loading="lazy" />`;
+  return `<img class="${cls}" src="${src}" alt="" />`;
 }
 
 function sheet(title, body, { wide = false } = {}) {
@@ -76,8 +76,8 @@ function renderTitle(state, view) {
       <input name="lord" type="text" maxlength="8" value="${esc(view.lordName || "测君")}" />
       <div class="starters">${cards}</div>
       <div class="create-actions">
-        <button type="button" class="metal-ok" data-act="begin">确定</button>
-        ${state ? `<button type="button" class="metal-ok ghost" data-act="continue">继续</button>` : ""}
+        ${state ? `<button type="button" class="metal-ok" data-act="continue">继续</button>` : ""}
+        <button type="button" class="metal-ok ${state ? "ghost" : ""}" data-act="begin">${state ? (view.armNew ? "确认覆盖" : "新开一局") : "确定"}</button>
       </div>
     </section>
   </div></div>`;
@@ -110,7 +110,11 @@ function renderChrome(state, view, pub) {
     : (REGIONS.find((r) => r.id === state.region)?.name || "平原");
   const quest = currentQuest(state);
   const plaque = quest ? quest.title : (state.news[0]?.text || "城中无事");
-  const advice = quest?.hint || quest?.title || "主公，先升主城，再练兵，然后出征。";
+  const advice = !quest
+    ? "主公，先升主城，再练兵，然后出征。"
+    : state.quest.ready
+      ? `这一步可以交付了：${quest.title}`
+      : (quest.hint || quest.title);
   const general = GENERAL[state.mainGeneral] || GENERAL.zhaolin;
   const tools = view.tools ? `<div class="toolpop">
       <button type="button" data-act="screen" data-arg="farm">农田</button>
@@ -118,9 +122,9 @@ function renderChrome(state, view, pub) {
       <button type="button" data-act="open" data-arg="tech">尚书台</button>
       <button type="button" data-act="open" data-arg="enhance">强化</button>
       <button type="button" data-act="open" data-arg="secretary">秘书</button>
-      <button type="button" data-act="open" data-arg="corps">军团</button>
+      <button type="button" data-act="open" data-arg="corps" title="创立需要 150 军功">军团</button>
       <button type="button" data-act="open" data-arg="welfare">签到</button>
-      <button type="button" data-act="open" data-arg="market">粮商</button>
+      <button type="button" data-act="open" data-arg="market" title="市场在主城 12 级解锁">粮商</button>
       <button type="button" data-act="mute">${state.settings?.mute ? "开声" : "静音"}</button>
     </div>` : "";
   const advisor = !fighting && view.screen === "city" && !view.hideAdvisor && !view.modal ? `<aside class="koei">
@@ -136,11 +140,12 @@ function renderChrome(state, view, pub) {
       <button type="button" class="thumb" data-act="build" data-arg="main">${portrait("lord", "portrait")}</button>
       <div class="lordline"><b>${esc(state.lord)}</b><span>${state.buildings.main}</span></div>
       <div class="strips">
-        <button type="button" class="iron gold" data-act="help" data-arg="gold">${mark("coin")}<b data-live="gold">${formatNum(state.res.gold)}</b>${mark("ingot")}${mark("gift")}</button>
-        <button type="button" class="iron meter" data-act="screen" data-arg="world" data-arg2="mall">${mark("pagoda")}<i style="width:${pct}%"></i><em data-act="screen" data-arg="world" data-arg2="mall">＋</em></button>
-        <button type="button" class="iron" data-act="help" data-arg="food">${mark("sack")}<b data-live="food">${formatNum(state.res.food)}</b>/${formatNum(pub.foodCap)}</button>
-        <button type="button" class="iron" data-act="open" data-arg="roster">${mark("troop")}<b>${troops}</b></button>
-        <button type="button" class="iron star" data-act="help" data-arg="merit">${mark("star")}<b data-live="merit">${formatNum(state.res.merit)}</b></button>
+        <button type="button" class="iron gold" title="金 ${state.res.gold}" data-act="help" data-arg="gold">${mark("coin")}<span>金</span><b data-live="gold">${formatNum(state.res.gold)}</b></button>
+        <button type="button" class="iron" title="银 ${state.res.silver} / ${pub.silverCap}。建设、商店、强化都花银币。" data-act="help" data-arg="silver">${mark("ingot")}<span>银</span><b data-live="silver">${formatNum(state.res.silver)}</b><small>/${formatNum(pub.silverCap)}</small></button>
+        <button type="button" class="iron meter" title="军令 ${state.res.orders} / ${cap}" data-act="help" data-arg="orders">${mark("pagoda")}<span>令</span><b data-live="orders">${state.res.orders}</b><i style="width:${pct}%"></i></button>
+        <button type="button" class="iron" title="粮 ${state.res.food} / ${pub.foodCap}" data-act="help" data-arg="food">${mark("sack")}<span>粮</span><b data-live="food">${formatNum(state.res.food)}</b><small>/${formatNum(pub.foodCap)}</small></button>
+        <button type="button" class="iron" title="兵力 ${troops}" data-act="open" data-arg="roster">${mark("troop")}<span>兵</span><b>${troops}</b></button>
+        <button type="button" class="iron star" title="军功 ${state.res.merit}。威望在升官里看。" data-act="help" data-arg="merit">${mark("star")}<span>功</span><b data-live="merit">${formatNum(state.res.merit)}</b></button>
       </div>
     </header>
     <button type="button" class="stage-x" data-act="stage-x" aria-label="关闭">×</button>
@@ -291,7 +296,7 @@ function renderWorld(state, view) {
   else if (tab === "hunt") body = renderHunt(state, view);
   else if (tab === "mall") body = renderMall(state);
   else if (tab === "chat") body = renderChat(state);
-  else body = `<p>投资当前城池，提高繁荣与威望。冷却 60 分。${state.abs < state.investReady ? `剩余 ${state.investReady - state.abs} 分` : ""}</p>
+    else body = `<p>点地图上的名字即可出征。投资当前城池可提高繁荣与威望。冷却 60 分。${state.abs < state.investReady ? `剩余 ${state.investReady - state.abs} 分` : ""}</p>
       <button type="button" class="btn" data-act="invest">投资 500 银</button>
       <button type="button" class="btn ghost" data-act="truce">${state.abs < (state.truceUntil || 0) ? `免战中 ${state.truceUntil - state.abs} 分` : "免战一个时辰"}</button>
       <h3>地区</h3><div class="shop">${cards}</div>
@@ -673,7 +678,7 @@ function renderGrow(state, g, d) {
       <button class="btn ghost" data-act="cult" data-arg="${g.id}" data-arg2="${stat}" data-arg3="steady">稳固 +1</button>
       <button class="btn ghost" data-act="cult" data-arg="${g.id}" data-arg2="${stat}" data-arg3="strong">加强 +2</button>
       <button class="btn ghost" data-act="cult" data-arg="${g.id}" data-arg2="${stat}" data-arg3="supreme">至尊 +3</button>
-      <span class="muted">上限 ${statCap(g.level, "steady")} / ${statCap(g.level, "strong")} / ${statCap(g.level, "supreme")}</span>
+      <span class="muted">上限 ${statCap(g.level, "steady", d[stat])} / ${statCap(g.level, "strong", d[stat])} / ${statCap(g.level, "supreme", d[stat])}</span>
     </div>`;
   }).join("");
   return `<p>${esc(d.name)} 的培养。稳固花费 4×主城等级的军功，加强 2 金，至尊 20 金。</p>${rows}
@@ -724,8 +729,8 @@ function renderBuild(state, id) {
   if (!def) return "没有这座建筑";
   const extra = specialBuilding(state, id);
   return `<p>${esc(def.blurb)}</p>
-    <p>当前 ${view.level} 级。升至 ${view.level + 1} 级需要银 ${view.cost.silver}、粮 ${view.cost.food}，约 ${view.minutes} 分。${view.block ? `<span class="bad">${esc(view.block)}</span>` : ""}</p>
-    <button type="button" class="btn" data-act="upgrade" data-arg="${id}" ${view.can ? "" : "disabled"}>${view.level ? "升级" : "建造"}</button>
+    <p>当前 ${view.level} 级。升至 ${view.level + 1} 级需要银 ${view.cost.silver}（现有 ${formatNum(state.res.silver)}）、粮 ${view.cost.food}，游戏内 ${view.minutes} 分，现实约 ${view.minutes} 秒。${view.block ? `<span class="bad">${esc(view.block)}</span>` : ""}</p>
+    <button type="button" class="btn" data-act="upgrade" data-arg="${id}" ${view.can ? "" : "disabled"}>${view.can ? (view.level ? "升级" : "建造") : esc(view.block || "不能升级")}</button>
     ${extra}`;
 }
 
@@ -920,16 +925,17 @@ function renderEnhance(state, view) {
     const cost = enhanceCost(tpl.price, QUALITY[tpl.quality].mul, item.enhance);
     const rate = state.buildings.main <= 10 ? 1 : magicRate(state.abs, state.magicBoostUntil);
     detail = `<p class="q-${tpl.quality}">${esc(tpl.name)} · ${enhanceLabel(item.enhance)}</p>
-      <p>当前加成 ${itemPower(tpl.base, QUALITY[tpl.quality].mul, item.enhance)}，下一级 ${itemPower(tpl.base, QUALITY[tpl.quality].mul, item.enhance + 1)}</p>
+      <p>威力 ${itemPower(tpl.base, QUALITY[tpl.quality].mul, item.enhance)}，下一级 ${itemPower(tpl.base, QUALITY[tpl.quality].mul, item.enhance + 1)}</p>
       <p>成功率 ${Math.round(rate * 100)}% · 花费银 ${cost}</p>
       ${spark(Array.from({ length: 17 }, (_, i) => magicRate(state.abs + i * 20, state.magicBoostUntil)))}
       <p>魔化 统${item.ench.lead} 勇${item.ench.courage} 智${item.ench.intel} · 玉石 ${state.res.jade}</p>
       <div class="rowline">
         <button class="btn" data-act="enhance" data-arg="${item.uid}">强化</button>
-        <button class="btn ghost" data-act="magic">推高魔力 2 金</button>
-        <button class="btn ghost" data-act="enchant" data-arg="${item.uid}" data-arg2="1">魔化 1</button>
-        <button class="btn ghost" data-act="enchant" data-arg="${item.uid}" data-arg2="3">魔化 3</button>
-        <button class="btn ghost" data-act="enchant" data-arg="${item.uid}" data-arg2="6">魔化 6</button>
+        <button class="btn ghost" data-act="magic" ${(state.buildings.smith || 0) >= 100 ? "" : "disabled"} title="铁匠铺 100 级">推高魔力 2 金</button>
+        <button class="btn ghost" data-act="enchant" data-arg="${item.uid}" data-arg2="1" ${(state.buildings.smith || 0) >= 100 ? "" : "disabled"} title="铁匠铺 100 级">魔化 1</button>
+        <button class="btn ghost" data-act="enchant" data-arg="${item.uid}" data-arg2="3" ${(state.buildings.smith || 0) >= 100 ? "" : "disabled"}>魔化 3</button>
+        <button class="btn ghost" data-act="enchant" data-arg="${item.uid}" data-arg2="6" ${(state.buildings.smith || 0) >= 100 ? "" : "disabled"}>魔化 6</button>
+        <p class="muted">铁匠铺 ${state.buildings.smith || 0}/100。未满 100 级时，魔化和推高魔力不可用。</p>
         ${state.bag.includes(item.uid) ? `<button class="btn ghost" data-act="sell" data-arg="${item.uid}">出售</button>` : ""}
       </div>`;
   }
@@ -945,7 +951,7 @@ function renderRoster(state) {
 
 function renderMarket(state) {
   const curve = spark(Array.from({ length: 17 }, (_, i) => grainPrice(state.abs + i * 30)));
-  if ((state.buildings.market || 0) < 1) return `<p>市场在主城 12 级解锁。粮价在 0.50 到 1.90 之间，大约八个时辰走完一轮。</p>${curve}`;
+  if ((state.buildings.market || 0) < 1) return `<p class="bad">粮商未开。市场在主城 12 级解锁，当前主城 ${state.buildings.main} 级。粮价在 0.50 到 1.90 之间。</p>${curve}`;
   const price = grainPrice(state.abs);
   const vol = marketVolume(state.buildings.market, state.techs.huozhi || 0);
   const left = Math.max(0, vol - state.market.used);
@@ -971,7 +977,7 @@ function renderBarracks(state) {
 }
 
 function renderCorps(state) {
-  if (!state.corps) return `<p>以 150 军功创立军团「义从」。团里会有同袍。军团战不耗军令。</p><button class="btn" data-act="found-corps">创立</button>`;
+  if (!state.corps) return `<p>以 150 军功创立军团「义从」。现有军功 ${formatNum(state.res.merit)}。团里会有同袍。军团战不耗军令。</p><button class="btn" data-act="found-corps" ${state.res.merit >= 150 ? "" : "disabled"}>${state.res.merit >= 150 ? "创立" : "军功不足 150"}</button>`;
   const c = state.corps;
   const mates = (c.members || []).map((m) => `<article>${esc(m.name)} · ${esc(m.role)} · 贡献 ${m.contrib || 0}</article>`).join("");
   return `<p>义从 ${c.level} 级 · 军徽 ${c.badge || 1} · 征收 ${c.tax} · 农事 ${c.farm} · 鼓舞 ${state.inspire || 0}/5</p>
@@ -1054,7 +1060,7 @@ function renderOffice(state) {
   const cur = rankOf(state.res.prestige);
   const next = nextRank(state.res.prestige);
   const rows = RANKS.map((r) => `<div class="${r.id === cur.id ? "good" : "muted"}">${esc(r.name)} · 威望 ${r.prestige} · 俸禄 银${r.silver}${r.gold ? ` 金${r.gold}` : ""}${r.dmg ? ` · 伤害 +${Math.round(r.dmg * 100)}% / 减伤 ${Math.round((r.red || 0) * 100)}%` : ""}</div>`).join("");
-  return `<p>当前 <b>${esc(cur.name)}</b>，威望 ${formatNum(state.res.prestige)}。${next ? `下一级 ${esc(next.name)} 还差 ${next.prestige - state.res.prestige}。` : "已至品级顶点。"}</p>
+  return `<p>当前威望 <b>${formatNum(state.res.prestige)}</b>，品级 <b>${esc(cur.name)}</b>（此品所需威望 ${cur.prestige}）。${next ? `下一级 ${esc(next.name)} 还差 ${next.prestige - state.res.prestige}。` : "已至品级顶点。"}</p>
     <p class="muted">大都督才有战斗加减成。威望超过 51 万后，每日卯时按档扣减。</p>
     <button class="btn" data-act="salary">领取今日俸禄</button>
     <div class="ranklist">${rows}</div>`;
