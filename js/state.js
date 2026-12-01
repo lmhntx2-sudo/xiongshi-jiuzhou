@@ -3,8 +3,8 @@ import { simulate } from "./battle.js";
 import {
   AI_LORDS, BUILDING, BUILDINGS, CARAVAN_CITIES, COLOR_DOWN, COLOR_PRESTIGE, FACTION_REWARDS,
   FACTIONS, FORMATION, FORMATIONS, GENERAL, ITEM, ITEMS, LEGION_MATES, LEVY_EVENTS, MALL,
-  MAIN_QUESTS, MINES, NATIONS, NODE, NODES, NPC_FARMS, PLOTS, QUALITY, RANKS, REGION, REGIONS,
-  SLOTS, TECHS, VASSALS, featuredItem, rankOf, rollDailies,
+  ACHIEVEMENTS, MAIN_QUESTS, MINES, NATIONS, NODE, NODES, NPC_FARMS, ONLINE_TIERS, PLOTS, QUALITY, RANKS, REGION, REGIONS,
+  SIGN_REWARDS, SLOTS, TECHS, VASSALS, featuredItem, rankOf, rollDailies, starterDailies,
 } from "./data.js";
 import {
   DAILY_QUEST_LEVEL, LONG_TRAIN_GOLD, LOSS_LEVEL, ORDER_LOSS_LEVEL, QUEUE_SLOTS,
@@ -16,7 +16,7 @@ import {
   xpNeed, deployCap, farmHour, growStat,
 } from "./formulas.js";
 
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 
 function fail(error) { return { ok: false, error }; }
 function ok(extra = {}) { return { ok: true, ...extra }; }
@@ -37,7 +37,7 @@ export function freshDaily(dayIndex, bestStar, mainLevel) {
     caravan: {},
     progress: {},
     claimed: {},
-    tasks: mainLevel >= DAILY_QUEST_LEVEL ? rollDailies(dayIndex, bestStar) : null,
+    tasks: mainLevel >= DAILY_QUEST_LEVEL ? rollDailies(dayIndex, bestStar) : starterDailies(),
   };
 }
 
@@ -104,6 +104,10 @@ export function createGame({ name = "测君", generalId = "zhaolin" } = {}) {
     frac: { food: 0, orders: 0, mines: 0 },
     daily: freshDaily(clock(abs).dayIndex, 0, 1),
     dayKey: clock(abs).dayIndex,
+    sign: { lastDay: -1, streak: 0 },
+    online: { sec: 0, claimed: {} },
+    achievements: {},
+    settings: { mute: false },
     quest: { index: 0, ready: false, bestStar: 0 },
     stats: { trains: 0, levy: 0, weapons: 0, equips: 0, battles: 0, wins: 0 },
     news: [],
@@ -123,10 +127,27 @@ export function createGame({ name = "测君", generalId = "zhaolin" } = {}) {
   return state;
 }
 
-export function revive(data) {
-  if (!data || data.version !== SAVE_VERSION || !data.buildings || !data.generals) {
-    throw new Error("存档无法读取");
+function ensureLife(data) {
+  data.sign = data.sign || { lastDay: -1, streak: 0 };
+  data.online = data.online || { sec: 0, claimed: {} };
+  data.online.claimed = data.online.claimed || {};
+  data.achievements = data.achievements || {};
+  data.settings = data.settings || { mute: false };
+  if (!data.daily) data.daily = freshDaily(data.dayKey || 0, data.quest?.bestStar || 0, data.buildings.main || 1);
+  if (!data.daily.tasks) {
+    data.daily.tasks = (data.buildings.main || 1) >= DAILY_QUEST_LEVEL
+      ? rollDailies(data.dayKey || 0, data.quest?.bestStar || 0)
+      : starterDailies();
   }
+  data.daily.claimed = data.daily.claimed || {};
+  data.daily.progress = data.daily.progress || {};
+}
+
+export function revive(data) {
+  if (!data || !data.buildings || !data.generals) throw new Error("存档无法读取");
+  if (data.version !== 1 && data.version !== SAVE_VERSION) throw new Error("存档无法读取");
+  data.version = SAVE_VERSION;
+  ensureLife(data);
   data.lastReal = Date.now();
   data.bank = 0;
   return data;
@@ -395,8 +416,9 @@ function finishJob(state, job) {
     if (job.key === "main") {
       state.res.orders += 1;
       promoteAll(state);
-      if (state.buildings.main >= DAILY_QUEST_LEVEL && !state.daily.tasks) {
-        state.daily.tasks = rollDailies(state.dayKey, state.quest.bestStar || 0);
+      if (state.buildings.main >= DAILY_QUEST_LEVEL) {
+        const starter = (state.daily.tasks || []).some((t) => String(t.id).startsWith("s-"));
+        if (!state.daily.tasks || starter) state.daily.tasks = rollDailies(state.dayKey, state.quest.bestStar || 0);
       }
     }
     if (job.key === "market") state.market.used = 0;
@@ -1117,6 +1139,57 @@ export function claimFaction(state, faction) {
   return ok({ got });
 }
 
+export function accelCost(job, abs) {
+  const left = Math.max(1, (job?.finish || 0) - abs);
+  return Math.max(1, Math.ceil(left / 10));
+}
+
+export function accelerateJob(state, jobId) {
+  const job = state.queue.find((j) => j.id === jobId);
+  if (!job) return fail("队列中没有这项");
+  const cost = accelCost(job, state.abs);
+  if (state.res.gold < cost) return fail(`加速需要 ${cost} 金`);
+  state.res.gold -= cost;
+  state.queue = state.queue.filter((j) => j.id !== jobId);
+  finishJob(state, job);
+  refreshQuest(state);
+  news(state, `以 ${cost} 金加速${job.label}`);
+  return ok({ cost });
+}
+
+export function claimSign(state) {
+  if (state.sign.lastDay === state.dayKey) return fail("今日已签到");
+  const continued = state.sign.lastDay === state.dayKey - 1;
+  state.sign.streak = continued ? state.sign.streak + 1 : 1;
+  state.sign.lastDay = state.dayKey;
+  const reward = SIGN_REWARDS[(state.sign.streak - 1) % SIGN_REWARDS.length];
+  const got = giveReward(state, reward);
+  news(state, `签到第 ${state.sign.streak} 日`);
+  return ok({ got, streak: state.sign.streak });
+}
+
+export function claimOnline(state, id) {
+  const tier = ONLINE_TIERS.find((t) => t.id === id);
+  if (!tier) return fail("没有这份在线奖励");
+  if (state.online.claimed[id]) return fail("已领取");
+  if ((state.online.sec || 0) < tier.sec) return fail("在线时间未到");
+  state.online.claimed[id] = true;
+  const got = giveReward(state, tier.reward);
+  news(state, `领取${tier.name}`);
+  return ok({ got });
+}
+
+export function claimAchievement(state, id) {
+  const row = ACHIEVEMENTS.find((a) => a.id === id);
+  if (!row) return fail("没有这项功名");
+  if (state.achievements[id]) return fail("已领取");
+  if (!row.test(state)) return fail("尚未达成");
+  state.achievements[id] = true;
+  const got = giveReward(state, row.reward);
+  news(state, `功名「${row.name}」`);
+  return ok({ got });
+}
+
 export function claimSalary(state) {
   if (state.daily.salary) return fail("今日俸禄已领");
   const rank = rankOf(state.res.prestige);
@@ -1308,6 +1381,7 @@ function onDay(state) {
   state.dayKey = c.dayIndex;
   const best = state.quest.bestStar || 0;
   state.daily = freshDaily(c.dayIndex, best, state.buildings.main);
+  state.online = { sec: 0, claimed: {} };
   const loss = prestigeDecay(state.res.prestige);
   if (loss) state.res.prestige = Math.max(0, state.res.prestige - loss);
   let tithe = 0;
@@ -1645,6 +1719,8 @@ export function tick(state, now) {
   if (!state.started) return { notes };
   const elapsed = Math.max(0, now - (state.lastReal ?? now));
   state.lastReal = now;
+  if (!state.online) state.online = { sec: 0, claimed: {} };
+  if (elapsed > 0 && elapsed < 4000) state.online.sec += elapsed / 1000;
   state.bank = (state.bank || 0) + elapsed / REAL_MS_PER_GAME_MIN;
   const whole = Math.floor(state.bank);
   const steps = Math.min(whole, 60000);
@@ -1661,6 +1737,7 @@ export function currentQuest(state) {
 export function reminders(state) {
   const lines = [];
   const limit = levyLimit(clock(state.abs).season);
+  if (!state.sign || state.sign.lastDay !== state.dayKey) lines.push({ act: "open-welfare", text: "签到可领" });
   if (state.daily.levy < limit) lines.push({ act: "levy-open", text: "征收可能" });
   const training = state.generals.filter((g) => g.train).length;
   lines.push({ act: "open-drill", text: `训练 ${training}/${TRAIN_SLOTS}` });

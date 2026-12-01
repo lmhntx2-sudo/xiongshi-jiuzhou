@@ -1,7 +1,7 @@
 import { render, patch, readField } from "./ui.js";
 import {
-  abandonMine, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
-  claimDaily, claimFaction, claimMain, claimSalary, conquerFarm, conquerMine, corpsWar, createGame,
+  abandonMine, accelerateJob, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
+  claimAchievement, claimDaily, claimFaction, claimMain, claimOnline, claimSalary, claimSign, conquerFarm, conquerMine, corpsWar, createGame,
   cultivate, delegate, hunt, inspireCorps, nationWar, postChat, setTruce, upgradeBadge,
   dismissResult, dropFarm, enchantItem, enhanceItem, enqueueBuild, enqueueForm, enqueueTech,
   equip, foundCorps, harvestCorps, investCity, levy, pickForm, place, raiseCorps,
@@ -9,6 +9,7 @@ import {
   rush, sell, sendCaravan, startWeave, stopTrain, subdueVassal, takePlot, tick, tradeFood,
   train, unequip, volunteers,
 } from "./state.js";
+import { brush, setMuted } from "./sound.js";
 
 const KEY = "xiongshi-jiuzhou-v1";
 const app = document.querySelector("#app");
@@ -87,6 +88,7 @@ function act(name, arg, arg2, arg3, button) {
     view.screen = "city";
     view.modal = null;
     view.gid = state.mainGeneral;
+    setMuted(!!state.settings?.mute);
     persist();
     draw();
     return;
@@ -95,12 +97,20 @@ function act(name, arg, arg2, arg3, button) {
     if (!state) return;
     view.mode = "play";
     view.gid = state.mainGeneral;
+    setMuted(!!state.settings?.mute);
     draw();
     return;
   }
   if (!state || view.mode !== "play") return;
+  view.fx = "";
+  view.flash = "";
 
   if (name === "close") view.modal = null;
+  else if (name === "mute") {
+    state.settings = state.settings || { mute: false };
+    state.settings.mute = !state.settings.mute;
+    setMuted(state.settings.mute);
+  } else if (name === "open-welfare") open("welfare");
   else if (name === "open") open(arg);
   else if (name === "open-drill") open("drill");
   else if (name === "open-tech") open("tech");
@@ -128,11 +138,16 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "gid") view.gid = arg;
   else if (name === "upgrade") res = enqueueBuild(state, arg);
   else if (name === "cancel") res = cancelJob(state, arg);
+  else if (name === "accel") res = accelerateJob(state, arg);
+  else if (name === "sign") res = claimSign(state);
+  else if (name === "claim-online") res = claimOnline(state, arg);
+  else if (name === "claim-deed") res = claimAchievement(state, arg);
   else if (name === "research") res = enqueueTech(state, arg);
   else if (name === "research-form") res = enqueueForm(state, arg);
   else if (name === "do-levy") {
     res = levy(state, "normal");
     if (res?.event) open("levy");
+    else if (res?.ok) view.fx = "levy";
   } else if (name === "do-force") {
     res = levy(state, "force");
     if (res?.event) open("levy");
@@ -158,7 +173,10 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "buy") res = buy(state, arg);
   else if (name === "sell") res = sell(state, arg);
   else if (name === "select-item") view.item = arg;
-  else if (name === "enhance") res = enhanceItem(state, arg);
+  else if (name === "enhance") {
+    res = enhanceItem(state, arg);
+    if (res?.ok) view.flash = res.success ? "成" : "败";
+  }
   else if (name === "magic") res = boostMagic(state);
   else if (name === "enchant") res = enchantItem(state, arg, Number(arg2));
   else if (name === "delegate") res = delegate(state, arg, Number(arg2 || 1));
@@ -267,6 +285,7 @@ function act(name, arg, arg2, arg3, button) {
 app.addEventListener("click", (event) => {
   const button = event.target.closest("[data-act]");
   if (!button || !app.contains(button)) return;
+  brush();
   act(button.dataset.act, button.dataset.arg || "", button.dataset.arg2 || "", button.dataset.arg3 || "", button);
 });
 
