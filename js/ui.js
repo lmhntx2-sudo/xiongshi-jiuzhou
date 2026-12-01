@@ -875,7 +875,7 @@ function renderWelfare(state) {
   }).join("");
   const loyalty = state.res.loyalty;
   return `<div class="dlg">
-    <img class="dlg-art" src="assets/portraits/portrait-lord.webp" alt="" loading="lazy" />
+    <img class="dlg-art" src="assets/portraits/portrait-lord.webp" alt="" />
     <div>
     <h3>签到</h3>
     <p>连续 ${streak} 日。${signed ? "今日已签。" : `今日可领 ${rewardText(next)}。`}</p>
