@@ -75,33 +75,33 @@ function g(row) {
 }
 
 export const GENERALS = [
-  g({ id: "zhaolin", name: "赵林", troop: "黄金骑", klass: "cavalry", skill: "qinzei", lead: 52, courage: 80, intel: 48, role: "tactic", traits: { dodge: 0.08, block: 0.08, crit: 0.1 }, brief: "综合能力强", art: "zhaolin", starter: true }),
-  g({ id: "qiantao", name: "钱涛", troop: "战弓骑", klass: "cavalry", skill: "tiechong", lead: 47, courage: 59, intel: 74, role: "tactic", traits: { crit: 0.18 }, brief: "擅长暴击", art: "qiantao", starter: true }),
-  g({ id: "suncheng", name: "孙成", troop: "烈火掷矛", klass: "spear", skill: "houjiao", lead: 74, courage: 57, intel: 49, role: "tactic", traits: { crit: 0.16 }, brief: "高暴击", art: "suncheng", starter: true }),
-  g({ id: "lili", name: "李立", troop: "铁锤重步", klass: "infantry", skill: "miji", lead: 76, courage: 50, intel: 54, role: "tactic", traits: { block: 0.12 }, brief: "伤害高", art: "lili", starter: true }),
-  g({ id: "zhouyue", name: "周月", troop: "踏雪轻步", klass: "infantry", skill: "xingye", lead: 79, courage: 49, intel: 52, role: "tactic", traits: { dodge: 0.18, block: 0.1 }, brief: "机动性高", art: "zhouyue", starter: true }),
-  g({ id: "wuna", name: "吴娜", troop: "烈火骑", klass: "cavalry", skill: "shengdong", lead: 43, courage: 77, intel: 60, role: "tactic", traits: { dodge: 0.1, crit: 0.08 }, brief: "机动与伤害并重", art: "wuna", starter: true }),
-  g({ id: "zhangbao", name: "张宝", troop: "投矛兵", klass: "spear", skill: "xingye", lead: 43, courage: 69, intel: 63, role: "tactic", traits: { crit: 0.06 }, brief: "黄巾渠帅", art: "zhangbao" }),
-  g({ id: "zhangjiao", name: "张角", troop: "游击骑", klass: "cavalry", skill: "shimian", lead: 63, courage: 42, intel: 81, role: "tactic", traits: { dodge: 0.16 }, brief: "机动性高", art: "zhangjiao" }),
-  g({ id: "xurong", name: "徐荣", troop: "箭楼车", klass: "mechanic", skill: "none", lead: 62, courage: 51, intel: 51, role: "mechanic", traits: { block: 0.06 }, brief: "机械单体", art: "xurong" }),
-  g({ id: "huaxiong", name: "华雄", troop: "盾兵", klass: "shield", skill: "miji", lead: 62, courage: 87, intel: 38, role: "tactic", traits: { block: 0.24 }, brief: "善挡弓矢", art: "huaxiong" }),
-  g({ id: "caiyan", name: "蔡琰", troop: "舞姬", klass: "support", skill: "zhenfen", lead: 43, courage: 29, intel: 87, role: "support", traits: { dodge: 0.06 }, brief: "振奋友军", art: "caiyan" }),
-  g({ id: "jiaxu", name: "贾诩", troop: "火策士", klass: "scheme", skill: "huoji", lead: 33, courage: 28, intel: 93, role: "scheme", traits: { dodge: 0.08 }, brief: "计策易中", art: "jiaxu" }),
-  g({ id: "gongsunzan", name: "公孙瓒", troop: "枪兵", klass: "spear", skill: "changqu", lead: 77, courage: 78, intel: 48, role: "tactic", traits: { block: 0.12 }, brief: "白马义从", art: "gongsunzan" }),
-  g({ id: "huatuo", name: "华佗", troop: "医疗队", klass: "medic", skill: "yiliao", lead: 68, courage: 40, intel: 103, role: "medic", traits: {}, brief: "救治兵力", art: "huatuo" }),
-  g({ id: "liubiao", name: "刘表", troop: "战鼓队", klass: "support", skill: "zhanggu", lead: 69, courage: 43, intel: 72, role: "drum", traits: {}, brief: "稳定提升士气", art: "liubiao" }),
-  g({ id: "yanbaihu", name: "严白虎", troop: "烈火轻步", klass: "infantry", skill: "fanke", lead: 72, courage: 88, intel: 43, role: "tactic", traits: { dodge: 0.14, crit: 0.08 }, brief: "江东豪帅", art: "yanbaihu" }),
-  g({ id: "huangjin_zu", name: "黄巾卒", troop: "刀兵", klass: "infantry", skill: "none", lead: 22, courage: 16, intel: 11, role: "tactic", traits: { block: 0.04 }, brief: "乌合", art: "rebel", foe: true }),
-  g({ id: "huangjin_qi", name: "黄巾骑", troop: "轻骑", klass: "cavalry", skill: "none", lead: 28, courage: 24, intel: 12, role: "tactic", traits: { dodge: 0.08 }, brief: "游骑", art: "zhangbao", foe: true }),
-  g({ id: "dong_bing", name: "西凉兵", troop: "重步", klass: "infantry", skill: "none", lead: 36, courage: 30, intel: 16, role: "tactic", traits: { block: 0.1 }, brief: "董卓部众", art: "xurong", foe: true }),
-  g({ id: "bandit", name: "山贼", troop: "短兵", klass: "infantry", skill: "shengdong", lead: 34, courage: 40, intel: 18, role: "tactic", traits: { crit: 0.08, dodge: 0.06 }, brief: "江东山寨", art: "yanbaihu", foe: true }),
+  g({ id: "zhaolin", name: "赵霖", troop: "金甲骑", klass: "cavalry", skill: "qinzei", lead: 52, courage: 80, intel: 48, role: "tactic", traits: { dodge: 0.08, block: 0.08, crit: 0.1 }, brief: "综合能力强", art: "zhaolin", starter: true }),
+  g({ id: "qiantao", name: "钱韬", troop: "弓骑兵", klass: "cavalry", skill: "tiechong", lead: 47, courage: 59, intel: 74, role: "tactic", traits: { crit: 0.18 }, brief: "擅长暴击", art: "qiantao", starter: true }),
+  g({ id: "suncheng", name: "孙诚", troop: "火矛兵", klass: "spear", skill: "houjiao", lead: 74, courage: 57, intel: 49, role: "tactic", traits: { crit: 0.16 }, brief: "高暴击", art: "suncheng", starter: true }),
+  g({ id: "lili", name: "李砺", troop: "锤步兵", klass: "infantry", skill: "miji", lead: 76, courage: 50, intel: 54, role: "tactic", traits: { block: 0.12 }, brief: "伤害高", art: "lili", starter: true }),
+  g({ id: "zhouyue", name: "周玥", troop: "雪步兵", klass: "infantry", skill: "xingye", lead: 79, courage: 49, intel: 52, role: "tactic", traits: { dodge: 0.18, block: 0.1 }, brief: "机动性高", art: "zhouyue", starter: true }),
+  g({ id: "wuna", name: "吴纳", troop: "焰骑兵", klass: "cavalry", skill: "shengdong", lead: 43, courage: 77, intel: 60, role: "tactic", traits: { dodge: 0.1, crit: 0.08 }, brief: "机动与伤害并重", art: "wuna", starter: true }),
+  g({ id: "zhangbao", name: "张葆", troop: "掷矛卒", klass: "spear", skill: "xingye", lead: 43, courage: 69, intel: 63, role: "tactic", traits: { crit: 0.06 }, brief: "黄巾渠帅", art: "zhangbao" }),
+  g({ id: "zhangjiao", name: "张皎", troop: "游骑兵", klass: "cavalry", skill: "shimian", lead: 63, courage: 42, intel: 81, role: "tactic", traits: { dodge: 0.16 }, brief: "机动性高", art: "zhangjiao" }),
+  g({ id: "xurong", name: "徐嵘", troop: "楼车兵", klass: "mechanic", skill: "none", lead: 62, courage: 51, intel: 51, role: "mechanic", traits: { block: 0.06 }, brief: "机械单体", art: "xurong" }),
+  g({ id: "huaxiong", name: "华泓", troop: "巨盾兵", klass: "shield", skill: "miji", lead: 62, courage: 87, intel: 38, role: "tactic", traits: { block: 0.24 }, brief: "善挡弓矢", art: "huaxiong" }),
+  g({ id: "caiyan", name: "蔡晏", troop: "舞乐伎", klass: "support", skill: "zhenfen", lead: 43, courage: 29, intel: 87, role: "support", traits: { dodge: 0.06 }, brief: "振奋友军", art: "caiyan" }),
+  g({ id: "jiaxu", name: "贾栩", troop: "火策师", klass: "scheme", skill: "huoji", lead: 33, courage: 28, intel: 93, role: "scheme", traits: { dodge: 0.08 }, brief: "计策易中", art: "jiaxu" }),
+  g({ id: "gongsunzan", name: "裴瓒", troop: "长枪兵", klass: "spear", skill: "changqu", lead: 77, courage: 78, intel: 48, role: "tactic", traits: { block: 0.12 }, brief: "白马义从", art: "gongsunzan" }),
+  g({ id: "huatuo", name: "华砣", troop: "医救护", klass: "medic", skill: "yiliao", lead: 68, courage: 40, intel: 103, role: "medic", traits: {}, brief: "救治兵力", art: "huatuo" }),
+  g({ id: "liubiao", name: "刘标", troop: "鼓乐队", klass: "support", skill: "zhanggu", lead: 69, courage: 43, intel: 72, role: "drum", traits: {}, brief: "稳定提升士气", art: "liubiao" }),
+  g({ id: "yanbaihu", name: "严琥", troop: "焰步兵", klass: "infantry", skill: "fanke", lead: 72, courage: 88, intel: 43, role: "tactic", traits: { dodge: 0.14, crit: 0.08 }, brief: "江东豪帅", art: "yanbaihu" }),
+  g({ id: "huangjin_zu", name: "巾众", troop: "短刀卒", klass: "infantry", skill: "none", lead: 22, courage: 16, intel: 11, role: "tactic", traits: { block: 0.04 }, brief: "乌合", art: "rebel", foe: true }),
+  g({ id: "huangjin_qi", name: "巾骑", troop: "轻骑兵", klass: "cavalry", skill: "none", lead: 28, courage: 24, intel: 12, role: "tactic", traits: { dodge: 0.08 }, brief: "游骑", art: "zhangbao", foe: true }),
+  g({ id: "dong_bing", name: "凉兵", troop: "重步兵", klass: "infantry", skill: "none", lead: 36, courage: 30, intel: 16, role: "tactic", traits: { block: 0.1 }, brief: "董卓部众", art: "xurong", foe: true }),
+  g({ id: "bandit", name: "山寇", troop: "短刃兵", klass: "infantry", skill: "shengdong", lead: 34, courage: 40, intel: 18, role: "tactic", traits: { crit: 0.08, dodge: 0.06 }, brief: "江东山寨", art: "yanbaihu", foe: true }),
 ];
 export const GENERAL = Object.fromEntries(GENERALS.map((row) => [row.id, row]));
 export const STARTERS = GENERALS.filter((row) => row.starter);
 
 export const FORMATIONS = [
   { id: "changshe", name: "长蛇阵", stat: "normal", base: 0.1, step: 0.02, unlock: 0, desc: "提高普通攻击伤害。阵型较密，怕纵列与横排战法。" },
-  { id: "yulin", name: "鱼鳞阵", stat: "block", base: 0.08, step: 0.015, unlock: 0, desc: "提高格挡。弓兵在此阵中也能格挡。" },
+  { id: "yulin", name: "鱼鳞阵", stat: "block", base: 0.08, step: 0.015, unlock: 0, desc: "提高格挡。弓手在此阵中也能格挡。" },
   { id: "fengshi", name: "锋矢阵", stat: "tactic", base: 0.12, step: 0.02, unlock: 5, desc: "提高战法伤害。" },
   { id: "yanyue", name: "偃月阵", stat: "crit", base: 0.08, step: 0.012, unlock: 10, desc: "提高暴击。暴击无视闪避与格挡。" },
   { id: "zhuixing", name: "锥形阵", stat: "dodge", base: 0.08, step: 0.012, unlock: 15, desc: "提高闪避。闪避后双方都不涨士气。" },
@@ -172,7 +172,7 @@ export const REGIONS = [
   { id: "beiping", name: "北平", min: 15, max: 45, need: "huangjin", desc: "扫平黄巾后可迁入。主城上限 45 级。" },
   { id: "luoyang", name: "洛阳", min: 30, max: 70, need: "dongzhuo", desc: "击破董卓势力后可迁入。主城上限 70 级。" },
   { id: "jingxiang", name: "荆襄", min: 55, max: 100, need: "minor", desc: "平定小势力后可迁入。主城上限 100 级。" },
-  { id: "kuaiji", name: "会稽", min: 80, max: 130, need: "yan", desc: "击败严白虎后可迁入。主城上限 130 级。" },
+  { id: "kuaiji", name: "会稽", min: 80, max: 130, need: "yan", desc: "击败严琥后可迁入。主城上限 130 级。" },
 ];
 export const REGION = Object.fromEntries(REGIONS.map((r) => [r.id, r]));
 
@@ -180,7 +180,7 @@ export const FACTIONS = [
   { id: "huangjin", name: "黄巾势力", region: "平原" },
   { id: "dongzhuo", name: "董卓势力", region: "汜水" },
   { id: "minor", name: "小势力", region: "北地" },
-  { id: "yan", name: "严白虎", region: "吴郡" },
+  { id: "yan", name: "严琥", region: "吴郡" },
 ];
 
 function node(row) {
@@ -191,24 +191,24 @@ export const NODES = [
   node({ id: "hj1", faction: "huangjin", name: "前哨部队", level: 1, x: 22, y: 70, enemies: [{ who: "huangjin_zu", level: 1, pos: 2, hp: 520 }], reward: { silver: 280, food: 180, merit: 36, prestige: 12 } }),
   node({ id: "hj2", faction: "huangjin", name: "游骑斥候", level: 3, x: 34, y: 52, req: ["hj1"], enemies: [{ who: "huangjin_qi", level: 3, pos: 1 }, { who: "huangjin_zu", level: 2, pos: 3 }], reward: { silver: 360, food: 240, merit: 44, prestige: 20 } }),
   node({ id: "hj3", faction: "huangjin", name: "渠帅亲卫", level: 6, kind: "elite", x: 48, y: 46, req: ["hj2"], enemies: [{ who: "huangjin_zu", level: 6, pos: 2, hp: 780 }, { who: "huangjin_qi", level: 5, pos: 5 }], reward: { silver: 520, food: 280, merit: 64, prestige: 36, gear: "armor_blue" } }),
-  node({ id: "hj4", faction: "huangjin", name: "张宝", level: 8, kind: "leader", x: 40, y: 74, req: ["hj3"], enemies: [{ who: "zhangbao", level: 8, pos: 2 }, { who: "huangjin_zu", level: 6, pos: 1 }, { who: "huangjin_zu", level: 6, pos: 3 }], reward: { silver: 760, merit: 90, prestige: 80, recruit: "zhangbao" } }),
-  node({ id: "hj5", faction: "huangjin", name: "张角", level: 12, kind: "leader", x: 62, y: 40, req: ["hj4"], enemies: [{ who: "zhangjiao", level: 12, pos: 5 }, { who: "huangjin_qi", level: 10, pos: 1 }, { who: "huangjin_qi", level: 10, pos: 3 }, { who: "huangjin_zu", level: 9, pos: 8 }], reward: { silver: 1200, merit: 130, prestige: 160, gold: 15, gear: "horse_blue", recruit: "zhangjiao" } }),
+  node({ id: "hj4", faction: "huangjin", name: "张葆", level: 8, kind: "leader", x: 40, y: 74, req: ["hj3"], enemies: [{ who: "zhangbao", level: 8, pos: 2 }, { who: "huangjin_zu", level: 6, pos: 1 }, { who: "huangjin_zu", level: 6, pos: 3 }], reward: { silver: 760, merit: 90, prestige: 80, recruit: "zhangbao" } }),
+  node({ id: "hj5", faction: "huangjin", name: "张皎", level: 12, kind: "leader", x: 62, y: 40, req: ["hj4"], enemies: [{ who: "zhangjiao", level: 12, pos: 5 }, { who: "huangjin_qi", level: 10, pos: 1 }, { who: "huangjin_qi", level: 10, pos: 3 }, { who: "huangjin_zu", level: 9, pos: 8 }], reward: { silver: 1200, merit: 130, prestige: 160, gold: 15, gear: "horse_blue", recruit: "zhangjiao" } }),
   node({ id: "hjx1", faction: "huangjin", name: "???", level: 0, kind: "locked", x: 58, y: 66, req: ["never"] }),
   node({ id: "hjx2", faction: "huangjin", name: "???", level: 0, kind: "locked", x: 74, y: 54, req: ["never"] }),
 
-  node({ id: "dz1", faction: "dongzhuo", name: "徐荣游骑", level: 14, kind: "leader", x: 26, y: 58, req: ["hj5"], enemies: [{ who: "xurong", level: 14, pos: 2 }, { who: "dong_bing", level: 12, pos: 5 }], reward: { silver: 980, merit: 100, prestige: 110, recruit: "xurong" } }),
+  node({ id: "dz1", faction: "dongzhuo", name: "徐嵘游骑", level: 14, kind: "leader", x: 26, y: 58, req: ["hj5"], enemies: [{ who: "xurong", level: 14, pos: 2 }, { who: "dong_bing", level: 12, pos: 5 }], reward: { silver: 980, merit: 100, prestige: 110, recruit: "xurong" } }),
   node({ id: "dz2", faction: "dongzhuo", name: "虎牢壁垒", level: 16, kind: "elite", x: 46, y: 50, req: ["dz1"], enemies: [{ who: "dong_bing", level: 16, pos: 2 }, { who: "dong_bing", level: 15, pos: 1 }, { who: "dong_bing", level: 15, pos: 3 }], reward: { silver: 1100, merit: 120, prestige: 90, gear: "weapon_green", jade: 1 } }),
-  node({ id: "dz3", faction: "dongzhuo", name: "华雄", level: 18, kind: "leader", x: 64, y: 42, req: ["dz2"], enemies: [{ who: "huaxiong", level: 18, pos: 2 }, { who: "dong_bing", level: 16, pos: 4 }, { who: "dong_bing", level: 16, pos: 6 }], reward: { silver: 1400, merit: 150, prestige: 180, recruit: "huaxiong", gold: 10 } }),
+  node({ id: "dz3", faction: "dongzhuo", name: "华泓", level: 18, kind: "leader", x: 64, y: 42, req: ["dz2"], enemies: [{ who: "huaxiong", level: 18, pos: 2 }, { who: "dong_bing", level: 16, pos: 4 }, { who: "dong_bing", level: 16, pos: 6 }], reward: { silver: 1400, merit: 150, prestige: 180, recruit: "huaxiong", gold: 10 } }),
   node({ id: "dzx", faction: "dongzhuo", name: "???", level: 0, kind: "locked", x: 78, y: 64, req: ["never"] }),
 
-  node({ id: "mi1", faction: "minor", name: "蔡琰行营", level: 16, kind: "leader", x: 28, y: 48, req: ["dz3"], enemies: [{ who: "caiyan", level: 16, pos: 5 }, { who: "dong_bing", level: 15, pos: 1 }, { who: "huangjin_qi", level: 15, pos: 3 }], reward: { silver: 1000, merit: 110, prestige: 120, recruit: "caiyan" } }),
-  node({ id: "mi2", faction: "minor", name: "贾诩", level: 18, kind: "leader", x: 48, y: 62, req: ["mi1"], enemies: [{ who: "jiaxu", level: 18, pos: 5 }, { who: "dong_bing", level: 16, pos: 2 }], reward: { silver: 1200, merit: 130, prestige: 140, recruit: "jiaxu", gear: "book_green" } }),
-  node({ id: "mi3", faction: "minor", name: "公孙瓒", level: 20, kind: "leader", x: 66, y: 46, req: ["mi2"], enemies: [{ who: "gongsunzan", level: 20, pos: 2 }, { who: "huangjin_qi", level: 18, pos: 1 }, { who: "huangjin_qi", level: 18, pos: 3 }], reward: { silver: 1600, merit: 160, prestige: 200, recruit: "gongsunzan" } }),
+  node({ id: "mi1", faction: "minor", name: "蔡晏行营", level: 16, kind: "leader", x: 28, y: 48, req: ["dz3"], enemies: [{ who: "caiyan", level: 16, pos: 5 }, { who: "dong_bing", level: 15, pos: 1 }, { who: "huangjin_qi", level: 15, pos: 3 }], reward: { silver: 1000, merit: 110, prestige: 120, recruit: "caiyan" } }),
+  node({ id: "mi2", faction: "minor", name: "贾栩", level: 18, kind: "leader", x: 48, y: 62, req: ["mi1"], enemies: [{ who: "jiaxu", level: 18, pos: 5 }, { who: "dong_bing", level: 16, pos: 2 }], reward: { silver: 1200, merit: 130, prestige: 140, recruit: "jiaxu", gear: "book_green" } }),
+  node({ id: "mi3", faction: "minor", name: "裴瓒", level: 20, kind: "leader", x: 66, y: 46, req: ["mi2"], enemies: [{ who: "gongsunzan", level: 20, pos: 2 }, { who: "huangjin_qi", level: 18, pos: 1 }, { who: "huangjin_qi", level: 18, pos: 3 }], reward: { silver: 1600, merit: 160, prestige: 200, recruit: "gongsunzan" } }),
   node({ id: "mix", faction: "minor", name: "???", level: 0, kind: "locked", x: 80, y: 70, req: ["never"] }),
 
   node({ id: "yb1", faction: "yan", name: "鼓吹营", level: 22, kind: "leader", x: 30, y: 56, req: ["mi3"], enemies: [{ who: "liubiao", level: 22, pos: 4 }, { who: "bandit", level: 20, pos: 2 }], reward: { silver: 1500, merit: 150, prestige: 160, recruit: "liubiao" } }),
-  node({ id: "yb2", faction: "yan", name: "华佗", level: 24, kind: "leader", x: 50, y: 44, req: ["yb1"], enemies: [{ who: "huatuo", level: 24, pos: 5 }, { who: "bandit", level: 22, pos: 1 }, { who: "bandit", level: 22, pos: 3 }], reward: { silver: 1600, merit: 140, prestige: 150, recruit: "huatuo", jade: 2 } }),
-  node({ id: "yb3", faction: "yan", name: "严白虎", level: 26, kind: "leader", x: 68, y: 60, req: ["yb2"], enemies: [{ who: "yanbaihu", level: 26, pos: 2 }, { who: "bandit", level: 24, pos: 1 }, { who: "bandit", level: 24, pos: 3 }, { who: "bandit", level: 23, pos: 5 }], reward: { silver: 2200, merit: 220, prestige: 280, gold: 20, recruit: "yanbaihu", gear: "weapon_yellow" } }),
+  node({ id: "yb2", faction: "yan", name: "华砣", level: 24, kind: "leader", x: 50, y: 44, req: ["yb1"], enemies: [{ who: "huatuo", level: 24, pos: 5 }, { who: "bandit", level: 22, pos: 1 }, { who: "bandit", level: 22, pos: 3 }], reward: { silver: 1600, merit: 140, prestige: 150, recruit: "huatuo", jade: 2 } }),
+  node({ id: "yb3", faction: "yan", name: "严琥", level: 26, kind: "leader", x: 68, y: 60, req: ["yb2"], enemies: [{ who: "yanbaihu", level: 26, pos: 2 }, { who: "bandit", level: 24, pos: 1 }, { who: "bandit", level: 24, pos: 3 }, { who: "bandit", level: 23, pos: 5 }], reward: { silver: 2200, merit: 220, prestige: 280, gold: 20, recruit: "yanbaihu", gear: "weapon_yellow" } }),
   node({ id: "ybx", faction: "yan", name: "???", level: 0, kind: "locked", x: 84, y: 48, req: ["never"] }),
 ];
 export const NODE = Object.fromEntries(NODES.map((n) => [n.id, n]));
@@ -290,8 +290,8 @@ export const MAIN_QUESTS = [
   { id: "drill", title: "将校场升至 3 级", hint: "校场等级决定训练与突飞。", reward: { gold: 8, merit: 30 } },
   { id: "scout", title: "击败黄巾游骑", hint: "前哨之后的第二战。", reward: { merit: 40, silver: 500 } },
   { id: "levy3", title: "完成 3 次征收", hint: "点主城，或左侧「征收可能」。", reward: { silver: 300, loyalty: 2 } },
-  { id: "recruit", title: "招降一名武将", hint: "击败张宝即可招降。", reward: { merit: 50, prestige: 40 } },
-  { id: "jingxiang", title: "荆襄在望", hint: "扫平黄巾势力，包括张角。", reward: { silver: 800, merit: 100, prestige: 200, gear: "cloak_blue" } },
+  { id: "recruit", title: "招降一名武将", hint: "击败张葆即可招降。", reward: { merit: 50, prestige: 40 } },
+  { id: "jingxiang", title: "荆襄在望", hint: "扫平黄巾势力，包括张皎。", reward: { silver: 800, merit: 100, prestige: 200, gear: "cloak_blue" } },
 ];
 
 export const LEVY_EVENTS = [
@@ -360,6 +360,37 @@ export function rollDailies(dayIndex, bestStar) {
   return tasks;
 }
 
+/** Early daily tasks. The level-40 set in rollDailies replaces these. */
+export function starterDailies() {
+  return [
+    { id: "s-levy", type: "levy", name: "征收一次", stars: 1, need: 1, merit: 8, book: null },
+    { id: "s-campaign", type: "campaign", name: "出征一次", stars: 1, need: 1, merit: 10, book: null },
+    { id: "s-cultivate", type: "cultivate", name: "培养一次", stars: 1, need: 1, merit: 8, book: null },
+  ];
+}
+
+export const SIGN_REWARDS = [
+  { silver: 200 },
+  { food: 300 },
+  { merit: 15 },
+  { silver: 400 },
+  { gold: 2 },
+  { food: 500 },
+  { merit: 30, gold: 3 },
+];
+
+export const ONLINE_TIERS = [
+  { id: "m1", sec: 60, name: "在线一刻", reward: { food: 200 } },
+  { id: "m2", sec: 180, name: "在线三刻", reward: { silver: 300 } },
+  { id: "m3", sec: 600, name: "在线十刻", reward: { merit: 20 } },
+];
+
+export const ACHIEVEMENTS = [
+  { id: "firstblood", name: "初阵", blurb: "赢得一场战斗", reward: { merit: 10 }, test: (s) => s.stats.wins >= 1 },
+  { id: "taxman", name: "税吏", blurb: "完成三次征收", reward: { silver: 200 }, test: (s) => s.stats.levy >= 3 },
+  { id: "builder", name: "筑城", blurb: "主城达到 2 级", reward: { food: 200 }, test: (s) => (s.buildings.main || 0) >= 2 },
+];
+
 export const ACT_ORDER = [7, 4, 1, 8, 5, 2, 9, 6, 3];
 
 export function rowOf(pos) {
@@ -374,7 +405,7 @@ export function colOf(pos) {
 }
 
 export function portraitSrc(art) {
-  return `assets/portraits/portrait-${art}.jpg`;
+  return `assets/portraits/portrait-${art || "lord"}.webp`;
 }
 
 export const NATIONS = [
@@ -384,14 +415,14 @@ export const NATIONS = [
 ];
 
 export const AI_LORDS = [
-  { id: "cao", name: "曹洪", nation: "wei", color: "blue", level: 14, region: "beiping", foe: "dong_bing" },
-  { id: "xia", name: "夏侯恩", nation: "wei", color: "green", level: 18, region: "beiping", foe: "dong_bing" },
-  { id: "guan", name: "关平", nation: "shu", color: "blue", level: 15, region: "jingxiang", foe: "huangjin_qi" },
-  { id: "zhang", name: "张苞", nation: "shu", color: "gold", level: 22, region: "jingxiang", foe: "huangjin_qi" },
-  { id: "han", name: "韩当", nation: "wu", color: "green", level: 16, region: "kuaiji", foe: "bandit" },
-  { id: "jiang", name: "蒋钦", nation: "wu", color: "white", level: 12, region: "kuaiji", foe: "bandit" },
-  { id: "li", name: "李典", nation: "wei", color: "gold", level: 24, region: "luoyang", foe: "dong_bing" },
-  { id: "ma", name: "马谡", nation: "shu", color: "blue", level: 13, region: "pingyuan", foe: "huangjin_zu" },
+  { id: "cao", name: "曹泓", nation: "wei", color: "blue", level: 14, region: "beiping", foe: "dong_bing" },
+  { id: "xia", name: "夏恩", nation: "wei", color: "green", level: 18, region: "beiping", foe: "dong_bing" },
+  { id: "guan", name: "关坪", nation: "shu", color: "blue", level: 15, region: "jingxiang", foe: "huangjin_qi" },
+  { id: "zhang", name: "张豹", nation: "shu", color: "gold", level: 22, region: "jingxiang", foe: "huangjin_qi" },
+  { id: "han", name: "韩铛", nation: "wu", color: "green", level: 16, region: "kuaiji", foe: "bandit" },
+  { id: "jiang", name: "蒋沁", nation: "wu", color: "white", level: 12, region: "kuaiji", foe: "bandit" },
+  { id: "li", name: "李钿", nation: "wei", color: "gold", level: 24, region: "luoyang", foe: "dong_bing" },
+  { id: "ma", name: "马肃", nation: "shu", color: "blue", level: 13, region: "pingyuan", foe: "huangjin_zu" },
 ];
 
 export const COLOR_PRESTIGE = { white: 0, blue: 40, green: 90, gold: 160 };
@@ -407,21 +438,21 @@ export const MALL = [
 export const CHAT_SEED = [
   { ch: "世", text: "系统：辰时已过，免费征战已刷新。" },
   { ch: "世", text: "系统：粮价正在上行，黑市仍是现价的两倍。" },
-  { ch: "魏", text: "曹洪：北平缺粮，谁有余粮通商。" },
-  { ch: "蜀", text: "关平：荆襄道上黄巾余部又聚了。" },
-  { ch: "吴", text: "韩当：会稽海风大，商队晚半个时辰。" },
+  { ch: "魏", text: "曹泓：北平缺粮，谁有余粮通商。" },
+  { ch: "蜀", text: "关坪：荆襄道上黄巾余部又聚了。" },
+  { ch: "吴", text: "韩铛：会稽海风大，商队晚半个时辰。" },
   { ch: "世", text: "系统：弱势两国自动结盟，彼此不能互攻。" },
   { ch: "世", text: "系统：狩猎场近郊今日还可入场。" },
   { ch: "世", text: "系统：商城兵符限购，子时后的亥时刷新。" },
-  { ch: "魏", text: "李典：洛阳城门免战的，别白跑。" },
-  { ch: "蜀", text: "张苞：绿名可以打，黄名威望更高。" },
-  { ch: "吴", text: "蒋钦：白名受保护，动手会空耗军令。" },
+  { ch: "魏", text: "李钿：洛阳城门免战的，别白跑。" },
+  { ch: "蜀", text: "张豹：绿名可以打，黄名威望更高。" },
+  { ch: "吴", text: "蒋沁：白名受保护，动手会空耗军令。" },
   { ch: "世", text: "系统：军团战不耗军令，连胜记在贡献上。" },
 ];
 
 export const LEGION_MATES = [
   { name: "王磊", role: "都伯" },
   { name: "陈起", role: "什长" },
-  { name: "周泰", role: "伍长" },
+  { name: "周邰", role: "伍长" },
   { name: "冯礼", role: "团卒" },
 ];
