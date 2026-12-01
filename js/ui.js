@@ -1,7 +1,7 @@
 import {
-  AI_LORDS, BUILDINGS, CARAVAN_CITIES, CHAT_SEED, FACTIONS, FORMATIONS, GENERAL, GENERALS, ITEM, ITEMS, MALL, NATIONS,
-  LEVY_EVENTS, MAIN_QUESTS, MINES, NODES, NPC_FARMS, PLOTS, QUALITY, RANKS, REGIONS,
-  SKILLS, SLOTS, VASSALS, nextRank, portraitSrc, rankOf, rowOf,
+  ACHIEVEMENTS, AI_LORDS, BUILDINGS, CARAVAN_CITIES, CHAT_SEED, FACTIONS, FORMATIONS, GENERAL, GENERALS, ITEM, ITEMS, MALL, NATIONS,
+  LEVY_EVENTS, MAIN_QUESTS, MINES, NODES, NPC_FARMS, ONLINE_TIERS, PLOTS, QUALITY, RANKS, REGIONS,
+  SIGN_REWARDS, SKILLS, SLOTS, VASSALS, nextRank, portraitSrc, rankOf, rowOf,
 } from "./data.js";
 import {
   clock, deployCap, enhanceCost, enhanceLabel, farmHour, foodCap, formatNum, grainPrice,
@@ -9,7 +9,7 @@ import {
   rushXp, silverCap, statCap, xpNeed,
 } from "./formulas.js";
 import {
-  buildingView, currentQuest, factionDone, featuredNow, gearOf, itemOf, levyPreview,
+  accelCost, buildingView, currentQuest, factionDone, featuredNow, gearOf, itemOf, levyPreview,
   listLords, maxTroops, publicView, reminders,
 } from "./state.js";
 import { districtSvg, farmSvg, gearMark, keep, worldSvg } from "./iso.js";
@@ -21,21 +21,21 @@ import {
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function icon(kind) {
-  const common = `viewBox="0 0 32 32"`;
+  const common = `viewBox="0 0 32 32" fill="none" stroke="#1c140e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"`;
   const paths = {
-    gold: `<svg ${common}><circle cx="16" cy="16" r="13" fill="#8a5a12" stroke="#f3e0b0"/><circle cx="16" cy="16" r="8" fill="#e6c15a"/></svg>`,
-    silver: `<svg ${common}><circle cx="16" cy="16" r="13" fill="#4e555c" stroke="#f3e0b0"/><circle cx="16" cy="16" r="8" fill="#d5dde4"/></svg>`,
-    order: `<svg ${common}><rect x="7" y="5" width="18" height="22" rx="2" fill="#6a3b22" stroke="#f3e0b0"/><path d="M11 11h10M11 16h10M11 21h7" stroke="#f3e0b0"/></svg>`,
-    food: `<svg ${common}><path d="M16 27c-6-4-8-9-8-13 4 1 7 0 8-4 1 4 4 5 8 4 0 4-2 9-8 13z" fill="#c4a24a" stroke="#f3e0b0"/></svg>`,
-    merit: `<svg ${common}><circle cx="16" cy="16" r="12" fill="#7a221c" stroke="#f3e0b0"/><path d="M16 8l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z" fill="#f3e0b0"/></svg>`,
-    fame: `<svg ${common}><path d="M8 20l8-12 8 12" fill="#8a6a32" stroke="#f3e0b0"/><rect x="7" y="20" width="18" height="5" fill="#5c4120" stroke="#f3e0b0"/></svg>`,
+    gold: `<svg ${common}><circle cx="16" cy="16" r="10"/><circle cx="16" cy="16" r="4" stroke="#9c2a22"/></svg>`,
+    silver: `<svg ${common}><circle cx="16" cy="16" r="10"/><path d="M11 16h10"/></svg>`,
+    order: `<svg ${common}><path d="M9 6h14v20H9z"/><path d="M12 12h8M12 17h8M12 22h5"/></svg>`,
+    food: `<svg ${common}><path d="M16 26c-5-3.2-7-7.2-7-11 3.2.8 5.6 0 7-3.2 1.4 3.2 3.8 4 7 3.2 0 3.8-2 7.8-7 11z" fill="#a6844a" stroke="#1c140e"/></svg>`,
+    merit: `<svg ${common}><circle cx="16" cy="16" r="10"/><path d="M16 9l1.6 4h4.2l-3.4 2.5 1.3 4L16 17.2 12.3 19.5l1.3-4L10.2 13h4.2z" fill="#9c2a22" stroke="#1c140e"/></svg>`,
+    fame: `<svg ${common}><path d="M8 20l8-11 8 11"/><path d="M7 22h18"/></svg>`,
   };
   return paths[kind] || "";
 }
 
 function portrait(art, cls = "portrait") {
   const src = portraitSrc(art || "lord");
-  return `<img class="${cls}" src="${src}" alt="" />`;
+  return `<img class="${cls}" src="${src}" alt="" loading="lazy" />`;
 }
 
 function sheet(title, body, { wide = false } = {}) {
@@ -57,6 +57,8 @@ export function render(state, view) {
     ${renderChrome(state, view, pub)}
     ${renderModal(state, view)}
     ${view.toast ? `<div class="toast">${esc(view.toast)}</div>` : ""}
+    ${view.fx === "levy" ? `<div class="levyfall" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>` : ""}
+    ${view.flash ? `<div class="inkseal" aria-hidden="true">${esc(view.flash)}</div>` : ""}
   </div>`;
 }
 
@@ -82,17 +84,18 @@ function renderTitle(state, view) {
 }
 
 function mark(kind) {
+  const pen = `viewBox="0 0 16 16" fill="none" stroke="#1c140e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"`;
   const svg = {
-    coin: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="#e2b34a" stroke="#7a4e12"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="#8a5a18"/></svg>`,
-    ingot: `<svg viewBox="0 0 16 16"><path d="M3 11 L5 6 H11 L13 11 Z" fill="#e6c15a" stroke="#7a5010"/></svg>`,
-    gift: `<svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="6" fill="#a33a32" stroke="#f0d2a0"/><path d="M8 7 V13 M3 9 H13 M6 7 C6 4 8 4 8 6 C8 4 10 4 10 7" fill="none" stroke="#f0d2a0"/></svg>`,
-    sack: `<svg viewBox="0 0 16 16"><path d="M6 3 H10 L11 6 C13 8 13 13 8 13 C3 13 3 8 5 6 Z" fill="#d9d0c0" stroke="#6a5a40"/></svg>`,
-    troop: `<svg viewBox="0 0 16 16"><circle cx="8" cy="4" r="2" fill="#9ec4e8"/><path d="M5 14 L6 7 H10 L11 14" fill="#2a4a88"/><path d="M11 5 H14 V8" stroke="#c4473a" stroke-width="1.4"/></svg>`,
-    star: `<svg viewBox="0 0 16 16"><path d="M8 2 L9.6 6.2 H14 L10.5 8.7 L11.8 13 L8 10.4 L4.2 13 L5.5 8.7 L2 6.2 H6.4 Z" fill="#d7c07a" stroke="#6a5018"/></svg>`,
-    pagoda: `<svg viewBox="0 0 16 16"><path d="M8 1 L12 5 H4 Z M3 7 H13 L12 9 H4 Z M4 10 H12 L11 13 H5 Z" fill="#6a8eb8" stroke="#d8e4f0"/></svg>`,
-    globe: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#2a4a38" stroke="#c8b888"/><path d="M2 8 H14 M8 2 C6 5 6 11 8 14 C10 11 10 5 8 2" fill="none" stroke="#8fbf9a"/></svg>`,
-    jar: `<svg viewBox="0 0 16 16"><path d="M6 2 H10 V4 C12 5 13 8 12 13 H4 C3 8 4 5 6 4 Z" fill="#6a4030" stroke="#e0c8a0"/></svg>`,
-    book: `<svg viewBox="0 0 16 16"><path d="M3 3 H8 V13 H3 Z M8 3 H13 V13 H8 Z" fill="#c8b070" stroke="#5a4018"/><path d="M8 3 V13" stroke="#5a4018"/></svg>`,
+    coin: `<svg ${pen}><circle cx="8" cy="8" r="5.2"/><circle cx="8" cy="8" r="2" stroke="#9c2a22"/></svg>`,
+    ingot: `<svg ${pen}><path d="M3.5 11.2 L5.2 6.2 H10.8 L12.5 11.2 Z" fill="#a6844a"/></svg>`,
+    gift: `<svg ${pen}><path d="M3.5 7.2 H12.5 V12.5 H3.5 Z"/><path d="M8 7.2 V12.5 M3.5 9.2 H12.5"/><path d="M6.2 7.2 C6.2 4.6 8 4.8 8 6.4 C8 4.8 9.8 4.6 9.8 7.2"/></svg>`,
+    sack: `<svg ${pen}><path d="M6.2 3.2 H9.8 L10.6 6.2 C12.2 7.6 12.4 11.6 8 12.6 C3.6 11.6 3.8 7.6 5.4 6.2 Z" fill="#e6d8c2"/></svg>`,
+    troop: `<svg ${pen}><circle cx="8" cy="4" r="1.6"/><path d="M5.4 13.2 L6.4 7.2 H9.6 L10.6 13.2"/><path d="M10.4 5.2 H13.2 V7.6" stroke="#9c2a22"/></svg>`,
+    star: `<svg ${pen}><path d="M8 2.2 L9.3 5.8 H13.2 L10.2 8 L11.3 11.8 L8 9.6 L4.7 11.8 L5.8 8 L2.8 5.8 H6.7 Z" fill="#a6844a"/></svg>`,
+    pagoda: `<svg ${pen}><path d="M8 1.6 L11.4 5 H4.6 Z"/><path d="M3.4 6.6 H12.6 L11.6 8.4 H4.4 Z"/><path d="M4.4 9.2 H11.6 L10.6 12.4 H5.4 Z"/></svg>`,
+    globe: `<svg ${pen}><circle cx="8" cy="8" r="5.2"/><path d="M2.8 8 H13.2"/><path d="M8 2.8 C6.4 5 6.4 11 8 13.2 C9.6 11 9.6 5 8 2.8"/></svg>`,
+    jar: `<svg ${pen}><path d="M6.2 2.4 H9.8 V4.2 C11.6 5.2 12.4 7.6 11.6 12.2 H4.4 C3.6 7.6 4.4 5.2 6.2 4.2 Z" fill="#e6d8c2"/></svg>`,
+    book: `<svg ${pen}><path d="M3.2 3.2 H8 V12.8 H3.2 Z"/><path d="M8 3.2 H12.8 V12.8 H8 Z"/></svg>`,
   };
   return `<i class="mark">${svg[kind] || ""}</i>`;
 }
@@ -116,6 +119,9 @@ function renderChrome(state, view, pub) {
       <button type="button" data-act="open" data-arg="enhance">强化</button>
       <button type="button" data-act="open" data-arg="secretary">秘书</button>
       <button type="button" data-act="open" data-arg="corps">军团</button>
+      <button type="button" data-act="open" data-arg="welfare">签到</button>
+      <button type="button" data-act="open" data-arg="market">粮商</button>
+      <button type="button" data-act="mute">${state.settings?.mute ? "开声" : "静音"}</button>
     </div>` : "";
   const advisor = !fighting && view.screen === "city" && !view.hideAdvisor ? `<div class="advisor">
       <div class="advisor-ring">${portrait("lord", "portrait")}</div>
@@ -124,7 +130,7 @@ function renderChrome(state, view, pub) {
       <button type="button" class="plate-skip" data-act="skip-advisor" title="跳过"></button>
     </div>` : "";
   return `<header class="ironhud">
-      <button type="button" class="thumb" data-act="build" data-arg="main"><img src="${ART}/city/bld_zhucheng.webp" alt=""></button>
+      <button type="button" class="thumb" data-act="build" data-arg="main">${portrait("lord", "portrait")}</button>
       <div class="lordline"><b>${esc(state.lord)}</b><span>${state.buildings.main}</span></div>
       <div class="strips">
         <button type="button" class="iron gold" data-act="help" data-arg="gold">${mark("coin")}<b data-live="gold">${formatNum(state.res.gold)}</b>${mark("ingot")}${mark("gift")}</button>
@@ -172,45 +178,63 @@ function renderStage(state, view, pub) {
   return renderCity(state, pub);
 }
 
+function lifeLayer() {
+  return `<div class="life" aria-hidden="true">
+    <i class="mist m1"></i><i class="mist m2"></i>
+    <i class="fig soldier" style="left:250px;top:330px;z-index:36"></i>
+    <i class="fig farmer" style="left:120px;top:250px;z-index:28"></i>
+    <i class="fig merchant" style="left:520px;top:390px;z-index:48"></i>
+    <i class="fig horse" style="left:680px;top:300px;z-index:40"></i>
+  </div>`;
+}
+
+const MEDAL_AT = {
+  main: [78, 34], shangshu: [60, 28], strategy: [46, 26], vault: [70, 46],
+  market: [54, 44], shop: [64, 54], bank: [40, 38], mint: [26, 32],
+  granary: [16, 42], barracks: [20, 56], drill: [34, 64], smith: [44, 58],
+  drill2: [36, 74], post: [86, 48], textile: [74, 62], account: [52, 62],
+};
+const HOUSE_AT = [[14, 50], [22, 46], [12, 60], [24, 66], [32, 48], [48, 70], [58, 66], [68, 70], [80, 56], [88, 40]];
+const SHORT = {
+  main: "主城", drill: "校场", barracks: "兵营", market: "市集", shop: "商铺",
+  bank: "钱庄", smith: "铁匠", granary: "粮仓", vault: "银库", shangshu: "尚书",
+  strategy: "军机", mint: "铸币", post: "驿站", textile: "织造", account: "账房", drill2: "箭楼",
+};
+
+function medalButton(id, name, level, xPct, yPct, locked) {
+  const left = Math.round(xPct / 100 * 1000 - 36);
+  const top = Math.round(yPct / 100 * 575 - 28);
+  const label = locked ? name : `${name}`;
+  return `<button type="button" class="medalbtn${locked ? " locked" : ""}" style="left:${left}px;top:${top}px;z-index:${20 + Math.round(yPct)}" data-act="build" data-arg="${id}" title="${esc(name)} ${level || ""}"><span class="medal"><b>${esc(label)}</b>${level ? `<small>${level}</small>` : ""}</span></button>`;
+}
+
 function renderCity(state) {
-  const spots = [];
+  const buttons = [];
   for (const [id, spec] of Object.entries(BUILD_SPOT)) {
     const level = state.buildings[id] || 0;
-    if (level <= 0) continue;
+    const at = MEDAL_AT[id];
+    if (!at) continue;
     const def = BUILDINGS.find((b) => b.id === id);
-    spots.push({ id, name: def?.name || id, level, file: spec[0], i: spec[1], j: spec[2], fp: spec[3] });
+    const name = SHORT[id] || def?.name || id;
+    if (level > 0) buttons.push(medalButton(id, name, level, at[0], at[1], false));
+    else if (!def?.house && (def?.unlock || 0) <= state.buildings.main + 5) {
+      buttons.push(medalButton(id, name, 0, at[0], at[1], true));
+    }
   }
-  for (const [id, i, j] of HOUSE_SPOT) {
+  HOUSE_SPOT.forEach(([id], index) => {
     const level = state.buildings[id] || 0;
-    if (level <= 0) continue;
-    spots.push({ id, name: "民居", level, file: level >= 8 ? "city/bld_minju_lv2.webp" : "city/bld_minju.webp", i, j, fp: 1 });
-  }
-  const locks = [];
-  const consider = (id, i, j, fp) => {
-    const level = state.buildings[id] || 0;
-    if (level > 0) return;
-    const def = BUILDINGS.find((b) => b.id === id);
-    if (!def) return;
-    if (def.house && (def.unlock || 0) > state.buildings.main + 40) return;
-    const f = fp === 2 ? foot(i + 0.5, j + 0.5) : foot(i, j);
-    const text = (def.unlock || 0) > state.buildings.main ? `${def.name} ${def.unlock}` : def.name;
-    locks.push(`<button type="button" class="slotlock" style="left:${f.x}px;top:${f.y}px;z-index:3" data-act="build" data-arg="${id}">${esc(text)}</button>`);
-  };
-  for (const [id, spec] of Object.entries(BUILD_SPOT)) consider(id, spec[1], spec[2], spec[3]);
-  for (const [id, i, j] of HOUSE_SPOT) consider(id, i, j, 1);
-  const buttons = spots.map((s) => {
-    const p = placed(s.file, s.i, s.j, s.fp);
-    return `<button type="button" class="plotbtn" style="left:${p.left}px;top:${p.top}px;width:${p.w}px;height:${p.h}px;z-index:${p.z}" data-act="build" data-arg="${s.id}" title="${esc(s.name)} ${s.level}级"><img src="${p.src}" alt=""><span class="lvtag">${s.level}级</span></button>`;
-  }).join("");
+    const at = HOUSE_AT[index];
+    if (!at || level <= 0) return;
+    buttons.push(medalButton(id, "民居", level, at[0], at[1], false));
+  });
   const rems = reminders(state).map((r) => `<button type="button" data-act="${r.act}">${esc(r.text)}</button>`).join("");
   const queue = state.queue.length
-    ? state.queue.map((j) => `<div>建造 ${esc(j.label)} <b data-live="job-${j.id}">${Math.max(0, j.finish - state.abs)}</b>分 <button type="button" data-act="cancel" data-arg="${j.id}">×</button></div>`).join("")
+    ? state.queue.map((j) => `<div class="qrow">${esc(j.label)} <b data-live="job-${j.id}">${Math.max(0, j.finish - state.abs)}</b>分 <button type="button" data-act="accel" data-arg="${j.id}">加速 ${accelCost(j, state.abs)}金</button><button type="button" data-act="cancel" data-arg="${j.id}">×</button></div>`).join("")
     : "";
   return `<div class="canvas flash">
     <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="575" style="width:1000px;height:575px">
       <img class="city-base" src="${ART}/city-base.webp" alt="" width="1000" height="575" decoding="sync" fetchpriority="high">
-      ${locks.join("")}
-      ${buttons}
+      ${buttons.join("")}
     </div></div>
     <div class="canvas-ui"><aside class="reminders">${rems}${queue}</aside></div></div>`;
 }
@@ -440,7 +464,7 @@ function armyHtml(units, last, mirror) {
     const fx = hit && last.amount && last.kind !== "heal" && last.kind !== "miss"
       ? `<img class="fx" src="${ART}/battle/${last.kind === "skill" || last.kind === "scheme" ? "fx_fire_cone" : "fx_slash_arc"}.webp" alt="">`
       : "";
-    return `<div class="unitstack ${mirror ? "foe" : ""} ${escort ? "escort" : ""} ${attacking ? "atk" : ""} ${!escort && u.hp <= 0 ? "down" : ""}" style="left:${footX - draw.w / 2}px;top:${footY - draw.h}px;width:${draw.w}px;height:${draw.h}px;z-index:${Math.round(footY)}">
+    return `<div class="unitstack ${mirror ? "foe" : ""} ${escort ? "escort" : ""} ${attacking ? "atk" : ""} ${hit ? "hit" : ""} ${!escort && u.hp <= 0 ? "down" : ""}" style="left:${footX - draw.w / 2}px;top:${footY - draw.h}px;width:${draw.w}px;height:${draw.h}px;z-index:${Math.round(footY)}">
       <span class="bflag" style="width:${flag.w}px;height:${flag.h}px"><img src="${flag.src}" alt=""><b>${esc(ch)}</b></span>
       <img class="troop" src="${draw.src}" alt="">${fx}${boom}
     </div>`;
@@ -463,6 +487,7 @@ function renderBattle(state, view) {
     const now = (list || []).reduce((s, u) => s + Math.max(0, u.hp || 0), 0);
     return Math.round((now / max) * 100);
   };
+  const loot = (result.rewards || []).map((bit) => `<i class="loot">${esc(bit)}</i>`).join("");
   return `<div class="canvas flash">
     <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="562" style="width:1000px;height:562px;background-image:url(${ART}/battle/bg_dusty_plain.webp)">
       ${armyHtml(frame.left, frame.last, false)}
@@ -483,9 +508,9 @@ function renderBattle(state, view) {
       <button type="button" class="btn" data-act="skip">跳过</button>
     </div>
     </div></div>
-    ${done ? `<div class="veil"><section class="sheet frame"><header><h2>${result.win ? "胜利" : "败北"}</h2></header><div class="body">
-      <p>${result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
-      <p>${esc(reward || (result.win ? "没有额外缴获。" : "主城 35 级前，战败不消耗军令。"))}</p>
+    ${done ? `<div class="veil"><section class="sheet frame verdict ${result.win ? "win" : "loss"}"><header><h2>${result.win ? "胜" : "败"}</h2></header><div class="body">
+      <p class="verdict-line">${result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
+      <div class="lootrow">${loot || `<p>${esc(reward || (result.win ? "没有额外缴获。" : "主城 35 级前，战败不消耗军令。"))}</p>`}</div>
       ${result.recruited ? `<p class="good">${esc(GENERAL[result.recruited].name)} 归入帐下。</p>` : ""}
       <button type="button" class="btn" data-act="leave-battle">返回</button>
     </div></section></div>` : ""}`;
@@ -532,6 +557,7 @@ function renderModal(state, view) {
   if (name === "buildings") return sheet("建筑", renderBuildingList(state));
   if (name === "tech") return sheet("尚书台", renderTech(state));
   if (name === "quest") return sheet("任务", renderQuest(state));
+  if (name === "welfare") return sheet("签到", renderWelfare(state));
   if (name === "enhance") return sheet("强化", renderEnhance(state, view), { wide: true });
   if (name === "roster") return sheet("部队", renderRoster(state));
   if (name === "market") return sheet("市场", renderMarket(state));
@@ -578,14 +604,27 @@ function renderTrain(state, view) {
     const pct = Math.min(100, Math.round((g.xp / xpCap) * 100));
     const rushLeft = Math.max(0, g.rushReady - state.abs);
     const status = g.train ? `训练 ${Math.max(0, g.train.until - state.abs)} 分` : "空闲";
-    return `<article class="genrow ${on ? "on" : ""}">
-      <button type="button" class="card" data-act="gid" data-arg="${g.id}">${portrait(d.art, "portrait sm")}<span><b>${esc(d.name)}</b> Lv.${g.level}${g.id === state.mainGeneral ? " ★" : ""}<br>${esc(d.troop)} · ${esc(status)}<br>经验 ${Math.floor(g.xp)}/${xpCap}</span></button>
+    const slots = SLOTS.map((s) => {
+      const uid = g.equip[s.id];
+      const item = itemOf(state, uid);
+      const label = item ? ITEM[item.tpl].name : s.name;
+      return `<button type="button" class="slot" data-act="tab" data-arg="equip">${gearMark(s.id)}<small>${esc(label)}</small></button>`;
+    }).join("");
+    return `<article class="genrow desk ${on ? "on" : ""}">
+      <button type="button" class="genhero" data-act="gid" data-arg="${g.id}">${portrait(d.art, "portrait")}</button>
+      <div class="genbody">
+      <p><b>${esc(d.name)}</b> Lv.${g.level}${g.id === state.mainGeneral ? " ★" : ""} · ${esc(d.troop)} · ${esc(status)} · 经验 ${Math.floor(g.xp)}/${xpCap}</p>
+      <div class="seals"><i>统<b>${g.lead}</b></i><i>勇<b>${g.courage}</b></i><i>智<b>${g.intel}</b></i></div>
+      <div class="slotrow">${slots}</div>
       <div class="xp"><i style="width:${pct}%"></i></div>
       <div class="genact">
         <button type="button" class="btn" data-act="train" data-arg="${g.id}" data-arg2="short">20 分</button>
         <button type="button" class="btn ghost" data-act="train" data-arg="${g.id}" data-arg2="long">24 时</button>
         <button type="button" class="btn rush" data-act="rush" data-arg="${g.id}">突飞猛进${rushLeft ? ` ${rushLeft}分` : ""}</button>
         ${g.train ? `<button type="button" class="btn ghost" data-act="stop-train" data-arg="${g.id}">中止</button>` : ""}
+        <button type="button" class="btn ghost" data-act="tab" data-arg="grow">洗属性</button>
+        <button type="button" class="btn ghost" data-act="open" data-arg="enhance">强化</button>
+      </div>
       </div>
     </article>`;
   }).join("");
@@ -791,16 +830,58 @@ function awaitTechList() {
 function renderQuest(state) {
   const cur = currentQuest(state);
   const main = cur ? `<article><b>${esc(cur.title)}</b><br>${esc(cur.hint || "")}<br>${state.quest.ready ? `<button class="btn" data-act="claim-main">交付</button>` : `<span class="muted">进行中</span>`}</article>` : `<p>主线已完。</p>`;
-  const dailies = state.buildings.main < 40
-    ? `<p class="muted">每日任务在主城 40 级开放。奖励军功，四星以上附兵书。</p>`
-    : (state.daily.tasks || []).map((t) => {
-      const prog = state.daily.progress[t.type] || 0;
-      const claimed = state.daily.claimed[t.id];
-      return `<article>${"★".repeat(t.stars)} ${esc(t.name)} ${prog}/${t.need} · 军功 ${t.merit}${t.book ? " · 兵书" : ""}<br>
-        ${claimed ? "已领" : `<button class="btn" data-act="claim-daily" data-arg="${t.id}">领取</button>`}</article>`;
-    }).join("");
+  const dailies = (state.daily.tasks || []).map((t) => {
+    const prog = state.daily.progress[t.type] || 0;
+    const claimed = state.daily.claimed[t.id];
+    const ready = prog >= t.need && !claimed;
+    return `<article>${"★".repeat(t.stars)} ${esc(t.name)} ${Math.min(prog, t.need)}/${t.need} · 军功 ${t.merit}${t.book ? " · 兵书" : ""}<br>
+      ${claimed ? "已领" : ready ? `<button class="btn" data-act="claim-daily" data-arg="${t.id}">领取</button>` : `<span class="muted">进行中</span>`}</article>`;
+  }).join("");
   const done = MAIN_QUESTS.slice(0, state.quest.index).map((q) => `<div class="muted">已完成 ${esc(q.title)}</div>`).join("");
-  return `<h3>主线</h3>${main}${done}<h3>每日</h3><div class="shop">${dailies}</div>`;
+  return `<h3>主线</h3>${main}${done}<h3>每日</h3><div class="shop">${dailies}</div><button class="btn" data-act="open" data-arg="welfare">签到与功名</button>`;
+}
+
+function renderWelfare(state) {
+  const signed = state.sign?.lastDay === state.dayKey;
+  const streak = state.sign?.streak || 0;
+  const next = SIGN_REWARDS[signed ? streak % SIGN_REWARDS.length : (streak % SIGN_REWARDS.length)];
+  const rewardText = (r) => [r.silver && `银${r.silver}`, r.food && `粮${r.food}`, r.merit && `军功${r.merit}`, r.gold && `金${r.gold}`].filter(Boolean).join(" ");
+  const online = ONLINE_TIERS.map((t) => {
+    const got = state.online?.claimed?.[t.id];
+    const sec = Math.floor(state.online?.sec || 0);
+    const ready = sec >= t.sec && !got;
+    const pct = Math.min(100, Math.round((sec / t.sec) * 100));
+    return `<article class="otile" style="--p:${pct}"><span class="ring"></span><div><b>${esc(t.name)}</b><br>${Math.min(sec, t.sec)}/${t.sec} 秒 · ${rewardText(t.reward)}<br>
+      ${got ? "已领" : ready ? `<button class="btn" data-act="claim-online" data-arg="${t.id}">领取</button>` : `<span class="muted">未到</span>`}</div></article>`;
+  }).join("");
+  const deeds = ACHIEVEMENTS.map((a) => {
+    const got = state.achievements?.[a.id];
+    const ready = a.test(state) && !got;
+    return `<article class="deed ${got ? "got" : ""}"><b>${esc(a.name)}</b><span>${esc(a.blurb)}</span>${got ? "<em>印</em>" : ready ? `<button class="btn" data-act="claim-deed" data-arg="${a.id}">领取</button>` : `<span class="muted">未达成</span>`}</article>`;
+  }).join("");
+  const stamped = signed ? ((streak - 1) % 7) + 1 : (streak % 7);
+  const days = SIGN_REWARDS.map((reward, index) => {
+    const stateClass = index < stamped ? "stamped" : index === stamped && !signed ? "today" : "";
+    const act = stateClass === "today" ? `data-act="sign"` : "";
+    return `<button type="button" class="daycard ${stateClass}" ${act}><b>第${index + 1}日</b><span>${rewardText(reward)}</span>${index < stamped ? `<em>印</em>` : ""}</button>`;
+  }).join("");
+  const loyalty = state.res.loyalty;
+  return `<div class="dlg">
+    <img class="dlg-art" src="assets/portraits/portrait-lord.webp" alt="" loading="lazy" />
+    <div>
+    <h3>签到</h3>
+    <p>连续 ${streak} 日。${signed ? "今日已签。" : `今日可领 ${rewardText(next)}。`}</p>
+    <div class="dayrow">${days}</div>
+    <p>民忠 ${loyalty}</p><div class="loyalty"><i style="width:${loyalty}%"></i></div>
+    <h3>在线</h3><div class="otiles">${online}</div>
+    <h3>功名</h3><div class="deeds">${deeds}</div>
+    <div class="rowline">
+      <button class="btn ghost" data-act="open" data-arg="office">官职俸禄</button>
+      <button class="btn ghost" data-act="open" data-arg="market">粮商</button>
+      <button class="btn ghost" data-act="levy-open">征收</button>
+    </div>
+    </div>
+  </div>`;
 }
 
 function renderShop(state, view) {
