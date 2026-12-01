@@ -1,0 +1,185 @@
+/* Carved-frame dialogs. Loaded last so they replace the cream sheets. */
+
+.koei {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 72px;
+  z-index: 7;
+  display: flex;
+  align-items: stretch;
+  height: 118px;
+  padding: 8px;
+  background:
+    url("../assets/ui/carve.webp") top / 100% 10px no-repeat,
+    url("../assets/ui/carve.webp") bottom / 100% 10px no-repeat,
+    #3a2e24;
+  box-shadow: inset 0 0 0 2px #1a140e, inset 0 0 0 5px #6e5a42;
+  pointer-events: none;
+}
+.koei-port {
+  width: 96px;
+  flex: none;
+  margin: 6px 8px 6px 6px;
+  padding: 3px;
+  background: linear-gradient(#8a7352, #3a2c20);
+  box-shadow: inset 0 0 0 1px #1a140e;
+}
+.koei-port .portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  display: block;
+  animation: none;
+}
+.koei-field {
+  position: relative;
+  flex: 1;
+  margin: 6px 6px 6px 0;
+  padding: 10px 28px 22px 14px;
+  background: url("../assets/ui/slate.webp") center / 220px repeat;
+  color: #f4ead8;
+  box-shadow: inset 0 0 0 1px #14110e, inset 0 0 18px rgba(0, 0, 0, 0.45);
+}
+.koei-field p {
+  margin: 0;
+  font-family: var(--kai);
+  font-size: 16px;
+  line-height: 1.65;
+  letter-spacing: 0.04em;
+}
+.koei-who {
+  position: absolute;
+  left: 14px;
+  bottom: 4px;
+  font-family: var(--kai);
+  font-size: 13px;
+  font-weight: 400;
+  color: #d9cbb4;
+  letter-spacing: 0.12em;
+}
+.koei-more, .koei-skip { pointer-events: auto; }
+.koei-more {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  width: 16px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.koei-more::before {
+  content: "";
+  display: block;
+  width: 0;
+  height: 0;
+  margin: 0 auto;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 9px solid #e6c98a;
+  animation: koei-blink 1.1s steps(2) infinite;
+}
+.koei-skip {
+  position: absolute;
+  left: 8px;
+  bottom: -18px;
+  width: 36px;
+  height: 14px;
+  border: 1px solid #6e5a42;
+  background: #2a241c;
+  color: transparent;
+}
+
+.sheet.frame, .plaque, .toast, .battlelog, .reminders {
+  background: #2c2824 url("../assets/ui/slate.webp") center / 240px repeat !important;
+  color: #f4ead8 !important;
+  border: 0 !important;
+  border-radius: 2px !important;
+  box-shadow: inset 0 0 0 2px #1a140e, inset 0 0 0 6px #6e5a42, inset 0 0 0 8px #2a2118 !important;
+  animation: none !important;
+}
+.sheet.frame { max-height: 540px; }
+.sheet .body { max-height: 460px; }
+.dlg-art { height: 168px; width: 120px; }
+.veil { padding-bottom: 24px; }
+.sheet header::before, .sheet .body::after {
+  display: none !important;
+  content: none !important;
+}
+.sheet header {
+  border-bottom: 1px solid #6e5a42;
+  color: #f4ead8;
+}
+.sheet header h2, .sheet h3, .create-title {
+  color: #f4ead8 !important;
+  font-family: var(--brush);
+  text-shadow: 0 1px 0 #1a140e;
+}
+.sheet .body, .plaque, .koei-field, .sheet.frame p, .sheet.frame .muted {
+  color: #f4ead8;
+}
+.sheet.frame .muted, .plaque .muted { color: #cbbfa8 !important; }
+.sheet.frame .good { color: #c6d7b0 !important; }
+.sheet.frame .bad { color: #e7b3a4 !important; }
+.sheet .body { max-height: 340px; }
+
+.daycard, .otile, .deed, .titleboard .card, .plaque .card, .sheet.frame .card, .sheet.frame article, .genrow {
+  background: #3a3632 url("../assets/ui/slate.webp") center / 180px repeat !important;
+  color: #f4ead8 !important;
+  border: 2px solid #6e5a42 !important;
+  border-radius: 2px !important;
+}
+.daycard.today, .card.on, .titleboard .card.on, .plaque .card.on {
+  border-color: #c4553a !important;
+  background: #4a342c url("../assets/ui/slate.webp") !important;
+  color: #f4ead8 !important;
+}
+.daycard b, .deed b, .otile b, .titleboard .card b { color: #f4ead8; }
+.daycard em, .deed em { color: #e6c98a; border-color: #e6c98a; }
+
+.plaque input, .sheet.frame input, .sheet.frame textarea, .sheet.frame select, .chatbar input {
+  background: #1a1816 !important;
+  color: #f4ead8 !important;
+  border: 1px solid #6e5a42 !important;
+  box-shadow: inset 0 1px 3px #000 !important;
+}
+.board .reminders, .titleboard {
+  background: #241f1b url("../assets/ui/slate.webp") center / 240px repeat !important;
+  color: #f4ead8 !important;
+}
+.board .reminders button { color: #f4ead8 !important; }
+.sheet .btn.ghost, .plaque .metal-ok.ghost {
+  background: #3a3632 !important;
+  color: #f4ead8 !important;
+  border: 1px solid #6e5a42 !important;
+  border-radius: 2px !important;
+}
+.sheet .btn, .plaque .metal-ok { border-radius: 2px !important; }
+.questplaque {
+  background: #2a2826 url("../assets/ui/slate.webp") center / 200px repeat !important;
+  color: #f4ead8 !important;
+  border: 1px solid #6e5a42 !important;
+  box-shadow: inset 0 0 0 1px #1a140e !important;
+  text-shadow: none !important;
+}
+.dlg-art {
+  padding: 3px;
+  background: linear-gradient(#8a7352, #3a2c20);
+  box-shadow: inset 0 0 0 1px #1a140e;
+  object-fit: cover;
+}
+.deeds { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+.deed { flex: none; width: 168px; min-height: 52px; }
+.veil {
+  align-items: flex-start;
+  padding: 48px 20px 28px;
+  box-sizing: border-box;
+}
+
+@keyframes koei-blink { 50% { opacity: 0.25; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .koei-more::before { animation: none; }
+}
