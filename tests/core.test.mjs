@@ -224,7 +224,7 @@ test("hunt, mall, and nation chat are single-player systems", async () => {
 test("cultivate cannot pass the published cap", () => {
   const game = createGame();
   const z = game.generals[0];
-  z.courage = z.level + 20;
+  z.courage = GENERAL.zhaolin.courage + 20;
   const res = cultivate(game, "zhaolin", "courage", "steady");
   assert.equal(res.ok, false);
 });

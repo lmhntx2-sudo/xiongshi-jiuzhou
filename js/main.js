@@ -23,10 +23,9 @@ try {
 }
 
 const view = {
-  mode: "title",
+  mode: state ? "play" : "title",
   screen: "city",
   modal: null,
-  gid: null,
   tab: "train",
   faction: "huangjin",
   pick: "zhaolin",
@@ -34,8 +33,13 @@ const view = {
   item: null,
   play: null,
   toast: "",
-  lordName: "测君",
+  lordName: state?.lord || "测君",
+  gid: state?.mainGeneral || null,
 };
+if (state?.result && !state.result.granted) {
+  view.screen = "battle";
+  view.play = { i: state.result.events?.length || 0, done: true, paused: true, speed: 1, acc: 0 };
+}
 
 let seenAbs = state?.abs ?? 0;
 
@@ -70,8 +74,15 @@ function draw() {
   }
 }
 
+let toastTimer = 0;
 function say(text) {
-  if (text) view.toast = text;
+  view.toast = text || "";
+  window.clearTimeout(toastTimer);
+  if (!text) return;
+  toastTimer = window.setTimeout(() => {
+    view.toast = "";
+    draw();
+  }, 2800);
 }
 
 function open(name, id) {
@@ -82,8 +93,15 @@ function act(name, arg, arg2, arg3, button) {
   let res = null;
   if (name === "pick") { view.pick = arg; view.toast = ""; draw(); return; }
   if (name === "begin") {
+    if (state && !view.armNew) {
+      view.armNew = true;
+      say("再点一次才会覆盖当前存档");
+      draw();
+      return;
+    }
     const lord = readField(app, "lord") || view.lordName || "测君";
     state = createGame({ name: lord, generalId: view.pick || "zhaolin" });
+    view.armNew = false;
     view.mode = "play";
     view.screen = "city";
     view.modal = null;
@@ -139,7 +157,10 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "upgrade") res = enqueueBuild(state, arg);
   else if (name === "cancel") res = cancelJob(state, arg);
   else if (name === "accel") res = accelerateJob(state, arg);
-  else if (name === "sign") res = claimSign(state);
+  else if (name === "sign") {
+    res = claimSign(state);
+    if (res?.ok) res.text = `签到完成：${(res.got || []).join("，") || "已记下"}`;
+  }
   else if (name === "claim-online") res = claimOnline(state, arg);
   else if (name === "claim-deed") res = claimAchievement(state, arg);
   else if (name === "research") res = enqueueTech(state, arg);
@@ -282,6 +303,11 @@ function act(name, arg, arg2, arg3, button) {
   draw();
 }
 
+let pointerHeld = false;
+app.addEventListener("pointerdown", () => { pointerHeld = true; });
+app.addEventListener("pointerup", () => { pointerHeld = false; });
+app.addEventListener("pointercancel", () => { pointerHeld = false; });
+
 app.addEventListener("click", (event) => {
   const button = event.target.closest("[data-act]");
   if (!button || !app.contains(button)) return;
@@ -294,7 +320,7 @@ app.addEventListener("input", (event) => {
 });
 
 function frame() {
-  if (view.mode !== "play" || !state) return;
+  if (view.mode !== "play" || !state || pointerHeld) return;
   const { notes } = tick(state, Date.now());
   let structural = notes.length > 0;
   if (view.screen === "battle" && view.play && !view.play.paused && !view.play.done && state.result) {
