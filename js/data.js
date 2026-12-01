@@ -360,6 +360,37 @@ export function rollDailies(dayIndex, bestStar) {
   return tasks;
 }
 
+/** Early daily tasks. The level-40 set in rollDailies replaces these. */
+export function starterDailies() {
+  return [
+    { id: "s-levy", type: "levy", name: "征收一次", stars: 1, need: 1, merit: 8, book: null },
+    { id: "s-campaign", type: "campaign", name: "出征一次", stars: 1, need: 1, merit: 10, book: null },
+    { id: "s-cultivate", type: "cultivate", name: "培养一次", stars: 1, need: 1, merit: 8, book: null },
+  ];
+}
+
+export const SIGN_REWARDS = [
+  { silver: 200 },
+  { food: 300 },
+  { merit: 15 },
+  { silver: 400 },
+  { gold: 2 },
+  { food: 500 },
+  { merit: 30, gold: 3 },
+];
+
+export const ONLINE_TIERS = [
+  { id: "m1", sec: 60, name: "在线一刻", reward: { food: 200 } },
+  { id: "m2", sec: 180, name: "在线三刻", reward: { silver: 300 } },
+  { id: "m3", sec: 600, name: "在线十刻", reward: { merit: 20 } },
+];
+
+export const ACHIEVEMENTS = [
+  { id: "firstblood", name: "初阵", blurb: "赢得一场战斗", reward: { merit: 10 }, test: (s) => s.stats.wins >= 1 },
+  { id: "taxman", name: "税吏", blurb: "完成三次征收", reward: { silver: 200 }, test: (s) => s.stats.levy >= 3 },
+  { id: "builder", name: "筑城", blurb: "主城达到 2 级", reward: { food: 200 }, test: (s) => (s.buildings.main || 0) >= 2 },
+];
+
 export const ACT_ORDER = [7, 4, 1, 8, 5, 2, 9, 6, 3];
 
 export function rowOf(pos) {
