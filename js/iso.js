@@ -251,13 +251,6 @@ export function stackSvg(klass, side) {
 }
 
 export function gearMark(slot) {
-  const marks = {
-    weapon: `<path d="M16 4 L19 28 H13 Z" fill="none" stroke="#1c140e"/><path d="M13 28 H19 V32 H13 Z" fill="#a6844a" stroke="#1c140e"/>`,
-    armor: `<path d="M16 6 L26 12 V22 C26 28 16 32 16 32 C16 32 6 28 6 22 V12 Z" fill="#e6d8c2" stroke="#1c140e"/>`,
-    horse: `<ellipse cx="16" cy="20" rx="10" ry="5" fill="none" stroke="#1c140e"/><circle cx="24" cy="14" r="3.5" fill="none" stroke="#1c140e"/>`,
-    cloak: `<path d="M10 8 H22 L26 30 H6 Z" fill="#e6d8c2" stroke="#1c140e"/>`,
-    book: `<path d="M8 8 H24 V28 H8 Z" fill="#f3ead8" stroke="#1c140e"/><path d="M16 8 V28" stroke="#1c140e"/>`,
-    seal: `<circle cx="16" cy="16" r="8" fill="none" stroke="#9c2a22"/>`,
-  };
-  return `<svg class="gearart" viewBox="0 0 32 36" aria-hidden="true">${marks[slot] || marks.weapon}</svg>`;
+  const file = ["weapon", "armor", "horse", "cloak", "book", "seal"].includes(slot) ? slot : "weapon";
+  return `<img class="gearart" src="assets/art/ui/gear_${file}.webp" alt="" loading="lazy" />`;
 }

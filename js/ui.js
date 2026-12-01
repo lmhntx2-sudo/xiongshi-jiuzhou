@@ -35,7 +35,7 @@ function icon(kind) {
 
 function portrait(art, cls = "portrait") {
   const src = portraitSrc(art || "lord");
-  return `<img class="${cls}" src="${src}" alt="" />`;
+  return `<img class="${cls}" src="${src}" alt="" loading="lazy" />`;
 }
 
 function sheet(title, body, { wide = false } = {}) {
@@ -130,7 +130,7 @@ function renderChrome(state, view, pub) {
       <button type="button" class="plate-skip" data-act="skip-advisor" title="跳过"></button>
     </div>` : "";
   return `<header class="ironhud">
-      <button type="button" class="thumb" data-act="build" data-arg="main"><img src="${ART}/city/bld_zhucheng.webp" alt=""></button>
+      <button type="button" class="thumb" data-act="build" data-arg="main">${portrait("lord", "portrait")}</button>
       <div class="lordline"><b>${esc(state.lord)}</b><span>${state.buildings.main}</span></div>
       <div class="strips">
         <button type="button" class="iron gold" data-act="help" data-arg="gold">${mark("coin")}<b data-live="gold">${formatNum(state.res.gold)}</b>${mark("ingot")}${mark("gift")}</button>
@@ -188,36 +188,45 @@ function lifeLayer() {
   </div>`;
 }
 
+const MEDAL_AT = {
+  main: [78, 34], shangshu: [60, 28], strategy: [46, 26], vault: [70, 46],
+  market: [54, 44], shop: [64, 54], bank: [40, 38], mint: [26, 32],
+  granary: [16, 42], barracks: [20, 56], drill: [34, 64], smith: [44, 58],
+  drill2: [36, 74], post: [86, 48], textile: [74, 62], account: [52, 62],
+};
+const HOUSE_AT = [[14, 50], [22, 46], [12, 60], [24, 66], [32, 48], [48, 70], [58, 66], [68, 70], [80, 56], [88, 40]];
+const SHORT = {
+  main: "主城", drill: "校场", barracks: "兵营", market: "市集", shop: "商铺",
+  bank: "钱庄", smith: "铁匠", granary: "粮仓", vault: "银库", shangshu: "尚书",
+  strategy: "军机", mint: "铸币", post: "驿站", textile: "织造", account: "账房", drill2: "箭楼",
+};
+
+function medalButton(id, name, level, xPct, yPct, locked) {
+  const left = Math.round(xPct / 100 * 1000 - 36);
+  const top = Math.round(yPct / 100 * 575 - 28);
+  const label = locked ? name : `${name}`;
+  return `<button type="button" class="medalbtn${locked ? " locked" : ""}" style="left:${left}px;top:${top}px;z-index:${20 + Math.round(yPct)}" data-act="build" data-arg="${id}" title="${esc(name)} ${level || ""}"><span class="medal"><b>${esc(label)}</b>${level ? `<small>${level}</small>` : ""}</span></button>`;
+}
+
 function renderCity(state) {
-  const spots = [];
+  const buttons = [];
   for (const [id, spec] of Object.entries(BUILD_SPOT)) {
     const level = state.buildings[id] || 0;
-    if (level <= 0) continue;
+    const at = MEDAL_AT[id];
+    if (!at) continue;
     const def = BUILDINGS.find((b) => b.id === id);
-    spots.push({ id, name: def?.name || id, level, file: spec[0], i: spec[1], j: spec[2], fp: spec[3] });
+    const name = SHORT[id] || def?.name || id;
+    if (level > 0) buttons.push(medalButton(id, name, level, at[0], at[1], false));
+    else if (!def?.house && (def?.unlock || 0) <= state.buildings.main + 5) {
+      buttons.push(medalButton(id, name, 0, at[0], at[1], true));
+    }
   }
-  for (const [id, i, j] of HOUSE_SPOT) {
+  HOUSE_SPOT.forEach(([id], index) => {
     const level = state.buildings[id] || 0;
-    if (level <= 0) continue;
-    spots.push({ id, name: "民居", level, file: level >= 8 ? "city/bld_minju_lv2.webp" : "city/bld_minju.webp", i, j, fp: 1 });
-  }
-  const locks = [];
-  const consider = (id, i, j, fp) => {
-    const level = state.buildings[id] || 0;
-    if (level > 0) return;
-    const def = BUILDINGS.find((b) => b.id === id);
-    if (!def) return;
-    if (def.house && (def.unlock || 0) > state.buildings.main + 40) return;
-    const f = fp === 2 ? foot(i + 0.5, j + 0.5) : foot(i, j);
-    const text = (def.unlock || 0) > state.buildings.main ? `${def.name} ${def.unlock}` : def.name;
-    locks.push(`<button type="button" class="slotlock" style="left:${f.x}px;top:${f.y}px;z-index:3" data-act="build" data-arg="${id}">${esc(text)}</button>`);
-  };
-  for (const [id, spec] of Object.entries(BUILD_SPOT)) consider(id, spec[1], spec[2], spec[3]);
-  for (const [id, i, j] of HOUSE_SPOT) consider(id, i, j, 1);
-  const buttons = spots.map((s) => {
-    const p = placed(s.file, s.i, s.j, s.fp);
-    return `<button type="button" class="plotbtn" style="left:${p.left}px;top:${p.top}px;width:${p.w}px;height:${p.h}px;z-index:${p.z}" data-act="build" data-arg="${s.id}" title="${esc(s.name)} ${s.level}级"><img src="${p.src}" alt=""><span class="lvtag">${s.level}级</span></button>`;
-  }).join("");
+    const at = HOUSE_AT[index];
+    if (!at || level <= 0) return;
+    buttons.push(medalButton(id, "民居", level, at[0], at[1], false));
+  });
   const rems = reminders(state).map((r) => `<button type="button" data-act="${r.act}">${esc(r.text)}</button>`).join("");
   const queue = state.queue.length
     ? state.queue.map((j) => `<div class="qrow">${esc(j.label)} <b data-live="job-${j.id}">${Math.max(0, j.finish - state.abs)}</b>分 <button type="button" data-act="accel" data-arg="${j.id}">加速 ${accelCost(j, state.abs)}金</button><button type="button" data-act="cancel" data-arg="${j.id}">×</button></div>`).join("")
@@ -225,9 +234,7 @@ function renderCity(state) {
   return `<div class="canvas flash">
     <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="575" style="width:1000px;height:575px">
       <img class="city-base" src="${ART}/city-base.webp" alt="" width="1000" height="575" decoding="sync" fetchpriority="high">
-      ${locks.join("")}
-      ${buttons}
-      ${lifeLayer()}
+      ${buttons.join("")}
     </div></div>
     <div class="canvas-ui"><aside class="reminders">${rems}${queue}</aside></div></div>`;
 }
@@ -831,7 +838,7 @@ function renderQuest(state) {
       ${claimed ? "已领" : ready ? `<button class="btn" data-act="claim-daily" data-arg="${t.id}">领取</button>` : `<span class="muted">进行中</span>`}</article>`;
   }).join("");
   const done = MAIN_QUESTS.slice(0, state.quest.index).map((q) => `<div class="muted">已完成 ${esc(q.title)}</div>`).join("");
-  return `<h3>主线</h3>${main}${done}<h3>每日</h3><div class="shop">${dailies}</div>${renderWelfare(state)}`;
+  return `<h3>主线</h3>${main}${done}<h3>每日</h3><div class="shop">${dailies}</div><button class="btn" data-act="open" data-arg="welfare">签到与功名</button>`;
 }
 
 function renderWelfare(state) {
@@ -859,7 +866,10 @@ function renderWelfare(state) {
     return `<button type="button" class="daycard ${stateClass}" ${act}><b>第${index + 1}日</b><span>${rewardText(reward)}</span>${index < stamped ? `<em>印</em>` : ""}</button>`;
   }).join("");
   const loyalty = state.res.loyalty;
-  return `<h3>签到</h3>
+  return `<div class="dlg">
+    <img class="dlg-art" src="assets/portraits/portrait-lord.webp" alt="" loading="lazy" />
+    <div>
+    <h3>签到</h3>
     <p>连续 ${streak} 日。${signed ? "今日已签。" : `今日可领 ${rewardText(next)}。`}</p>
     <div class="dayrow">${days}</div>
     <p>民忠 ${loyalty}</p><div class="loyalty"><i style="width:${loyalty}%"></i></div>
@@ -869,7 +879,9 @@ function renderWelfare(state) {
       <button class="btn ghost" data-act="open" data-arg="office">官职俸禄</button>
       <button class="btn ghost" data-act="open" data-arg="market">粮商</button>
       <button class="btn ghost" data-act="levy-open">征收</button>
-    </div>`;
+    </div>
+    </div>
+  </div>`;
 }
 
 function renderShop(state, view) {
