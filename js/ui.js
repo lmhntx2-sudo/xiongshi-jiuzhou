@@ -123,12 +123,15 @@ function renderChrome(state, view, pub) {
       <button type="button" data-act="open" data-arg="market">粮商</button>
       <button type="button" data-act="mute">${state.settings?.mute ? "开声" : "静音"}</button>
     </div>` : "";
-  const advisor = !fighting && view.screen === "city" && !view.hideAdvisor ? `<div class="advisor">
-      <div class="advisor-ring">${portrait("lord", "portrait")}</div>
-      <div class="advisor-plaque"><p>${esc(advice)}</p></div>
-      <button type="button" class="plate-next" data-act="open" data-arg="quest">下一步</button>
-      <button type="button" class="plate-skip" data-act="skip-advisor" title="跳过"></button>
-    </div>` : "";
+  const advisor = !fighting && view.screen === "city" && !view.hideAdvisor && !view.modal ? `<aside class="koei">
+      <div class="koei-port">${portrait("lord", "portrait")}</div>
+      <div class="koei-field">
+        <p>${esc(advice)}</p>
+        <b class="koei-who">${esc(state.lord)}</b>
+        <button type="button" class="koei-more" data-act="open" data-arg="quest" aria-label="下一步"></button>
+        <button type="button" class="koei-skip" data-act="skip-advisor" aria-label="跳过"></button>
+      </div>
+    </aside>` : "";
   return `<header class="ironhud">
       <button type="button" class="thumb" data-act="build" data-arg="main">${portrait("lord", "portrait")}</button>
       <div class="lordline"><b>${esc(state.lord)}</b><span>${state.buildings.main}</span></div>
@@ -873,8 +876,8 @@ function renderWelfare(state) {
     <p>连续 ${streak} 日。${signed ? "今日已签。" : `今日可领 ${rewardText(next)}。`}</p>
     <div class="dayrow">${days}</div>
     <p>民忠 ${loyalty}</p><div class="loyalty"><i style="width:${loyalty}%"></i></div>
-    <h3>在线</h3><div class="otiles">${online}</div>
     <h3>功名</h3><div class="deeds">${deeds}</div>
+    <h3>在线</h3><div class="otiles">${online}</div>
     <div class="rowline">
       <button class="btn ghost" data-act="open" data-arg="office">官职俸禄</button>
       <button class="btn ghost" data-act="open" data-arg="market">粮商</button>
