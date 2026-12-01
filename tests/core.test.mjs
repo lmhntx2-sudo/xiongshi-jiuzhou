@@ -33,8 +33,8 @@ test("first battle is a short win with a big single-target skill", () => {
   assert.equal(game.result.win, true);
   const skills = game.result.events.filter((e) => e.skill === "擒贼擒王");
   assert.ok(skills.length >= 1);
-  const playerHits = game.result.events.filter((e) => e.actor === "赵林" && e.kind === "normal");
-  const enemyHits = game.result.events.filter((e) => e.actor === "黄巾卒" && e.kind === "normal");
+  const playerHits = game.result.events.filter((e) => e.actor === "赵霖" && e.kind === "normal");
+  const enemyHits = game.result.events.filter((e) => e.actor === "巾众" && e.kind === "normal");
   assert.ok(playerHits.some((e) => e.amount >= 35 && e.amount <= 60), JSON.stringify(playerHits));
   assert.ok(enemyHits.some((e) => e.amount >= 6 && e.amount <= 16), JSON.stringify(enemyHits));
   assert.ok(skills.some((e) => e.amount >= 280 && e.amount <= 380), JSON.stringify(skills));

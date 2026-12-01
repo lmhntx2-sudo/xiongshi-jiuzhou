@@ -21,14 +21,14 @@ import {
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function icon(kind) {
-  const common = `viewBox="0 0 32 32"`;
+  const common = `viewBox="0 0 32 32" fill="none" stroke="#1c140e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"`;
   const paths = {
-    gold: `<svg ${common}><circle cx="16" cy="16" r="13" fill="#8a5a12" stroke="#f3e0b0"/><circle cx="16" cy="16" r="8" fill="#e6c15a"/></svg>`,
-    silver: `<svg ${common}><circle cx="16" cy="16" r="13" fill="#4e555c" stroke="#f3e0b0"/><circle cx="16" cy="16" r="8" fill="#d5dde4"/></svg>`,
-    order: `<svg ${common}><rect x="7" y="5" width="18" height="22" rx="2" fill="#6a3b22" stroke="#f3e0b0"/><path d="M11 11h10M11 16h10M11 21h7" stroke="#f3e0b0"/></svg>`,
-    food: `<svg ${common}><path d="M16 27c-6-4-8-9-8-13 4 1 7 0 8-4 1 4 4 5 8 4 0 4-2 9-8 13z" fill="#c4a24a" stroke="#f3e0b0"/></svg>`,
-    merit: `<svg ${common}><circle cx="16" cy="16" r="12" fill="#7a221c" stroke="#f3e0b0"/><path d="M16 8l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z" fill="#f3e0b0"/></svg>`,
-    fame: `<svg ${common}><path d="M8 20l8-12 8 12" fill="#8a6a32" stroke="#f3e0b0"/><rect x="7" y="20" width="18" height="5" fill="#5c4120" stroke="#f3e0b0"/></svg>`,
+    gold: `<svg ${common}><circle cx="16" cy="16" r="10"/><circle cx="16" cy="16" r="4" stroke="#9c2a22"/></svg>`,
+    silver: `<svg ${common}><circle cx="16" cy="16" r="10"/><path d="M11 16h10"/></svg>`,
+    order: `<svg ${common}><path d="M9 6h14v20H9z"/><path d="M12 12h8M12 17h8M12 22h5"/></svg>`,
+    food: `<svg ${common}><path d="M16 26c-5-3.2-7-7.2-7-11 3.2.8 5.6 0 7-3.2 1.4 3.2 3.8 4 7 3.2 0 3.8-2 7.8-7 11z" fill="#a6844a" stroke="#1c140e"/></svg>`,
+    merit: `<svg ${common}><circle cx="16" cy="16" r="10"/><path d="M16 9l1.6 4h4.2l-3.4 2.5 1.3 4L16 17.2 12.3 19.5l1.3-4L10.2 13h4.2z" fill="#9c2a22" stroke="#1c140e"/></svg>`,
+    fame: `<svg ${common}><path d="M8 20l8-11 8 11"/><path d="M7 22h18"/></svg>`,
   };
   return paths[kind] || "";
 }
@@ -82,17 +82,18 @@ function renderTitle(state, view) {
 }
 
 function mark(kind) {
+  const pen = `viewBox="0 0 16 16" fill="none" stroke="#1c140e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"`;
   const svg = {
-    coin: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="#e2b34a" stroke="#7a4e12"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="#8a5a18"/></svg>`,
-    ingot: `<svg viewBox="0 0 16 16"><path d="M3 11 L5 6 H11 L13 11 Z" fill="#e6c15a" stroke="#7a5010"/></svg>`,
-    gift: `<svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="6" fill="#a33a32" stroke="#f0d2a0"/><path d="M8 7 V13 M3 9 H13 M6 7 C6 4 8 4 8 6 C8 4 10 4 10 7" fill="none" stroke="#f0d2a0"/></svg>`,
-    sack: `<svg viewBox="0 0 16 16"><path d="M6 3 H10 L11 6 C13 8 13 13 8 13 C3 13 3 8 5 6 Z" fill="#d9d0c0" stroke="#6a5a40"/></svg>`,
-    troop: `<svg viewBox="0 0 16 16"><circle cx="8" cy="4" r="2" fill="#9ec4e8"/><path d="M5 14 L6 7 H10 L11 14" fill="#2a4a88"/><path d="M11 5 H14 V8" stroke="#c4473a" stroke-width="1.4"/></svg>`,
-    star: `<svg viewBox="0 0 16 16"><path d="M8 2 L9.6 6.2 H14 L10.5 8.7 L11.8 13 L8 10.4 L4.2 13 L5.5 8.7 L2 6.2 H6.4 Z" fill="#d7c07a" stroke="#6a5018"/></svg>`,
-    pagoda: `<svg viewBox="0 0 16 16"><path d="M8 1 L12 5 H4 Z M3 7 H13 L12 9 H4 Z M4 10 H12 L11 13 H5 Z" fill="#6a8eb8" stroke="#d8e4f0"/></svg>`,
-    globe: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#2a4a38" stroke="#c8b888"/><path d="M2 8 H14 M8 2 C6 5 6 11 8 14 C10 11 10 5 8 2" fill="none" stroke="#8fbf9a"/></svg>`,
-    jar: `<svg viewBox="0 0 16 16"><path d="M6 2 H10 V4 C12 5 13 8 12 13 H4 C3 8 4 5 6 4 Z" fill="#6a4030" stroke="#e0c8a0"/></svg>`,
-    book: `<svg viewBox="0 0 16 16"><path d="M3 3 H8 V13 H3 Z M8 3 H13 V13 H8 Z" fill="#c8b070" stroke="#5a4018"/><path d="M8 3 V13" stroke="#5a4018"/></svg>`,
+    coin: `<svg ${pen}><circle cx="8" cy="8" r="5.2"/><circle cx="8" cy="8" r="2" stroke="#9c2a22"/></svg>`,
+    ingot: `<svg ${pen}><path d="M3.5 11.2 L5.2 6.2 H10.8 L12.5 11.2 Z" fill="#a6844a"/></svg>`,
+    gift: `<svg ${pen}><path d="M3.5 7.2 H12.5 V12.5 H3.5 Z"/><path d="M8 7.2 V12.5 M3.5 9.2 H12.5"/><path d="M6.2 7.2 C6.2 4.6 8 4.8 8 6.4 C8 4.8 9.8 4.6 9.8 7.2"/></svg>`,
+    sack: `<svg ${pen}><path d="M6.2 3.2 H9.8 L10.6 6.2 C12.2 7.6 12.4 11.6 8 12.6 C3.6 11.6 3.8 7.6 5.4 6.2 Z" fill="#e6d8c2"/></svg>`,
+    troop: `<svg ${pen}><circle cx="8" cy="4" r="1.6"/><path d="M5.4 13.2 L6.4 7.2 H9.6 L10.6 13.2"/><path d="M10.4 5.2 H13.2 V7.6" stroke="#9c2a22"/></svg>`,
+    star: `<svg ${pen}><path d="M8 2.2 L9.3 5.8 H13.2 L10.2 8 L11.3 11.8 L8 9.6 L4.7 11.8 L5.8 8 L2.8 5.8 H6.7 Z" fill="#a6844a"/></svg>`,
+    pagoda: `<svg ${pen}><path d="M8 1.6 L11.4 5 H4.6 Z"/><path d="M3.4 6.6 H12.6 L11.6 8.4 H4.4 Z"/><path d="M4.4 9.2 H11.6 L10.6 12.4 H5.4 Z"/></svg>`,
+    globe: `<svg ${pen}><circle cx="8" cy="8" r="5.2"/><path d="M2.8 8 H13.2"/><path d="M8 2.8 C6.4 5 6.4 11 8 13.2 C9.6 11 9.6 5 8 2.8"/></svg>`,
+    jar: `<svg ${pen}><path d="M6.2 2.4 H9.8 V4.2 C11.6 5.2 12.4 7.6 11.6 12.2 H4.4 C3.6 7.6 4.4 5.2 6.2 4.2 Z" fill="#e6d8c2"/></svg>`,
+    book: `<svg ${pen}><path d="M3.2 3.2 H8 V12.8 H3.2 Z"/><path d="M8 3.2 H12.8 V12.8 H8 Z"/></svg>`,
   };
   return `<i class="mark">${svg[kind] || ""}</i>`;
 }
