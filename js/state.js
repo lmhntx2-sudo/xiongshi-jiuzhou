@@ -9,7 +9,8 @@ import {
 import {
   DAILY_QUEST_LEVEL, LONG_TRAIN_GOLD, LOSS_LEVEL, ORDER_LOSS_LEVEL, QUEUE_SLOTS,
   REAL_MS_PER_GAME_MIN, REBIRTH_LEVEL, RUSH_COOLDOWN, TRAIN_LONG, TRAIN_SHORT, TRAIN_SLOTS,
-  clamp, clock, enhanceCost, enhanceLabel, fatigueMul, foodCap, grainPrice, itemPower, levyGoldChance,
+  clamp, clock, cityTax, enhanceCost, enhanceLabel, fatigueMul, foodCap, grainPrice, itemPower, levyGoldChance,
+  signReward, signRewardText,
   levyLimit, levySilver, magicRate, marketVolume, meritAfterLevelGap, orderCap,
   prestigeDecay, refillFood, rushCost, rushXp, seasonOf, silverCap, statCap,
   cultivateGain, techCost, trainXpPerMin, troopMax, upgradeCost, vassalCap,
@@ -129,6 +130,7 @@ export function revive(data) {
   }
   data.lastReal = Date.now();
   data.bank = 0;
+  refreshQuest(data);
   return data;
 }
 
@@ -541,7 +543,8 @@ export function cultivate(state, gid, stat, tier) {
   if (!["lead", "courage", "intel"].includes(stat)) return fail("没有这项属性");
   const names = { lead: "统", courage: "勇", intel: "智" };
   const gain = cultivateGain(tier);
-  const cap = statCap(g.level, tier === "strong" || tier === "supreme" ? tier : "steady");
+  const baseStat = GENERAL[g.id]?.[stat] || 0;
+  const cap = statCap(g.level, tier === "strong" || tier === "supreme" ? tier : "steady", baseStat);
   if (g[stat] >= cap) return fail(`${names[stat]}已达此法上限 ${cap}`);
   const real = Math.min(gain, cap - g[stat]);
   if (tier === "strong") {
@@ -821,6 +824,60 @@ function makeNpc(who, level, pos, hp) {
   };
 }
 
+const SEAT_ORDER = [5, 4, 6, 8, 7, 9, 1, 3, 2];
+
+function seatRecruit(state, gid) {
+  const cap = deployCap(state.forms[state.formation.id] || 0, state.res.prestige);
+  const slots = { ...state.formation.slots };
+  const taken = new Set(Object.keys(slots).map((key) => Number(key)));
+  const name = gName(gid);
+  if (Object.keys(slots).length >= cap) {
+    news(state, `${name} 归降。默认阵已满，可到校场替换`);
+    return;
+  }
+  const pos = SEAT_ORDER.find((p) => !taken.has(p));
+  if (pos == null) {
+    news(state, `${name} 归降`);
+    return;
+  }
+  slots[pos] = gid;
+  state.formation.slots = slots;
+  state.formation.armed = true;
+  news(state, `${name} 归降，已编入默认阵`);
+}
+
+export function roadBlock(state, node) {
+  const names = (node?.req || [])
+    .filter((id) => !state.cleared[id])
+    .map((id) => NODE[id]?.name)
+    .filter(Boolean);
+  if (!names.length) return "";
+  return `前路未清，须先击败${names.join("、")}`;
+}
+
+export function winterReason(state, kind) {
+  const season = seasonOf(state.abs);
+  if (season.pvp) return "";
+  const c = clock(state.abs);
+  const when = `${c.year}年冬 ${String(c.hh).padStart(2, "0")}:${String(c.mm).padStart(2, "0")}，下一次交春在 05:00`;
+  const lines = {
+    war: `${when}。冬季不能国战，大军不出塞。`,
+    rank: `${when}。冬季不能竞技，校场封冻。`,
+    lord: `${when}。冬季不能攻打地区城池，寒冬封路。`,
+    farm: `${when}。冬季不能夺田，农田已经停产。`,
+    mine: `${when}。冬季不能新占银矿，已占的矿只按八成出银。`,
+    vassal: `${when}。冬季不能征服，寒冬封路。`,
+  };
+  return lines[kind] || `${when}。冬季不能夺田、夺矿或征服。`;
+}
+
+export function questCopy(state) {
+  const q = MAIN_QUESTS[state.quest?.index];
+  if (!q) return { title: "城中无事", line: "主线已经走完。先把城池料理妥当。" };
+  if (state.quest.ready) return { title: `可交付 · ${q.title}`, line: `「${q.title}」已经完成，可以交付。` };
+  return { title: q.title, line: q.hint || q.title };
+}
+
 function squad(state) {
   if (!state.formation.armed) return { error: "请先在校场布阵，并设为默认" };
   const units = [];
@@ -899,7 +956,8 @@ function fightUnits(state, enemies, title, tag) {
 export function campaignFight(state, nodeId) {
   const node = NODE[nodeId];
   if (!node || node.kind === "locked") return fail("此处尚不可攻");
-  if (node.req.some((id) => !state.cleared[id])) return fail("前路未清");
+  const road = roadBlock(state, node);
+  if (road) return fail(road);
   if (node.kind === "elite" && (state.eliteUses[node.id] || 0) >= (node.eliteLimit || 3)) {
     return fail("本轮精英可攻击次数已尽");
   }
@@ -929,7 +987,7 @@ export function campaignFight(state, nodeId) {
     ng.troops = maxTroops(state, ng);
     state.generals.push(ng);
     recruited = ng.id;
-    news(state, `${GENERAL[ng.id].name} 归降`);
+    seatRecruit(state, ng.id);
   }
   const got = fought.win ? giveReward(state, reward) : [];
   state.result = {
@@ -965,6 +1023,8 @@ function simpleBattle(state, title, enemyId, level, tag) {
 }
 
 export function conquerMine(state, id) {
+  const locked = winterReason(state, "mine");
+  if (locked) return fail(locked);
   const mine = MINES.find((m) => m.id === id);
   if (!mine) return fail("没有这座矿");
   if (state.buildings.main < mine.needMain) return fail(`主城 ${mine.needMain} 级可争夺`);
@@ -990,6 +1050,8 @@ export function abandonMine(state, id) {
 }
 
 export function conquerFarm(state, id) {
+  const locked = winterReason(state, "farm");
+  if (locked) return fail(locked);
   const farm = NPC_FARMS.find((f) => f.id === id);
   if (!farm) return fail("没有这块田");
   if (state.buildings.main < farm.needMain) return fail(`主城 ${farm.needMain} 级可争夺`);
@@ -1052,6 +1114,8 @@ export function dismissResult(state) {
 }
 
 export function subdueVassal(state, id) {
+  const locked = winterReason(state, "vassal");
+  if (locked) return fail(locked);
   const v = VASSALS.find((x) => x.id === id);
   if (!v) return fail("没有此人");
   if (state.vassals[id]) return fail("已是属臣");
@@ -1347,6 +1411,7 @@ function advance(state, notes) {
   state.abs += 1;
   const c = clock(state.abs);
   if (c.dayIndex !== state.dayKey) onDay(state);
+  if (c.mm === 0) gainSilver(state, cityTax(state.buildings.main));
   if (c.clockMin === 0) {
     state.market.used = 0;
     notes.push("市场交易量已刷新");
@@ -1472,7 +1537,9 @@ export function setTruce(state) {
 export function attackLord(state, id) {
   const lord = lordState(state, id);
   if (!lord) return fail("没有这座城");
-  if (lord.color === "white") return fail("白名受保护，不能攻打");
+  if (lord.color === "white") return fail("白名受保护：这是新立或休整中的城，不能攻打，也不会扣军令。");
+  const locked = winterReason(state, "lord");
+  if (locked) return fail(locked);
   if (state.nation && lord.nation === state.nation) return fail("不能攻打本国城池");
   if (allied(state, state.nation, lord.nation)) return fail("盟国之间不能互攻");
   if (state.abs < (state.truceUntil || 0)) {
@@ -1506,6 +1573,8 @@ function allied(state, a, b) {
 }
 
 export function nationWar(state, target) {
+  const locked = winterReason(state, "war");
+  if (locked) return fail(locked);
   if (!state.nation) return fail("先选定国家");
   if (!NATIONS.some((n) => n.id === target)) return fail("没有这个国家");
   if (target === state.nation) return fail("不能向本国开战");
@@ -1547,7 +1616,7 @@ export function hunt(state, gid, field) {
   const stats = ["lead", "courage", "intel"];
   const rng = mulberry32(hashStr(`hunt:${gid}:${field}:${state.abs}:${used}`));
   const stat = stats[Math.floor(rng() * 3)];
-  const limit = statCap(g.level, near ? "steady" : "strong");
+  const limit = statCap(g.level, near ? "steady" : "strong", GENERAL[g.id]?.[stat] || 0);
   const names = { lead: "统", courage: "勇", intel: "智" };
   if (g[stat] >= limit) {
     news(state, `${GENERAL[g.id].name} 的${names[stat]}已到猎场上限`);
@@ -1595,19 +1664,24 @@ export function inspireCorps(state, mode) {
   } else if (state.res.merit < 20) return fail("军功鼓舞需要 20 军功");
   else state.res.merit -= 20;
   const chance = Math.max(0.25, 0.85 - (state.inspire || 0) * 0.12);
+  const spent = mode === "gold" ? "2 金" : "20 军功";
   const rng = mulberry32(hashStr(`ins:${state.abs}:${state.inspire}`));
   if (rng() < chance) {
     state.inspire += 1;
-    news(state, `鼓舞成功，攻防加成 ${state.inspire}`);
-    return ok({ okBoost: true });
+    const text = `鼓舞成功，消耗${spent}。军团战伤害 +${state.inspire * 4}%（${state.inspire}/5）`;
+    news(state, text);
+    return ok({ text, okBoost: true });
   }
-  news(state, "鼓舞失败");
-  return ok({ okBoost: false });
+  const text = `鼓舞失败，${spent}已消耗。加成仍是 ${state.inspire || 0}/5，军团战伤害 +${(state.inspire || 0) * 4}%`;
+  news(state, text);
+  return ok({ text, okBoost: false });
 }
 
 export function corpsWar(state) {
   if (!state.corps) return fail("尚未创立军团");
-  state.battleBuff = 1 + (state.inspire || 0) * 0.04;
+  const inspireBonus = (state.inspire || 0) * 0.04;
+  const badgeBonus = Math.max(0, (state.corps.badge || 1) - 1) * 0.03;
+  state.battleBuff = (1 + inspireBonus) * (1 + badgeBonus);
   const enemies = [
     makeNpc("bandit", 8 + state.corps.level, 2),
     makeNpc("huangjin_zu", 7 + state.corps.level, 1),
@@ -1636,8 +1710,10 @@ export function upgradeBadge(state) {
   if (state.res.gold < cost) return fail(`升级军徽需要 ${cost} 金`);
   state.res.gold -= cost;
   state.corps.badge += 1;
-  news(state, `军徽升至 ${state.corps.badge}`);
-  return ok();
+  const extra = (state.corps.badge - 1) * 3;
+  const text = `军徽升至 ${state.corps.badge} 级，花费 ${cost} 金。军团战伤害额外 +${extra}%`;
+  news(state, text);
+  return ok({ text });
 }
 
 export function tick(state, now) {
@@ -1650,12 +1726,83 @@ export function tick(state, now) {
   const steps = Math.min(whole, 60000);
   state.bank -= whole;
   if (whole > steps) notes.push("离线过久，只结算了最近一段时日");
+  const questBefore = `${state.quest?.index}:${state.quest?.ready}`;
   for (let i = 0; i < steps; i++) advance(state, notes);
+  refreshQuest(state);
+  const questAfter = `${state.quest?.index}:${state.quest?.ready}`;
+  if (questAfter !== questBefore) notes.push(state.quest.ready ? "任务可以交付" : "接到新的任务");
   return { notes };
 }
 
 export function currentQuest(state) {
   return MAIN_QUESTS[state.quest.index] || null;
+}
+
+export function claimSign(state) {
+  if (state.daily.signed) return fail(`今日已签到，领过${state.daily.signText || "本日奖励"}`);
+  const reward = signReward(clock(state.abs).dayIndex);
+  const text = signRewardText(reward);
+  giveReward(state, reward);
+  state.daily.signed = true;
+  state.daily.signText = text;
+  news(state, `签到，${text}`);
+  return ok({ text, reward });
+}
+
+export function describeForm(state, id) {
+  const def = FORMATION[id];
+  if (!def) return fail("没有这个阵法");
+  const level = state.forms[id] || 0;
+  const strategy = state.buildings.strategy || 0;
+  const shangshu = state.buildings.shangshu || 0;
+  if (def.unlock > 0 && strategy < def.unlock) return fail(`军机处 ${def.unlock} 级后研习`);
+  const cap = def.unlock > 0 ? strategy : Math.max(strategy, shangshu);
+  if (level >= cap) return fail("已达当前可研习上限");
+  if (level >= 10) return fail("阵法已满级");
+  const cost = techCost({ merit: 14, silver: 80, minutes: 8 }, level);
+  return ok({
+    title: "研习确认",
+    detail: `${def.name} 升至 ${level + 1} 级。花费军功 ${cost.merit}、银 ${cost.silver}，约 ${cost.minutes} 分。确认后才扣资源。`,
+  });
+}
+
+export function describeTech(state, id) {
+  const tech = TECHS.find((t) => t.id === id);
+  if (!tech || state.techs[id] === undefined) return fail("没有这项科技");
+  const level = state.techs[id] || 0;
+  const cap = tech.group === "civ" ? (state.buildings.shangshu || 0) : (state.buildings.strategy || 0);
+  if (tech.group === "mil" && (state.buildings.strategy || 0) < 1) return fail("军机处未开启");
+  if (level >= cap) return fail(`不能超过${tech.group === "civ" ? "尚书台" : "军机处"}等级`);
+  const cost = techCost(tech, level);
+  return ok({
+    title: "研习确认",
+    detail: `${tech.name} 升至 ${level + 1} 级。花费军功 ${cost.merit}、银 ${cost.silver}，约 ${cost.minutes} 分。确认后才扣资源。`,
+  });
+}
+
+export function describeEnhance(state, uid) {
+  const item = itemOf(state, uid);
+  if (!item) return fail("没有这件装备");
+  const tpl = ITEM[item.tpl];
+  const cost = enhanceCost(tpl.price, QUALITY[tpl.quality].mul, item.enhance);
+  const rate = state.buildings.main <= 10 ? 1 : magicRate(state.abs, state.magicBoostUntil);
+  return ok({
+    title: "强化确认",
+    detail: `${tpl.name}（${enhanceLabel(item.enhance)}）再强化一档。花费银 ${cost}，成功率 ${Math.round(rate * 100)}%。失败不销毁；强化到 6 级以上失败会掉 1 级。`,
+  });
+}
+
+export function describeTrade(state, dir, qty, black) {
+  const n = Math.floor(Number(qty));
+  if (!Number.isFinite(n) || n <= 0) return fail("数量无效");
+  const price = grainPrice(state.abs);
+  const unit = dir === "buy" && black ? price * 2 : price;
+  const silver = dir === "buy" ? Math.ceil(n * unit) : Math.floor(n * unit);
+  const verb = dir === "buy" ? (black ? "黑市投机买入" : "投机买入") : "投机卖出";
+  return ok({
+    title: "投机确认",
+    detail: `${verb} ${n} 粮，单价 ${unit.toFixed(2)}。${dir === "buy" ? `花费银 ${silver}` : `可得银约 ${silver}`}。确认后才成交。`,
+  });
 }
 
 export function reminders(state) {
@@ -1676,8 +1823,12 @@ export function publicView(state) {
   const c = clock(state.abs);
   return {
     clockText: `${c.year}年${["春", "夏", "秋", "冬"][c.season]}`,
+    seasonName: ["春", "夏", "秋", "冬"][c.season],
+    dayNo: c.dayIndex + 1,
     time: clockLabelSafe(state.abs),
     season: c.season,
+    tax: cityTax(state.buildings.main),
+    winter: c.season === 3,
     orderCap: orderCap(state.buildings.main, c.season),
     orderIn: 60 - Math.floor(state.frac?.orders || 0),
     freeCampaign: state.freeCampaign || 0,
