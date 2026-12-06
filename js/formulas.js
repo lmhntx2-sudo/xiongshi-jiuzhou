@@ -1,26 +1,33 @@
 /**
- * All tunable numbers for 雄視九州.
- * Time base: 1 real second = 1 game minute (60×), so a session can see
- * training, construction and a season change. Offline time catches up
- * from the saved timestamp. See docs/DESIGN.md.
+ * Published structure lives in docs/ORIGINAL-RULES.md.
+ * Numbers that guides do not pin down live in js/tuning.js.
+ * Time base: 1 real second = 1 game minute. See docs/DESIGN.md.
  */
+
+import {
+  ATTR_CAP, ATTR_PER_POINT, BUILD_CD_SCALE, CAMPAIGN_CD_ADD, CD_CAP, CD_CLEAR_PER_GOLD,
+  CRIT_NORMAL, CRIT_TACTIC, FORM_LEVEL_BONUS, LEVY_CD_ADD, MERIT_OVER_FLOOR, MERIT_OVER_STEP,
+  MERIT_UNDER_CAP, MERIT_UNDER_STEP, MORALE_ATK_PER, MORALE_DEF_PER, MORALE_CAST, MORALE_GAIN,
+  REBIRTH_BASE, REBIRTH_STEP, RUSH_CD_ADD, STAR_PER_LEVEL, fatigueMul as tuningFatigue,
+} from "./tuning.js";
+
+export {
+  CD_CAP, CD_CLEAR_PER_GOLD, CRIT_NORMAL, CRIT_TACTIC, MORALE_CAST, MORALE_GAIN, STAR_PER_LEVEL,
+};
 
 export const REAL_MS_PER_GAME_MIN = 1000;
 export const DAY = 1440;
 export const RESET_HOUR = 5;
-export const QUEUE_SLOTS = 3;
 export const TRAIN_SLOTS = 3;
-export const RUSH_COOLDOWN = 10;
 export const TRAIN_SHORT = 20;
 export const TRAIN_LONG = 24 * 60;
 export const LONG_TRAIN_GOLD = 5;
 export const BATTLE_ROUNDS = 20;
-export const MORALE_GAIN = 25;
-export const MORALE_CAST = 100;
+/** 15 级及以下自动补兵，与「15 级前（含 15 级）不用征兵」一致。 */
 export const LOSS_LEVEL = 16;
 export const ORDER_LOSS_LEVEL = 35;
 export const DAILY_QUEST_LEVEL = 40;
-export const REBIRTH_LEVEL = 51;
+export const REBIRTH_LEVEL = REBIRTH_BASE;
 
 export const SEASONS = [
   { id: "spring", name: "春", taxBonus: 0, farm: 1, train: 1, pvp: true, orderCap: 1, note: "军令上限 +1" },
@@ -46,7 +53,7 @@ export const COMBAT = {
 
 export const COUNTER = {
   cavalry: { spear: 0.78, archer: 1.2, shield: 0.88 },
-  spear: { cavalry: 1.28, infantry: 1.05, archer: 0.9 },
+  spear: { cavalry: 1.5, infantry: 1.05, archer: 0.9 },
   archer: { infantry: 1.18, spear: 1.12, shield: 0.72, cavalry: 0.86 },
   shield: { archer: 1.22, cavalry: 0.92 },
   infantry: { archer: 0.9, spear: 0.92, cavalry: 0.95 },
@@ -247,8 +254,94 @@ export function techCost(def, level) {
 }
 
 export function fatigueMul(doneToday) {
-  if (doneToday < 8) return 1;
-  return 1 + (doneToday - 7) * 0.1;
+  return tuningFatigue(doneToday);
+}
+
+/** Minutes added to a cooldown bank. `baseMinutes` is the building/tech cost curve. */
+export function addedCooldown(kind, baseMinutes, doneToday = 0) {
+  const fatigue = kind === "levy" || kind === "rush" ? 1 : fatigueMul(doneToday);
+  let raw = 1;
+  if (kind === "campaign") raw = CAMPAIGN_CD_ADD;
+  else if (kind === "levy") raw = LEVY_CD_ADD;
+  else if (kind === "rush") raw = RUSH_CD_ADD;
+  else raw = Math.max(1, Math.round((baseMinutes || 1) * BUILD_CD_SCALE));
+  return Math.max(1, Math.ceil(raw * fatigue));
+}
+
+export function rebirthNeed(reborn = 0) {
+  return REBIRTH_BASE + Math.max(0, reborn) * REBIRTH_STEP;
+}
+
+export function troopStar(level = 1, rebirthStar = 0) {
+  return (rebirthStar || 0) + Math.max(0, level - 1) * STAR_PER_LEVEL;
+}
+
+/**
+ * Community damage formula (巴哈姆特转载的傲世堂帖).
+ * Troop bases, mechanic extras, and a few missing skill coefficients are estimates.
+ */
+export function communityDamage({
+  kind = "normal",
+  att,
+  def,
+  skillMul = 1,
+  crit = false,
+  swing = 1,
+  skipRemnant = false,
+}) {
+  const tech = att.tech || {};
+  const dtech = def.tech || {};
+  const gear = att.gear || {};
+  const dgear = def.gear || {};
+  const tp = att.troop || {};
+  const dp = def.troop || {};
+  const star = att.star || 0;
+  const dstar = def.star || 0;
+  let base;
+  let statDiff;
+  if (kind === "tactic") {
+    base = (tech.chongfeng || 0) * 25 - (dtech.liedui || 0) * 18
+      + star * 25 - dstar * 18
+      + (gear.horse || 0) - (dgear.cloak || 0)
+      + (tp.tAtk || 0) - (dp.tDef || 0);
+    base = Math.max((att.level || 1) * 6, base);
+    statDiff = (att.courage || 0) - (def.courage || 0);
+  } else if (kind === "scheme") {
+    base = (tech.gongcheng || 0) * 12 - (dtech.zhencha || 0) * 8
+      + star * 10 - dstar * 10
+      + (gear.book || 0)
+      + (tp.sAtk || 0) - (dp.sDef || 0);
+    base = Math.max((att.level || 1) * 5, base);
+    statDiff = (att.intel || 0) - (def.intel || 0);
+  } else {
+    base = (tech.bingqi || 0) * 10 - (dtech.kaijia || 0) * 7
+      + star * 10 - dstar * 7
+      + (gear.weapon || 0) - (dgear.armor || 0)
+      + (tp.atk || 0) - (dp.def || 0);
+    base = Math.max((att.level || 1) * 2, base);
+    statDiff = (att.lead || 0) - (def.lead || 0);
+  }
+  const attr = 1 + clamp(statDiff, -ATTR_CAP, ATTR_CAP) * ATTR_PER_POINT;
+  const counter = counterOf(att.klass, def.klass);
+  const coef = Math.max(0.35, (tp.atkCoef ?? 1) - (dp.defCoef ?? 0));
+  const atkM = att.morale || 0;
+  const defM = def.morale || 0;
+  const defMor = Math.max(0.2, 1 - defM * MORALE_DEF_PER);
+  let morale = defMor;
+  if (kind === "tactic") morale = (1 + (atkM - 100) * MORALE_ATK_PER) * defMor;
+  else if (kind === "normal" && atkM >= 100) morale = (1 + (atkM - 100) * MORALE_ATK_PER) * defMor;
+  const formStatus = 1 + (att.formStatus || 0) - (def.formStatus || 0);
+  const lost = 1 - ((att.hp ?? att.maxHp ?? 1) / Math.max(1, att.maxHp || 1));
+  const remnant = skipRemnant ? 1 : (1 - lost / 2);
+  let dmg = base * attr * counter * coef * skillMul * morale * Math.max(0.2, formStatus) * remnant;
+  dmg *= att.outgoing || 1;
+  dmg *= def.takenMul ?? 1;
+  dmg *= swing;
+  if (crit && kind === "normal") dmg *= CRIT_NORMAL;
+  if (crit && kind === "tactic") dmg *= CRIT_TACTIC;
+  if ((def.iron || 0) > 0 && kind !== "scheme") dmg = 1;
+  dmg *= 1 - (def.form?.defense || 0);
+  return Math.max(1, Math.round(dmg));
 }
 
 export function itemPower(base, qualityMul, enhance) {
@@ -282,8 +375,15 @@ export function prestigeDecay(prestige) {
 }
 
 export function meritAfterLevelGap(base, mainLevel, nodeLevel) {
-  const diff = Math.max(0, mainLevel - nodeLevel);
-  return Math.max(1, Math.round(base * Math.max(0.2, 1 - diff * 0.06)));
+  const gap = (nodeLevel || 0) - (mainLevel || 0);
+  let mul = 1;
+  if (gap > 0) mul = Math.min(MERIT_UNDER_CAP, 1 + gap * MERIT_UNDER_STEP);
+  else if (gap < 0) mul = Math.max(MERIT_OVER_FLOOR, 1 + gap * MERIT_OVER_STEP);
+  return Math.max(1, Math.round(base * mul));
+}
+
+export function formDamageBonus(level) {
+  return Math.max(0, level || 0) * FORM_LEVEL_BONUS;
 }
 
 export function refillFood(missing, mainLevel) {

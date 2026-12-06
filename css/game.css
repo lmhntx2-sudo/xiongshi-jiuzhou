@@ -966,7 +966,24 @@ html, body { background: #3a4030; color: #f4f0e4; }
 .lordline { width: 72px; padding-top: 2px; }
 .lordline b { display: block; color: #e6c56a; font-size: 14px; letter-spacing: 0.04em; text-shadow: 0 1px 0 #000; }
 .lordline span { display: block; color: #f4efe4; font-size: 16px; font-weight: 700; text-shadow: 0 1px 0 #000; }
+.hudcol { display: flex; flex-direction: column; gap: 3px; }
 .strips { display: flex; flex-wrap: wrap; gap: 4px 6px; width: 430px; }
+.cdbars { display: flex; gap: 4px; pointer-events: auto; }
+.cdbar {
+  width: 78px;
+  padding: 1px 4px 2px;
+  border: 1px solid #5a534c;
+  background: linear-gradient(#2a2622, #141210);
+  color: #f3ead8;
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: left;
+}
+.cdbar span { display: flex; justify-content: space-between; }
+.cdbar i { display: block; height: 4px; margin-top: 2px; background: #3a2a18; }
+.cdbar i b { display: block; height: 100%; width: 0; background: #d7b56a; }
+.cdbar.hot { color: #e07a68; border-color: #a05040; }
+.cdbar.hot i b { background: #e07a68; }
 .iron {
   display: inline-flex;
   align-items: center;
