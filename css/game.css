@@ -984,6 +984,9 @@ html, body { background: #3a4030; color: #f4f0e4; }
 .cdbar i b { display: block; height: 100%; width: 0; background: #d7b56a; }
 .cdbar.hot { color: #e07a68; border-color: #a05040; }
 .cdbar.hot i b { background: #e07a68; }
+.trainerlist { display: flex; flex-direction: column; gap: 4px; }
+.trainerlist .rowline { justify-content: flex-start; gap: 8px; }
+.trainerlist .rowline span { color: var(--muted); }
 .iron {
   display: inline-flex;
   align-items: center;
@@ -1208,7 +1211,7 @@ html, body { background: #3a4030; color: #f4f0e4; }
   box-shadow: inset 0 1px 0 #c8b898, inset 0 -2px 2px #000;
   color: #f3e6c8;
 }
-.titleboard .starters { grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: left; }
+.titleboard .starters { grid-template-columns: repeat(4, minmax(0, 1fr)); text-align: left; }
 .board .reminders { top: 92px; color: #b6f27a; }
 .board .reminders button { color: #b6f27a; }
 @media (max-height: 520px) {

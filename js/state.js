@@ -1,10 +1,10 @@
-import { hashStr, mulberry32 } from "./rng.js";
+import { hashStr, mulberry32, rollInt } from "./rng.js";
 import { simulate } from "./battle.js";
 import {
   AI_LORDS, BUILDING, BUILDINGS, CARAVAN_CITIES, COLOR_DOWN, COLOR_PRESTIGE, FACTION_REWARDS,
   FACTIONS, FORMATION, FORMATIONS, GENERAL, ITEM, ITEMS, LEGION_MATES, LEVY_EVENTS, MALL,
   MAIN_QUESTS, MINES, NATIONS, NODE, NODES, NPC_FARMS, PLOTS, QUALITY, RANKS, REGION, REGIONS,
-  SLOTS, TECHS, VASSALS, featuredItem, nextRank, rankOf, rollDailies,
+  SLOTS, TECHS, TRAINER, TRAINERS, VASSALS, featuredItem, nextRank, rankOf, rollDailies,
 } from "./data.js";
 import {
   CD_CAP, DAILY_QUEST_LEVEL, LONG_TRAIN_GOLD, LOSS_LEVEL, ORDER_LOSS_LEVEL,
@@ -15,7 +15,7 @@ import {
   seasonOf, silverCap, statCap, cultivateGain, techCost, trainXpPerMin, troopMax, troopStar,
   upgradeCost, vassalCap, xpNeed, deployCap, farmHour, growStat,
 } from "./formulas.js";
-import { CAMPAIGN_LOCK_WINDOWS, CD_CLEAR_PER_GOLD, SECRETARY, TROOP_PER_LEVEL, TROOP_POWER } from "./tuning.js";
+import { CAMPAIGN_LOCK_WINDOWS, CD_CLEAR_PER_GOLD, SECRETARY, SOUL_MAX, SOUL_MIN, TROOP_PER_LEVEL, TROOP_POWER } from "./tuning.js";
 
 const SAVE_VERSION = 2;
 
@@ -79,7 +79,7 @@ export function createGame({ name = "测君", generalId = "zhaolin" } = {}) {
     battleNonce: 0,
     lord: name.trim().slice(0, 8) || "测君",
     mainGeneral: generalId,
-    res: { gold: 40, silver: 3200, orders: 6, food: 600, merit: 140, prestige: 0, loyalty: 80, jade: 0 },
+    res: { gold: 40, silver: 3200, orders: 6, food: 600, merit: 140, prestige: 0, loyalty: 80, jade: 0, soul: 0, tokens: 0 },
     region: "pingyuan",
     prosperity: 100,
     investReady: 0,
@@ -89,6 +89,7 @@ export function createGame({ name = "测君", generalId = "zhaolin" } = {}) {
     forms: { yulin: 1, changshe: 0, fengshi: 0, yanyue: 0, zhuixing: 0, bagua: 0, qixing: 0, yanxing: 0 },
     formation: { id: "yulin", slots: { 2: generalId }, armed: true },
     offers: {},
+    trainers: {},
     secretary: 0,
     generals: [g],
     items: {},
@@ -136,6 +137,9 @@ export function revive(data) {
     err.code = "reset";
     throw err;
   }
+  data.res.soul = data.res.soul || 0;
+  data.res.tokens = data.res.tokens || 0;
+  data.trainers = data.trainers || {};
   data.lastReal = Date.now();
   data.bank = 0;
   refreshQuest(data);
@@ -468,7 +472,7 @@ export function levy(state, mode = "normal") {
     silver = Math.floor(silver * 1.6);
     state.res.loyalty = clamp(state.res.loyalty - 5, 0, 100);
   }
-  const rng = mulberry32(hashStr(`levy:${state.dayKey}:${state.daily.levy}:${state.abs}`));
+  const rng = mulberry32(hashStr(`levy:${state.dayKey}:${state.stats.levy}:${state.abs}`));
   const gold = rng() < levyGoldChance(state.buildings.mint || 0) ? 10 : 0;
   if (rng() < 0.35) {
     const event = LEVY_EVENTS[Math.floor(rng() * LEVY_EVENTS.length)];
@@ -502,7 +506,7 @@ export function resolveLevy(state, choiceIndex) {
   const food = (choice.food || 0) + Math.floor((choice.foodPer || 0) * main);
   const merit = (choice.merit || 0) + Math.floor((choice.meritPer || 0) * main);
   const prestige = (choice.prestige || 0) + Math.floor((choice.prestigePer || 0) * main);
-  const silverDelta = Math.floor((choice.silverPer || 0) * main);
+  const silverDelta = (choice.silver || 0) + Math.floor((choice.silverPer || 0) * main);
   if (gold && state.res.gold + gold < 0) return fail("金币不足");
   if (food && state.res.food + food < 0) return fail("粮食不足");
   if (silverDelta < 0 && state.res.silver + silverDelta < 0) return fail("银币不足");
@@ -551,22 +555,105 @@ export function stopTrain(state, gid) {
   return ok();
 }
 
+function activeTrainers(state) {
+  return TRAINERS.filter((row) => (state.trainers?.[row.id] || 0) > 0 && row.id !== "zhangxingcai");
+}
+
+function consumeTrainers(state) {
+  for (const row of activeTrainers(state)) {
+    state.trainers[row.id] = Math.max(0, state.trainers[row.id] - 1);
+  }
+}
+
+export function openTrainer(state, id, pay = "soul") {
+  const row = TRAINER[id];
+  if (!row) return fail("没有这位训练师");
+  if ((state.buildings.main || 1) < row.need) return fail(`主城 ${row.need} 级后可请${row.name}`);
+  if ((state.trainers?.[id] || 0) > 0) return fail(`${row.name}还有 ${state.trainers[id]} 次没用完`);
+  state.trainers = state.trainers || {};
+  if (pay === "gold") {
+    if (state.res.gold < row.gold) return fail(`金币开启需要 ${row.gold} 金`);
+    state.res.gold -= row.gold;
+  } else {
+    let cost = row.soul;
+    const xing = state.trainers.zhangxingcai || 0;
+    if (id !== "zhangxingcai" && xing > 0) cost = Math.max(1, Math.floor(cost * 0.9));
+    if ((state.res.soul || 0) < cost) return fail(`需要 ${cost} 武魂`);
+    state.res.soul -= cost;
+    if (id !== "zhangxingcai" && xing > 0) state.trainers.zhangxingcai = xing - 1;
+  }
+  state.trainers[id] = row.uses;
+  news(state, `${row.name}入驻校场，可用 ${row.uses} 次`);
+  return ok({ text: `${row.name}已开启`, uses: row.uses });
+}
+
+function oneRush(state, g, baseXp, rng, payMerit) {
+  const rows = activeTrainers(state);
+  let xp = baseXp;
+  let xpBonus = 0;
+  let critChance = 0;
+  let critMult = 1.5;
+  let soulBonus = 0;
+  let soulDouble = 0;
+  let tokenChance = 0;
+  let tokenCount = 0;
+  let cdCut = 0;
+  let doubleChance = 0;
+  for (const row of rows) {
+    xpBonus += row.xp || 0;
+    critChance += row.critChance || 0;
+    if (row.critMult) critMult = Math.max(critMult, row.critMult);
+    soulBonus += row.soulBonus || 0;
+    soulDouble = Math.max(soulDouble, row.soulDouble || 0);
+    if ((row.tokenChance || 0) > tokenChance) {
+      tokenChance = row.tokenChance;
+      tokenCount = row.token || 0;
+    }
+    cdCut += row.cdCut || 0;
+    doubleChance = Math.max(doubleChance, row.doubleChance || 0);
+  }
+  xp = Math.floor(xp * (1 + xpBonus));
+  const crit = critChance > 0 && rng() < Math.min(0.85, critChance);
+  if (crit) xp = Math.floor(xp * critMult);
+  const ups = grantXp(state, g, xp);
+  let soul = rollInt(rng, SOUL_MIN, SOUL_MAX);
+  soul = Math.floor(soul * (1 + soulBonus));
+  if (soulDouble > 0 && rng() < soulDouble) soul *= 2;
+  state.res.soul = (state.res.soul || 0) + soul;
+  let tokens = 0;
+  if (tokenCount && rng() < tokenChance) {
+    tokens = tokenCount;
+    state.res.tokens = (state.res.tokens || 0) + tokens;
+  }
+  consumeTrainers(state);
+  return { xp, ups, soul, tokens, crit, cdCut, doubleChance, payMerit };
+}
+
 export function rush(state, gid) {
   const g = findGeneral(state, gid);
   if (!g) return fail("没有这位武将");
   if (bankFull(state, "rush")) return fail("突飞冷却已满，请等待或花费金币消除");
   const drill = state.buildings.drill || 1;
   const cost = rushCost(drill);
-  const xp = rushXp(drill, state.buildings.drill2 || 0);
-  if (state.res.merit < cost) return fail(`军功不足（需要 ${cost}）`);
-  state.res.merit -= cost;
-  const ups = grantXp(state, g, xp);
-  const add = addedCooldown("rush");
+  const baseXp = rushXp(drill, state.buildings.drill2 || 0);
+  const useToken = (state.res.tokens || 0) > 0;
+  if (!useToken && state.res.merit < cost) return fail(`军功不足（需要 ${cost}）`);
+  if (useToken) state.res.tokens -= 1;
+  else state.res.merit -= cost;
+  const rng = mulberry32(hashStr(`rush:${gid}:${state.abs}:${state.stats.trains}`));
+  const first = oneRush(state, g, baseXp, rng, !useToken);
+  let extra = null;
+  if (first.doubleChance > 0 && rng() < first.doubleChance) {
+    extra = oneRush(state, g, baseXp, rng, false);
+  }
+  const add = Math.max(0, addedCooldown("rush") - first.cdCut);
   state.cd.rush = cdLeft(state, "rush") + add;
   state.stats.trains += 1;
-  news(state, `${GENERAL[g.id].name} 突飞猛进，经验 +${xp}${ups ? `，升至 ${g.level} 级` : ""}，冷却 +${add} 分`);
+  const xp = first.xp + (extra?.xp || 0);
+  const ups = grantXp(state, g, 0);
+  news(state, `${GENERAL[g.id].name} 突飞猛进，经验 +${xp}，武魂 +${first.soul + (extra?.soul || 0)}${ups ? `，升至 ${g.level} 级` : ""}`);
   refreshQuest(state);
-  return ok({ xp, ups });
+  return ok({ xp: first.xp, ups: first.ups, soul: first.soul + (extra?.soul || 0), extra: extra?.xp || 0 });
 }
 
 export function cultivate(state, gid, stat, tier) {

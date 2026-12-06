@@ -1,4 +1,8 @@
 import { hashStr } from "./rng.js";
+import {
+  LEVY_UNSPECIFIED, TRAINER_CRIT_CHANCE, TRAINER_CRIT_MULT, TRAINER_DOUBLE_RUSH,
+  TRAINER_SOUL_BONUS, TRAINER_SOUL_DOUBLE, TRAINER_TOKEN_CHANCE, TRAINER_XP,
+} from "./tuning.js";
 
 export const SLOTS = [
   { id: "weapon", name: "武器", stat: "普通攻击" },
@@ -93,11 +97,13 @@ function g(row) {
 
 export const GENERALS = [
   g({ id: "zhaolin", name: "赵林", troop: "黄金骑", klass: "cavalry", skill: "qinzei", lead: 52, courage: 80, intel: 48, role: "tactic", traits: { dodge: 0.08, block: 0.08, crit: 0.1 }, brief: "综合能力强", art: "zhaolin", starter: true }),
-  g({ id: "qiantao", name: "钱涛", troop: "战弓骑", klass: "cavalry", skill: "tiechong", lead: 47, courage: 66, intel: 74, role: "tactic", traits: { crit: 0.18 }, brief: "擅长暴击", art: "qiantao", starter: true }),
+  g({ id: "qiantao", name: "钱涛", troop: "战弓骑", klass: "cavalry", skill: "tiechong", lead: 47, courage: 59, intel: 74, role: "tactic", traits: { crit: 0.18 }, brief: "擅长暴击", art: "qiantao", starter: true }),
   g({ id: "suncheng", name: "孙成", troop: "烈火掷矛", klass: "spear", skill: "houjiao", lead: 74, courage: 57, intel: 49, role: "tactic", traits: { crit: 0.16 }, brief: "高暴击", art: "suncheng", starter: true }),
   g({ id: "lili", name: "李立", troop: "铁锤重步", klass: "infantry", skill: "miji", lead: 76, courage: 50, intel: 54, role: "tactic", traits: { block: 0.12 }, brief: "伤害高", art: "lili", starter: true }),
   g({ id: "zhouyue", name: "周月", troop: "踏雪轻步", klass: "infantry", skill: "xingye", lead: 79, courage: 49, intel: 52, role: "tactic", traits: { dodge: 0.18, block: 0.1 }, brief: "机动性高", art: "zhouyue", starter: true }),
   g({ id: "wuna", name: "吴娜", troop: "烈火骑", klass: "cavalry", skill: "shengdong", lead: 43, courage: 77, intel: 60, role: "tactic", traits: { dodge: 0.1, crit: 0.08 }, brief: "机动与伤害并重", art: "wuna", starter: true }),
+  g({ id: "zhengbing", name: "郑冰", troop: "飘雪长弓", klass: "archer", skill: "shimian", lead: 52, courage: 57, intel: 71, role: "tactic", traits: { block: 0.16 }, brief: "擅长抵挡", art: "zhengbing", starter: true }),
+  g({ id: "wangxin", name: "王馨", troop: "战象", klass: "infantry", skill: "quanmian", lead: 63, courage: 45, intel: 72, role: "tactic", traits: { block: 0.22 }, brief: "擅长抵挡", art: "wangxin", starter: true }),
   g({ id: "zhangliang", name: "张梁", troop: "刀兵", klass: "infantry", skill: "quanmian", lead: 68, courage: 50, intel: 49, role: "tactic", silver: 500, traits: { crit: 0.06 }, brief: "伤害高", art: "rebel" }),
   g({ id: "zhangbao", name: "张宝", troop: "投矛兵", klass: "spear", skill: "xingye", lead: 43, courage: 69, intel: 63, role: "tactic", silver: 800, traits: { crit: 0.08 }, brief: "伤害高", art: "zhangbao" }),
   g({ id: "zhangjiao", name: "张角", troop: "游击骑", klass: "cavalry", skill: "shimian", lead: 63, courage: 42, intel: 81, role: "tactic", silver: 1000, traits: { dodge: 0.16 }, brief: "机动性高", art: "zhangjiao" }),
@@ -562,85 +568,112 @@ export const MAIN_QUESTS = [
   { id: "jingxiang", title: "迁都洛阳", hint: "扫平黄巾，包括张角，再迁往洛阳。", reward: { silver: 800, merit: 100, prestige: 200, gear: "cloak_blue" } },
 ];
 
-function levyEvent(id, text, choices) {
-  return { id, text, choices };
+function levyLabel(name, effect) {
+  const bits = [];
+  if (effect.loyalty) bits.push(`民忠${effect.loyalty > 0 ? "+" : ""}${effect.loyalty}`);
+  if (effect.gold) bits.push(`金${effect.gold > 0 ? "+" : ""}${effect.gold}`);
+  if (effect.silver) bits.push(`银${effect.silver > 0 ? "+" : ""}${effect.silver}`);
+  if (effect.silverPer) bits.push(`银${effect.silverPer > 0 ? "+" : ""}${effect.silverPer}×主城`);
+  if (effect.prestige) bits.push(`威望+${effect.prestige}`);
+  if (effect.prestigePer) bits.push(`威望+${effect.prestigePer}×主城`);
+  if (effect.levy) bits.push(effect.levy < 0 ? `征收次数+${-effect.levy}` : `征收次数-${effect.levy}`);
+  if (effect.levyCd) bits.push(`征收冷却${effect.levyCd}`);
+  if (effect.silverMul) bits.push(`本次银×${effect.silverMul}`);
+  return `${name}${bits.length ? `（${bits.join("，")}）` : ""}`;
 }
 
-/** A playable set of the original's level-scaled 征收 events. Effects that scale use `per`. */
+function levyEvent(id, title, choices) {
+  return {
+    id,
+    text: title,
+    choices: choices.map(([name, effect]) => ({ label: levyLabel(name, effect), ...effect })),
+  };
+}
+
+const U = LEVY_UNSPECIFIED;
+
+/** Level-scaled 征收 events from the 傲世堂 / 37.com answer tables. */
 export const LEVY_EVENTS = [
-  levyEvent("famine", "灾民聚在城门求赈。", [
-    { label: "开仓赈济（粮按主城扣，民忠 +4）", foodPer: -40, loyalty: 4, prestige: 2 },
-    { label: "闭门（民忠 -4）", loyalty: -4 },
-  ]),
-  levyEvent("rich", "富户愿为这一次征收加捐。", [
-    { label: "收捐（本次银币 +30%，民忠 -1）", silverMul: 1.3, loyalty: -1 },
-    { label: "婉拒（民忠 +2）", loyalty: 2 },
-  ]),
-  levyEvent("deserter", "巡夜抓到逃兵。", [
-    { label: "编入行伍（军功随主城）", meritPer: 6 },
-    { label: "释放（民忠 +3）", loyalty: 3 },
-  ]),
-  levyEvent("omen", "市井传言有祥瑞。", [
-    { label: "祭告（威望随主城，金 -1）", prestigePer: 2, gold: -1 },
-    { label: "置之不理" },
-  ]),
-  levyEvent("bandit", "乡间有小股盗匪。", [
-    { label: "出兵（军功随主城，民忠 +1）", meritPer: 4, loyalty: 1 },
-    { label: "不管（民忠 -2）", loyalty: -2 },
-  ]),
-  levyEvent("merchant", "行商请求减税换取金币。", [
-    { label: "减税（本次银币 -20%，金 +2）", silverMul: 0.8, gold: 2 },
-    { label: "照常征收（民忠 -1）", loyalty: -1 },
-  ]),
-  levyEvent("school", "学宫请主公题字。", [
-    { label: "题字（威望随主城）", prestigePer: 3 },
-    { label: "推说军务", },
-  ]),
-  levyEvent("flood", "河水漫过田埂。", [
-    { label: "发粮堵口（粮按主城，民忠 +5）", foodPer: -30, loyalty: 5 },
-    { label: "听天由命（民忠 -5）", loyalty: -5 },
-  ]),
-  levyEvent("wedding", "城中大户办喜事。", [
-    { label: "致贺（银按主城，威望 +4）", silverPer: -20, prestige: 4 },
-    { label: "不扰民（民忠 +1）", loyalty: 1 },
-  ]),
-  levyEvent("extra", "里正说今天还能再征一次。", [
-    { label: "再征一次（征收次数 -1，等于退回一次）", levy: -1, loyalty: -1 },
-    { label: "到此为止（民忠 +1）", loyalty: 1 },
-  ]),
-  levyEvent("cd", "账房请示，要不要把征收的歇息缩短。", [
-    { label: "催办（征收冷却 -8 分，民忠 -2）", levyCd: -8, loyalty: -2 },
-    { label: "让民户歇一歇（民忠 +2）", loyalty: 2 },
-  ]),
-  levyEvent("goldfind", "库吏在税银里翻出零碎金子。", [
-    { label: "入账（金 +1）", gold: 1 },
-    { label: "分给里正（民忠 +2）", loyalty: 2 },
-  ]),
-  levyEvent("rumor", "有人散布主公苛税的话。", [
-    { label: "辟谣（威望随主城，民忠 +1）", prestigePer: 2, loyalty: 1 },
-    { label: "不理会（民忠 -2）", loyalty: -2 },
-  ]),
-  levyEvent("granary", "粮商愿用粮食换这一次的宽限。", [
-    { label: "换粮（粮随主城，本次银币减半）", foodPer: 25, silverMul: 0.5 },
-    { label: "只要银币" },
-  ]),
-  levyEvent("veteran", "老兵请领安家银。", [
-    { label: "发给（银随主城，军功 +8）", silverPer: -15, merit: 8 },
-    { label: "记在军功上（军功随主城）", meritPer: 5 },
-  ]),
-  levyEvent("festival", "城中赛神。", [
-    { label: "出资（银随主城，民忠 +4，威望 +3）", silverPer: -18, loyalty: 4, prestige: 3 },
-    { label: "只去看一看（民忠 +1）", loyalty: 1 },
-  ]),
-  levyEvent("spy", "抓住一名探子。", [
-    { label: "审讯（威望 +6，军功 +6）", prestige: 6, merit: 6 },
-    { label: "逐出城外（民忠 +1）", loyalty: 1 },
-  ]),
-  levyEvent("double", "今年收成好，里正建议加重这一次。", [
-    { label: "加重（本次银币 +50%，民忠 -3）", silverMul: 1.5, loyalty: -3 },
-    { label: "维持常例（民忠 +1）", loyalty: 1 },
-  ]),
+  levyEvent("bafeng", "八风暴袭", [["以民为本，赈灾安民", { loyalty: 7 }], ["国威为重，押解充军", { prestigePer: 10, levyCd: -10 }]]),
+  levyEvent("yuanyang", "棒打鸳鸯", [["秉公执法，差人劝阻", { loyalty: 8 }], ["大局为重，私下调停", { silverPer: 30 }]]),
+  levyEvent("buxiao", "不肖子孙", [["恣心所欲，当街暴打", { loyalty: 4 }], ["秉公执法，戒律学堂", { loyalty: 5 }]]),
+  levyEvent("cunnan", "村南一霸", [["秉公执法，差人捉拿", { loyalty: 5 }], ["事必躬亲，带队出征", { loyalty: 7 }]]),
+  levyEvent("zaimin", "敌国灾民", [["以民为本，安抚收容", { loyalty: 4 }], ["国威为重，差人掠夺", { silverPer: 25 }]]),
+  levyEvent("ditao", "敌国逃兵", [["国威为重，就地正法", { prestigePer: 4 }], ["大局为重，招安收编", { silverPer: 25 }]]),
+  levyEvent("diluan", "敌国乱民", [["国威为重，临阵诛杀", { silverPer: 3 }], ["以民为本，招安收编", { loyalty: 8 }]]),
+  levyEvent("dishang", "敌国伤兵", [["以民为本，安顿救治", { loyalty: 7 }], ["国威为重，就地正法", { prestigePer: 4 }]]),
+  levyEvent("diniu", "地牛翻身", [["以民为本，赈灾安民", { loyalty: 8 }], ["大局为重，远道求援", { silverPer: 30 }]]),
+  levyEvent("duyan", "独眼石人", [["国威为重，差人夺取", { prestigePer: 3 }], ["以民为本，堂宣明理", { loyalty: 7 }]]),
+  levyEvent("eba", "恶霸事件", [["升堂传唤", { prestige: 89 }], ["私下调停", { loyalty: U.bullyPeace }]]),
+  levyEvent("fengyu", "风雨飘摇", [["以民为本，征民修葺", { loyalty: 5 }], ["事必躬亲，拆掉重建", { loyalty: 8, silverPer: -20 }]]),
+  levyEvent("citang", "风雨祠堂", [["事必躬亲，修堂祭祖", { loyalty: 7, gold: 7 }], ["公务缠身，征民修葺", { prestigePer: 7 }]]),
+  levyEvent("feihuang", "飞蝗泛滥", [["事必躬亲，食蝗励民", { loyalty: 5, prestigePer: 1, silverPer: 10 }], ["以民为本，设坛祭天", { loyalty: 7 }]]),
+  levyEvent("fengshou", "丰收之年", [["正常税负", { levy: -1 }], ["加收税负", { silverPer: U.harvestExtra }]]),
+  levyEvent("guanmin", "官民同庆", [["以民为本，开仓放粮", { loyalty: 8 }], ["恣心所欲，开怀畅饮", { loyalty: 5, levyCd: -10 }]]),
+  levyEvent("guer", "孤儿寡母", [["事必躬亲，躬身询问", { loyalty: 7 }], ["公务缠身，差人安抚", { prestigePer: 3 }]]),
+  levyEvent("huangshan", "荒山沃土", [["事必躬亲，迁寨耕田", { loyalty: 5, levy: -1 }], ["公务缠身，征民开荒", { levy: 1, silverPer: 20 }]]),
+  levyEvent("huangjun", "黄巾军事件", [["身先士卒", { prestige: 180 }], ["招安收编", { loyalty: 5, silver: 1800 }]]),
+  levyEvent("huanglai", "黄巾来犯", [["事必躬亲，身先士卒", { loyalty: 7 }], ["以民为本，招安收编", { loyalty: 5, silverPer: 25 }]]),
+  levyEvent("huangtao", "黄巾逃兵", [["国威为重，就地正法", { prestigePer: 4 }], ["以民为本，招安收编", { loyalty: 5 }]]),
+  levyEvent("heiyi", "黑衣刺客", [["国威为重，诛其九族", { prestigePer: 7, silverPer: 7 }], ["以民为本，减免税赋", { loyalty: 8 }]]),
+  levyEvent("hedi", "河堤缺口", [["以民为本，赈灾安民", { loyalty: 5 }], ["国威为重，押解充军", { silverPer: 35 }]]),
+  levyEvent("huxiao", "虎啸山林", [["事必躬亲，身先士卒", { loyalty: 5 }], ["公务缠身，征民打虎", { prestigePer: 3 }]]),
+  levyEvent("jiangyang", "江洋大盗", [["公务缠身，差人捕捉", { prestigePer: 5 }], ["事必躬亲，身先士卒", { loyalty: 5 }]]),
+  levyEvent("jingshui", "井水犯浑", [["以民为本，召集民众", { loyalty: 5, gold: 5 }], ["恣心所欲，提水澄清", { loyalty: 8 }]]),
+  levyEvent("jinzhi", "金枝醉打", [["秉公执法，上前劝阻", { loyalty: 5 }], ["大局为重，私下调停", { gold: 10 }]]),
+  levyEvent("taobing", "路遇逃兵", [["以民为本，押回大营", { loyalty: 8 }], ["国威为重，就地正法", { silverPer: 15 }]]),
+  levyEvent("jimin", "路遇饥民", [["以民为本，赈灾放粮", { loyalty: 4 }], ["大局为重，驱往他方", { silverPer: 10 }]]),
+  levyEvent("majun", "路遇马钧", [["恣心所欲，盛情款待", { silver: -600, levy: -1 }], ["礼贤下士，挽留录用", { prestigePer: 2, gold: 10 }]]),
+  levyEvent("fengjie", "路遇凤姐", [["礼贤下士，貌相清奇", { prestigePer: 1 }], ["恣心所欲，实话实说", { levy: -1 }]]),
+  levyEvent("zuoci", "路遇左慈", [["礼贤下士，下马问安", { prestigePer: 7, silverPer: 30, levy: -1 }], ["国威为重，挽留录用", { levy: -1, levyCd: -30, gold: 5 }]]),
+  levyEvent("liuyue", "六月飞雪", [["以民为本，微服私访", { loyalty: 8 }], ["国威为重，设坛祭天", { prestigePer: 3 }]]),
+  levyEvent("mengmian", "蒙面人", [["秉公执法，公堂审问", { loyalty: 7 }], ["恣心所欲，暗地跟踪", { gold: 5 }]]),
+  levyEvent("meiying", "魅影妖姬", [["秉公执法，严刑审问", { loyalty: 7 }], ["恣心所欲，法外开恩", { gold: 5 }]]),
+  levyEvent("nining", "泥泞古道", [["以民为本，艰难跋涉", { loyalty: 8 }], ["国威为重，率民休整", { prestigePer: 1 }]]),
+  levyEvent("nvfei", "女飞贼", [["严刑审问", { loyalty: 6, prestigePer: 2 }], ["法外开恩", { loyalty: U.thiefMercy }]]),
+  levyEvent("qingguan", "清官服", [["礼贤下士，下马接受", { prestigePer: 3 }], ["恣心所欲，当众穿戴", { loyalty: 7 }]]),
+  levyEvent("qiangqiang", "强抢民女", [["秉公执法，押上公堂", { loyalty: 4 }], ["大局为重，差人劝阻", { silverPer: 20 }]]),
+  levyEvent("qihang", "欺行霸市", [["秉公执法，升堂传呼", { loyalty: 4 }], ["大局为重，私下调停", { silverPer: 25 }]]),
+  levyEvent("shanzei", "山贼来袭", [["事必躬亲，身先士卒", { loyalty: 7 }], ["公务缠身，派兵镇压", { prestigePer: 3 }]]),
+  levyEvent("shanbeng", "山崩地裂", [["国威为重，率民迁安", { prestigePer: 3 }], ["以民为本，开仓放粮", { loyalty: 7, silverPer: -20 }]]),
+  levyEvent("shuoshu", "硕鼠硕鼠", [["公务缠身，差人灭鼠", { prestigePer: 4 }], ["事必躬亲，抓猫治鼠", { loyalty: 5, silverPer: 5 }]]),
+  levyEvent("shichen", "使臣进献", [["礼贤下士，宅内宴请", { prestigePer: 2 }], ["大局为重，公堂静候", { silverPer: 35 }]]),
+  levyEvent("tiekou", "铁口仙翁", [["大局为重，暗中处理", { gold: 3 }], ["秉公执法，公堂审问", { loyalty: 5, silverPer: 10 }]]),
+  levyEvent("taobing2", "逃兵事件", [["押回营中", { loyalty: 7 }], ["就地正法", { prestigePer: U.deserterExecute }]]),
+  levyEvent("tianlei", "天雷地火", [["事必躬亲，率人救火", { loyalty: 7 }], ["公务缠身，呼民自救", { silverPer: 10 }]]),
+  levyEvent("taifeng", "台风暴袭", [["赈灾安民", { loyalty: 6 }], ["押解充军", { silver: 870, levyCd: -10 }]]),
+  levyEvent("wenyi", "瘟疫泛滥", [["以民为本，求医问药", { loyalty: 6 }], ["大局为重，隔离疫民", { silverPer: 30 }]]),
+  levyEvent("wushang", "吾国伤兵", [["以民为本，安顿救治", { loyalty: 5 }], ["大局为重，遣散回家", { silverPer: 15 }]]),
+  levyEvent("wuxian", "乌梢追风", [["恣心所欲，捉来泡酒", { silverPer: 15 }], ["事必躬亲，挥刀斩蛇", { loyalty: 7 }]]),
+  levyEvent("wugu", "五谷丰登", [["以民为本，正常税负", { loyalty: 4, prestigePer: 5, levy: -1 }], ["恣心所欲，加收税负", { silverPer: 35 }]]),
+  levyEvent("qiyu", "为民祈雨", [["大局为重，言说明理", { loyalty: 4, prestigePer: 2, silverPer: 15 }], ["事必躬亲，设坛祈雨", { loyalty: 7 }]]),
+  levyEvent("xiyu", "西域番僧", [["恣心所欲，驱散民众", { levyCd: -10 }], ["礼贤下士，旁列静听", { gold: 3 }]]),
+  levyEvent("laishi", "西域来使", [["礼贤下士，宅内宴请", { loyalty: 5 }], ["国威为重，公堂静候", { prestigePer: 3 }]]),
+  levyEvent("yueyu", "越狱事件", [["同流合污", { gold: 1 }], ["依法严办", { loyalty: U.jailLaw }]]),
+  levyEvent("zhuangding", "抓壮丁", [["国威为重，放任不管", { prestigePer: 5, levyCd: -30 }], ["以民为本，呵斥阻止", { loyalty: 7 }]]),
+  levyEvent("zhenqin", "珍禽异兽", [["上山围捕", { prestigePer: 7, silverPer: 40 }], ["以民为本，放归山林", { gold: 10, loyalty: 4, levy: -1 }]]),
 ];
+
+/** Trainer costs and unlock levels are from the public 武魂 table. Effect sizes come from js/tuning.js. */
+export const TRAINERS = [
+  { id: "luzhi", name: "卢植", need: 20, soul: 400, gold: 40, uses: 100, xp: TRAINER_XP.small, brief: "训练经验小幅增加" },
+  { id: "zhengxuan", name: "郑玄", need: 40, soul: 1000, gold: 100, uses: 100, xp: TRAINER_XP.large, brief: "训练经验大幅增加" },
+  { id: "simahui", name: "司马徽", need: 20, soul: 400, gold: 40, uses: 100, critChance: TRAINER_CRIT_CHANCE.small, brief: "小概率经验暴击" },
+  { id: "huangchengyan", name: "黄承彦", need: 40, soul: 800, gold: 80, uses: 100, critChance: TRAINER_CRIT_CHANCE.large, brief: "大概率经验暴击" },
+  { id: "pangdegong", name: "庞德公", need: 50, soul: 1000, gold: 100, uses: 100, critMult: TRAINER_CRIT_MULT.small, brief: "暴击倍率小幅提高" },
+  { id: "zuoci", name: "左慈", need: 60, soul: 2400, gold: 240, uses: 100, critMult: TRAINER_CRIT_MULT.large, brief: "暴击倍率大幅提高" },
+  { id: "nanhua", name: "南华老仙", need: 50, soul: 400, gold: 40, uses: 100, cdCut: 2, brief: "突飞冷却减少 2 分" },
+  { id: "yuji", name: "于吉", need: 60, soul: 600, gold: 60, uses: 100, cdCut: 2, brief: "突飞冷却减少 2 分" },
+  { id: "huangyueying", name: "黄月英", need: 20, soul: 800, gold: 80, uses: 100, token: 1, tokenChance: TRAINER_TOKEN_CHANCE.small, brief: "小概率返还突飞令" },
+  { id: "wuguotai", name: "吴国太", need: 40, soul: 1600, gold: 160, uses: 100, token: 1, tokenChance: TRAINER_TOKEN_CHANCE.large, brief: "大概率返还突飞令" },
+  { id: "zhangchunhua", name: "张春华", need: 50, soul: 1600, gold: 160, uses: 100, token: 2, tokenChance: TRAINER_TOKEN_CHANCE.pair, brief: "约有概率返还两枚突飞令" },
+  { id: "zhenmi", name: "甄宓", need: 60, soul: 1000, gold: 100, uses: 100, doubleChance: TRAINER_DOUBLE_RUSH, brief: "有概率再突飞一次" },
+  { id: "mayunlu", name: "马云禄", need: 20, soul: 50, gold: 5, uses: 100, soulBonus: TRAINER_SOUL_BONUS.small, brief: "武魂所得 +10%" },
+  { id: "guanfeng", name: "关凤", need: 50, soul: 150, gold: 15, uses: 100, soulBonus: TRAINER_SOUL_BONUS.large, brief: "武魂所得 +20%" },
+  { id: "lvlingqi", name: "吕玲绮", need: 40, soul: 200, gold: 20, uses: 100, soulDouble: TRAINER_SOUL_DOUBLE, brief: "有概率武魂翻倍" },
+  { id: "zhangxingcai", name: "张星彩", need: 60, soul: 400, gold: 40, uses: 16, discount: 0.1, brief: "开启他人的武魂花费 -10%" },
+];
+export const TRAINER = Object.fromEntries(TRAINERS.map((row) => [row.id, row]));
 
 export const DAILY_TYPES = [
   { type: "campaign", name: "征战" },

@@ -5,7 +5,7 @@ import {
   claimDaily, claimFaction, claimMain, claimSalary, claimSecretary, clearCooldown, conquerFarm, conquerMine, corpsWar, createGame,
   cultivate, delegate, hunt, inspireCorps, nationWar, postChat, setTruce, upgradeBadge,
   describeEnhance, describeForm, describeTech, describeTrade, dismissResult, dropFarm, enchantItem, enhanceItem, enqueueBuild, enqueueForm, enqueueTech,
-  equip, foundCorps, harvestCorps, investCity, levy, pickForm, place, raiseCorps,
+  equip, foundCorps, harvestCorps, investCity, levy, openTrainer, pickForm, place, raiseCorps,
   raiseCorpsTech, rebirth, refillTroops, releaseVassal, relocate, resolveLevy, revive,
   recruitGeneral, rush, sell, sendCaravan, startWeave, stopTrain, subdueVassal, takePlot, tick, tradeFood,
   train,   unequip, upgradeSecretary, volunteers,
@@ -193,6 +193,7 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "train") res = train(state, arg, arg2);
   else if (name === "stop-train") res = stopTrain(state, arg);
   else if (name === "rush") res = rush(state, arg);
+  else if (name === "trainer") res = openTrainer(state, arg, arg2 || "soul");
   else if (name === "cult") res = cultivate(state, arg, arg2, arg3);
   else if (name === "rebirth") res = rebirth(state, arg);
   else if (name === "equip") res = equip(state, arg, arg2);

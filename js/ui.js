@@ -1,7 +1,7 @@
 import {
   AI_LORDS, BUILDINGS, CARAVAN_CITIES, CHAT_SEED, FACTIONS, FORMATIONS, GENERAL, GENERALS, ITEM, ITEMS, MALL, NATIONS,
   LEVY_EVENTS, MAIN_QUESTS, MINES, NODES, NPC_FARMS, PLOTS, QUALITY, RANKS, REGIONS,
-  SKILLS, SLOTS, VASSALS, nextRank, portraitSrc, rankOf, rowOf,
+  SKILLS, SLOTS, TRAINERS, VASSALS, nextRank, portraitSrc, rankOf, rowOf,
 } from "./data.js";
 import {
   CD_CAP, clock, deployCap, enhanceCost, enhanceLabel, farmHour, foodCap, formatNum, grainPrice,
@@ -618,7 +618,7 @@ function renderTrain(state, view) {
     const on = g.id === (view.gid || state.mainGeneral);
     const xpCap = xpNeed(g.level);
     const pct = Math.min(100, Math.round((g.xp / xpCap) * 100));
-    const rushLeft = Math.max(0, g.rushReady - state.abs);
+    const rushLeft = Math.max(0, state.cd?.rush || 0);
     const status = g.train ? `训练 ${Math.max(0, g.train.until - state.abs)} 分` : "空闲";
     return `<article class="genrow ${on ? "on" : ""}">
       <button type="button" class="card" data-act="gid" data-arg="${g.id}">${portrait(d.art, "portrait sm")}<span><b>${esc(d.name)}</b> Lv.${g.level}${g.id === state.mainGeneral ? " ★" : ""}<br>${esc(d.troop)} · ${esc(status)}<br>经验 ${Math.floor(g.xp)}/${xpCap}</span></button>
@@ -632,8 +632,16 @@ function renderTrain(state, view) {
     </article>`;
   }).join("");
   const drill = state.buildings.drill || 1;
+  const trainers = TRAINERS.map((row) => {
+    const left = state.trainers?.[row.id] || 0;
+    const open = state.buildings.main >= row.need;
+    return `<div class="rowline"><b>${esc(row.name)}</b><span>${esc(row.brief)} · ${row.need}级${left ? ` · 剩 ${left} 次` : ""}</span>
+      ${left ? "" : `<button type="button" class="btn ghost" data-act="trainer" data-arg="${row.id}" data-arg2="soul" ${open ? "" : "disabled"}>武魂 ${row.soul}</button><button type="button" class="btn ghost" data-act="trainer" data-arg="${row.id}" data-arg2="gold" ${open ? "" : "disabled"}>金 ${row.gold}</button>`}
+    </div>`;
+  }).join("");
   return `<div class="genlist">${rows}</div>
-    <p class="muted">20 分免费，按 100% 记经验。24 时花费 5 金，按 150%。突飞猛进看校场：经验 ${rushXp(drill, state.buildings.drill2 || 0)}，军功 ${rushCost(drill)}。等级不能超过主城。</p>`;
+    <p class="muted">20 分免费，按 100% 记经验。24 时花费 5 金，按 150%。突飞经验 ${rushXp(drill, state.buildings.drill2 || 0)}，军功 ${rushCost(drill)}，或用 1 枚突飞令。武魂 ${state.res.soul || 0}，突飞令 ${state.res.tokens || 0}。每次突飞得 10 到 20 武魂。</p>
+    <h3>训练师</h3><div class="trainerlist">${trainers}</div>`;
 }
 
 function renderEquip(state, g, d) {

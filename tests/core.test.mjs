@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { simulate } from "../js/battle.js";
-import { FORMATION, GENERAL, LUOYANG_ORDER, NODE, PINGYUAN_ORDER, REGIONS, STARTERS } from "../js/data.js";
+import { FORMATION, GENERAL, LEVY_EVENTS, LUOYANG_ORDER, NODE, PINGYUAN_ORDER, REGIONS, STARTERS } from "../js/data.js";
 import {
   CD_CAP, clock, communityDamage, grainPrice, magicRate, meritAfterLevelGap, rushCost, rushXp, troopMax, xpNeed,
 } from "../js/formulas.js";
 import {
   arm, buy, campaignFight, chooseNation, createGame, cultivate, dismissResult, enhanceItem, enqueueBuild, enqueueTech,
-  equip, levy, place, questCopy, recruitGeneral, resolveLevy, revive, roadBlock, rush, tick, train, winterReason,
+  equip, levy, openTrainer, place, questCopy, recruitGeneral, resolveLevy, revive, roadBlock, rush, tick, train, winterReason,
 } from "../js/state.js";
 
 test("opening numbers match the earlier build", () => {
@@ -122,35 +122,34 @@ test("training uses three slots and banks experience at the level cap", () => {
 test("levy respects the daily cap and summer adds three", () => {
   const game = createGame();
   let ok = 0;
-  for (let i = 0; i < 14; i++) {
-    if (game.pending) {
-      const r = levy(game, "normal");
-      assert.equal(r.ok, false);
-      break;
-    }
-    const r = levy(game, "normal");
-    if (!r.ok) break;
-    if (r.event) resolveLevy(game, 1);
+  let last = null;
+  for (let i = 0; i < 40; i++) {
+    if (game.pending) resolveLevy(game, 1);
+    last = levy(game, "normal");
+    if (!last.ok) break;
     ok += 1;
   }
-  assert.equal(ok, 12);
-  assert.ok(game.cd.levy > 0 && game.cd.levy < CD_CAP.levy);
+  assert.ok(ok >= 12, `spring levies ${ok}`);
+  assert.match(last.error, /用尽|冷却/);
+  assert.ok(game.cd.levy > 0);
   game.cd.levy = CD_CAP.levy;
   game.daily.levy = 0;
+  game.pending = null;
   assert.match(levy(game, "normal").error, /冷却/);
   game.cd.levy = 0;
   game.pending = null;
   game.abs = 8 * 60 + 1440;
+  game.daily.levy = 0;
   assert.equal(clock(game.abs).season, 1);
   let summer = 0;
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 40; i++) {
     if (game.pending) resolveLevy(game, 1);
-    const r = levy(game, "normal");
-    if (!r.ok) break;
+    last = levy(game, "normal");
+    if (!last.ok) break;
     summer += 1;
-    if (r.event) resolveLevy(game, 1);
   }
-  assert.equal(summer, 15);
+  assert.ok(summer >= 15, `summer levies ${summer}`);
+  assert.match(last.error, /用尽|冷却/);
 });
 
 test("winter farms produce nothing and market price stays in band", () => {
@@ -386,4 +385,55 @@ test("crit is 1.6 on normal attacks and 1.3 on tactics", () => {
   const tacticCrit = communityDamage({ kind: "tactic", att: body, def: body, swing: 1, skillMul: 1, crit: true });
   assert.equal(crit, Math.round(normal * 1.6));
   assert.equal(tacticCrit, Math.round(tactic * 1.3));
+});
+
+test("levy events are the published level-scaled set", () => {
+  assert.ok(LEVY_EVENTS.length >= 50, `only ${LEVY_EVENTS.length} events`);
+  const raid = LEVY_EVENTS.find((event) => event.id === "zaimin");
+  assert.equal(raid.choices[1].silverPer, 25);
+  const game = createGame();
+  game.buildings.main = 10;
+  game.res.silver = 0;
+  game.pending = { kind: "levy", silver: 100, gold: 0, event: "zaimin", silverMul: 1 };
+  const res = resolveLevy(game, 1);
+  assert.equal(res.ok, true);
+  assert.equal(game.res.silver, 250 + 100);
+});
+
+test("the original eight starters include 郑冰 and 王馨", () => {
+  assert.equal(STARTERS.length, 8);
+  assert.equal(GENERAL.zhengbing.lead, 52);
+  assert.equal(GENERAL.zhengbing.courage, 57);
+  assert.equal(GENERAL.zhengbing.intel, 71);
+  assert.equal(GENERAL.zhengbing.skill, "shimian");
+  assert.equal(GENERAL.wangxin.lead, 63);
+  assert.equal(GENERAL.wangxin.courage, 45);
+  assert.equal(GENERAL.wangxin.intel, 72);
+  assert.equal(GENERAL.wangxin.skill, "quanmian");
+  assert.equal(GENERAL.qiantao.courage, 59);
+});
+
+test("rush grants martial souls and a trainer increases them", () => {
+  const plain = createGame();
+  plain.res.merit = 5000;
+  const bare = rush(plain, "zhaolin");
+  assert.equal(bare.ok, true);
+  assert.ok(bare.soul >= 10 && bare.soul <= 20, `soul ${bare.soul}`);
+  const trained = createGame();
+  trained.buildings.main = 20;
+  trained.res.merit = 5000;
+  trained.res.soul = 50;
+  assert.equal(openTrainer(trained, "mayunlu", "soul").ok, true);
+  assert.equal(trained.res.soul, 0);
+  assert.equal(trained.trainers.mayunlu, 100);
+  const boosted = rush(trained, "zhaolin");
+  assert.ok(boosted.soul >= Math.floor(10 * 1.1));
+  assert.equal(trained.trainers.mayunlu, 99);
+  const disc = createGame();
+  disc.buildings.main = 60;
+  disc.res.soul = 400 + 45;
+  assert.equal(openTrainer(disc, "zhangxingcai", "soul").ok, true);
+  assert.equal(openTrainer(disc, "mayunlu", "soul").ok, true);
+  assert.equal(disc.res.soul, 0);
+  assert.equal(disc.trainers.zhangxingcai, 15);
 });

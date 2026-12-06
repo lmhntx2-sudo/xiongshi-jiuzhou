@@ -153,3 +153,31 @@ export const SECRETARY = [
  * ESTIMATE: +10,000 prestige per star after the 500,000 title.
  */
 export const DUDU_STAR_STEP = 10000;
+
+/** Sourced: each rush grants 10–20 武魂, unrelated to level. */
+export const SOUL_MIN = 10;
+export const SOUL_MAX = 20;
+
+/**
+ * Trainer effect sizes the guides describe only as 小幅 / 大幅.
+ * ESTIMATE except where a post gives a number (马云禄 10%, 关凤 20%, 左慈约 3 倍, 张春华约 5%).
+ */
+export const TRAINER_XP = { small: 0.1, large: 0.25 };
+export const TRAINER_CRIT_CHANCE = { small: 0.15, large: 0.35 };
+export const TRAINER_CRIT_MULT = { base: 1.5, small: 2, large: 3 };
+export const TRAINER_TOKEN_CHANCE = { small: 0.08, large: 0.16, pair: 0.05 };
+export const TRAINER_DOUBLE_RUSH = 0.1;
+export const TRAINER_SOUL_BONUS = { small: 0.1, large: 0.2 };
+export const TRAINER_SOUL_DOUBLE = 0.12;
+
+/**
+ * A few levy choices are named in the guides with no reward written down.
+ * ESTIMATE so the button still does something small.
+ */
+export const LEVY_UNSPECIFIED = {
+  bullyPeace: 2,
+  harvestExtra: 20,
+  thiefMercy: 2,
+  deserterExecute: 4,
+  jailLaw: 4,
+};
