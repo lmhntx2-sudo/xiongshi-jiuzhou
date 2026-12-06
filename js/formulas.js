@@ -26,7 +26,7 @@ export const SEASONS = [
   { id: "spring", name: "春", taxBonus: 0, farm: 1, train: 1, pvp: true, orderCap: 1, note: "军令上限 +1" },
   { id: "summer", name: "夏", taxBonus: 3, farm: 1, train: 1, pvp: true, orderCap: 0, note: "征收上限 +3，共 15 次" },
   { id: "autumn", name: "秋", taxBonus: 0, farm: 1.2, train: 1, pvp: true, orderCap: 0, note: "农田产量 +20%" },
-  { id: "winter", name: "冬", taxBonus: 0, farm: 0, train: 1.15, pvp: false, orderCap: 0, note: "农田停产；不可夺田、夺矿、征服。训练经验 +15%" },
+  { id: "winter", name: "冬", taxBonus: 0, farm: 0, train: 1.15, pvp: false, orderCap: 0, note: "农田停产。不能国战、竞技、攻打地区城、夺田、夺矿、征服。训练经验 +15%" },
 ];
 
 export const COMBAT = {
@@ -121,10 +121,44 @@ export function rushCost(drill) {
   return Math.floor(10 * drill * (1 + Math.max(0, drill - 1) * 0.12));
 }
 
-export function statCap(level, tier) {
-  if (tier === "strong") return level + 30;
-  if (tier === "supreme") return Math.min(120, level + 40);
-  return level + 20;
+/**
+ * Cultivate ceiling is the general's base stat plus level and the tier's
+ * extra. Bases already sit in the 40–80 range, so an absolute cap of
+ * level+20 would lock 培养 until the late campaign.
+ */
+export function statCap(level, tier, base = 0) {
+  const extra = tier === "supreme" ? 40 : tier === "strong" ? 30 : 20;
+  const cap = Math.max(0, base) + level + extra;
+  return tier === "supreme" ? Math.min(120, cap) : cap;
+}
+
+/** Silver paid each game hour, on the hour. Independent of the season. */
+export function cityTax(mainLevel) {
+  return 15 + Math.max(1, mainLevel) * 8;
+}
+
+export const SIGN_REWARDS = [
+  { silver: 400 },
+  { food: 500 },
+  { merit: 40 },
+  { silver: 650 },
+  { gold: 2 },
+  { food: 700 },
+  { merit: 50, silver: 300 },
+];
+
+export function signReward(dayIndex) {
+  const index = ((Math.floor(dayIndex) % SIGN_REWARDS.length) + SIGN_REWARDS.length) % SIGN_REWARDS.length;
+  return { index, cycleDay: index + 1, ...SIGN_REWARDS[index] };
+}
+
+export function signRewardText(reward) {
+  const bits = [];
+  if (reward?.silver) bits.push(`银 ${reward.silver}`);
+  if (reward?.food) bits.push(`粮 ${reward.food}`);
+  if (reward?.merit) bits.push(`军功 ${reward.merit}`);
+  if (reward?.gold) bits.push(`金 ${reward.gold}`);
+  return bits.join("、") || "无";
 }
 
 export function cultivateGain(tier) {
@@ -165,7 +199,7 @@ export function levyLimit(seasonIndex) {
 
 export function levySilver({ houses, main, account, prosperity, loyalty, corpsTax = 0, taxTech = 0 }) {
   const houseSum = houses.reduce((a, b) => a + b, 0);
-  const base = 100 + houseSum * 48 + main * 22;
+  const base = 120 + houseSum * 58 + main * 28;
   const acc = 1 + account * 0.05;
   const pros = 0.8 + prosperity / 500;
   const loy = 0.25 + (Math.max(0, Math.min(100, loyalty)) / 100) * 0.9;

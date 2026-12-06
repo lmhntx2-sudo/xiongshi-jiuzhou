@@ -425,7 +425,7 @@ img { max-width: 100%; display: block; }
 .node.leader { border-color: #e07060; color: #f0b2a8; }
 .node.done { border-color: #d5e2a8; color: #d5e2a8; }
 .node.locked { color: #9a8b72; border-style: dashed; }
-.ftabs { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 3; }
+.ftabs { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 3; }
 .ftabs button { min-height: 34px; }
 .chapter {
   position: absolute;
@@ -710,7 +710,7 @@ html, body { background: #3a4030; color: #f4f0e4; }
 .flag { position: absolute; top: 0; left: 2px; background: #1a3a88; color: #fff; font-size: 10px; padding: 0 2px; font-style: normal; }
 .flag.foe { background: #8a2820; }
 .cell .stack { width: 42px; height: 28px; }
-.ftabs { bottom: 8px; }
+.ftabs { bottom: 52px; }
 .ftabs .btn { min-height: 28px; }
 .mapveil { background: transparent; align-items: end center; pointer-events: none; padding-bottom: 78px; }
 .mapveil .mapcard { pointer-events: auto; width: min(760px, 96vw); max-height: min(42dvh, 320px); }
@@ -1057,6 +1057,8 @@ html, body { background: #3a4030; color: #f4f0e4; }
 }
 .chatbar input {
   flex: 1;
+  width: 0;
+  min-width: 0;
   height: 18px;
   min-height: 18px;
   border: 1px solid #3a342c;
@@ -1066,6 +1068,8 @@ html, body { background: #3a4030; color: #f4f0e4; }
   padding: 0 6px;
 }
 .questplaque {
+  position: relative;
+  z-index: 2;
   min-width: 0;
   width: 100%;
   height: 32px;
@@ -1194,3 +1198,95 @@ html, body { background: #3a4030; color: #f4f0e4; }
   .vsart { top: 52px; transform: translateX(-50%) scale(0.86); }
   .reminders { top: 58px; }
 }
+
+/* The stage is a fixed 1000×600 board, scaled to the window.
+   Sheets scroll inside it. Viewport queries must not shrink it again. */
+.board .veil {
+  position: absolute;
+  inset: 8px 10px 56px;
+  padding: 0;
+}
+.board .sheet {
+  width: min(880px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.board .sheet header { flex: none; }
+.board .sheet .body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 18px;
+}
+.board .formdesk {
+  grid-template-columns: minmax(140px, 0.8fr) minmax(180px, 1fr) minmax(180px, 1.1fr);
+}
+.board .hud { transform: none; }
+.portrait, .portrait.sm {
+  object-fit: contain;
+  object-position: center center;
+  background: #1a140e;
+}
+.portrait.tiny, .advisor-ring img, .corner .bust img {
+  object-fit: cover;
+  object-position: center 28%;
+  background: #1a140e;
+}
+.card, .genrow, .card b, .genrow b { color: #f7f1e4; }
+.card .muted, .genrow .muted { color: #e6d8c0; }
+.shopdetail.ink {
+  background: #14110e;
+  color: #f6efe4;
+  padding: 10px 12px;
+  border: 1px solid #6a5c40;
+}
+.shopdetail.ink .muted { color: #eadcc4; }
+.btn.ghost { color: #f6edd8; text-shadow: 0 1px 0 #1a140c; }
+.btn.attn { outline: 2px solid #ffe08a; outline-offset: 2px; }
+.ironfoot { z-index: 7; overflow: visible; }
+.toolpop {
+  z-index: 9;
+  background: #16130f;
+  border: 1px solid #c8b070;
+  padding: 4px;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.45);
+}
+.clockchip {
+  display: block;
+  margin-top: 3px;
+  padding: 2px 4px;
+  border: 1px solid #8a7040;
+  background: #1a140c;
+  color: #f6e7c4;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: left;
+  letter-spacing: 0.04em;
+}
+.lordline { width: 96px; }
+.freechip {
+  position: absolute;
+  left: 12px;
+  bottom: 54px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  color: #f6e7c4;
+  background: rgba(16, 12, 8, 0.9);
+  border: 1px solid #c8b070;
+  font-size: 12px;
+}
+.questplaque em {
+  color: #ffe08a;
+  font-style: normal;
+  margin-right: 8px;
+}
+.ftabs { align-items: center; }
+.lvtag { pointer-events: auto; }
+.toastbtn { cursor: pointer; }
+.confirmveil { z-index: 14; }
+.sheet.confirm { width: min(460px, 100%); }
+.signet b { font-size: 12px; letter-spacing: 0.08em; }
