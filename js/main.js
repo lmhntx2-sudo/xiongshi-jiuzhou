@@ -1,15 +1,15 @@
+import { GENERAL } from "./data.js";
 import { render, patch, readField } from "./ui.js";
 import {
-  abandonMine, accelerateJob, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
-  claimAchievement, claimDaily, claimFaction, claimMain, claimOnline, claimSalary, claimSign, conquerFarm, conquerMine, corpsWar, createGame,
+  abandonMine, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
+  claimDaily, claimFaction, claimMain, claimSalary, claimSign, conquerFarm, conquerMine, corpsWar, createGame,
   cultivate, delegate, hunt, inspireCorps, nationWar, postChat, setTruce, upgradeBadge,
-  dismissResult, dropFarm, enchantItem, enhanceItem, enqueueBuild, enqueueForm, enqueueTech,
+  describeEnhance, describeForm, describeTech, describeTrade, dismissResult, dropFarm, enchantItem, enhanceItem, enqueueBuild, enqueueForm, enqueueTech,
   equip, foundCorps, harvestCorps, investCity, levy, pickForm, place, raiseCorps,
   raiseCorpsTech, rebirth, refillTroops, releaseVassal, relocate, resolveLevy, revive,
   rush, sell, sendCaravan, startWeave, stopTrain, subdueVassal, takePlot, tick, tradeFood,
   train, unequip, volunteers,
 } from "./state.js";
-import { brush, setMuted } from "./sound.js";
 
 const KEY = "xiongshi-jiuzhou-v1";
 const app = document.querySelector("#app");
@@ -23,9 +23,10 @@ try {
 }
 
 const view = {
-  mode: state ? "play" : "title",
+  mode: "title",
   screen: "city",
   modal: null,
+  gid: null,
   tab: "train",
   faction: "huangjin",
   pick: "zhaolin",
@@ -33,13 +34,11 @@ const view = {
   item: null,
   play: null,
   toast: "",
-  lordName: state?.lord || "测君",
-  gid: state?.mainGeneral || null,
+  toastAct: "",
+  confirm: null,
+  highlightArm: false,
+  lordName: "测君",
 };
-if (state?.result && !state.result.granted) {
-  view.screen = "battle";
-  view.play = { i: state.result.events?.length || 0, done: true, paused: true, speed: 1, acc: 0 };
-}
 
 let seenAbs = state?.abs ?? 0;
 
@@ -74,15 +73,9 @@ function draw() {
   }
 }
 
-let toastTimer = 0;
-function say(text) {
+function say(text, act = "") {
   view.toast = text || "";
-  window.clearTimeout(toastTimer);
-  if (!text) return;
-  toastTimer = window.setTimeout(() => {
-    view.toast = "";
-    draw();
-  }, 2800);
+  view.toastAct = text && act ? act : "";
 }
 
 function open(name, id) {
@@ -93,20 +86,12 @@ function act(name, arg, arg2, arg3, button) {
   let res = null;
   if (name === "pick") { view.pick = arg; view.toast = ""; draw(); return; }
   if (name === "begin") {
-    if (state && !view.armNew) {
-      view.armNew = true;
-      say("再点一次才会覆盖当前存档");
-      draw();
-      return;
-    }
     const lord = readField(app, "lord") || view.lordName || "测君";
     state = createGame({ name: lord, generalId: view.pick || "zhaolin" });
-    view.armNew = false;
     view.mode = "play";
     view.screen = "city";
     view.modal = null;
     view.gid = state.mainGeneral;
-    setMuted(!!state.settings?.mute);
     persist();
     draw();
     return;
@@ -115,24 +100,39 @@ function act(name, arg, arg2, arg3, button) {
     if (!state) return;
     view.mode = "play";
     view.gid = state.mainGeneral;
-    setMuted(!!state.settings?.mute);
     draw();
     return;
   }
   if (!state || view.mode !== "play") return;
-  view.fx = "";
-  view.flash = "";
+
+  if (name === "confirm-no") {
+    view.confirm = null;
+    persist();
+    draw();
+    return;
+  }
+  if (name === "confirm-yes" && view.confirm) {
+    const pending = view.confirm;
+    view.confirm = null;
+    view.skipConfirm = true;
+    act(pending.name, pending.arg, pending.arg2, pending.arg3);
+    view.skipConfirm = false;
+    return;
+  }
 
   if (name === "close") view.modal = null;
-  else if (name === "mute") {
-    state.settings = state.settings || { mute: false };
-    state.settings.mute = !state.settings.mute;
-    setMuted(state.settings.mute);
-  } else if (name === "open-welfare") open("welfare");
   else if (name === "open") open(arg);
   else if (name === "open-drill") open("drill");
   else if (name === "open-tech") open("tech");
   else if (name === "open-quest") open("quest");
+  else if (name === "open-form") {
+    view.tab = "form";
+    view.highlightArm = true;
+    view.toast = "";
+    view.toastAct = "";
+    open("drill");
+  }
+  else if (name === "sign-claim") res = claimSign(state);
   else if (name === "levy-open") open("build", "main");
   else if (name === "screen") {
     view.screen = arg;
@@ -156,19 +156,22 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "gid") view.gid = arg;
   else if (name === "upgrade") res = enqueueBuild(state, arg);
   else if (name === "cancel") res = cancelJob(state, arg);
-  else if (name === "accel") res = accelerateJob(state, arg);
-  else if (name === "sign") {
-    res = claimSign(state);
-    if (res?.ok) res.text = `签到完成：${(res.got || []).join("，") || "已记下"}`;
+  else if (name === "research") {
+    if (!view.skipConfirm) {
+      const preview = describeTech(state, arg);
+      if (!preview.ok) res = preview;
+      else { view.confirm = { ...preview, name, arg, arg2, arg3 }; persist(); draw(); return; }
+    } else res = enqueueTech(state, arg);
+  } else if (name === "research-form") {
+    if (!view.skipConfirm) {
+      const formPreview = describeForm(state, arg);
+      if (!formPreview.ok) res = formPreview;
+      else { view.confirm = { ...formPreview, name, arg, arg2, arg3 }; persist(); draw(); return; }
+    } else res = enqueueForm(state, arg);
   }
-  else if (name === "claim-online") res = claimOnline(state, arg);
-  else if (name === "claim-deed") res = claimAchievement(state, arg);
-  else if (name === "research") res = enqueueTech(state, arg);
-  else if (name === "research-form") res = enqueueForm(state, arg);
   else if (name === "do-levy") {
     res = levy(state, "normal");
     if (res?.event) open("levy");
-    else if (res?.ok) view.fx = "levy";
   } else if (name === "do-force") {
     res = levy(state, "force");
     if (res?.event) open("levy");
@@ -186,17 +189,23 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "bench") {
     const placed = Object.values(state.formation.slots).includes(arg);
     if (placed) res = place(state, arg, 0);
-    else { view.placeGid = arg; say(`下一次点格子，放入${arg}`); }
+    else { view.placeGid = arg; say(`下一次点格子，放入${GENERAL[arg]?.name || "这名将领"}`); }
   } else if (name === "slot") {
     if (!view.placeGid) say("先点一名将领");
     else res = place(state, view.placeGid, Number(arg));
-  } else if (name === "arm") res = arm(state);
+  } else if (name === "arm") {
+    res = arm(state);
+    if (res?.ok) view.highlightArm = false;
+  }
   else if (name === "buy") res = buy(state, arg);
   else if (name === "sell") res = sell(state, arg);
   else if (name === "select-item") view.item = arg;
   else if (name === "enhance") {
-    res = enhanceItem(state, arg);
-    if (res?.ok) view.flash = res.success ? "成" : "败";
+    if (!view.skipConfirm) {
+      const preview = describeEnhance(state, arg);
+      if (!preview.ok) res = preview;
+      else { view.confirm = { ...preview, name, arg, arg2, arg3 }; persist(); draw(); return; }
+    } else res = enhanceItem(state, arg);
   }
   else if (name === "magic") res = boostMagic(state);
   else if (name === "enchant") res = enchantItem(state, arg, Number(arg2));
@@ -204,7 +213,11 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "trade") {
     const qty = Number(readField(app, "qty") || 0);
     const dir = arg === "sell" ? "sell" : "buy";
-    res = tradeFood(state, dir, qty, arg === "black");
+    if (!view.skipConfirm) {
+      const preview = describeTrade(state, dir, qty, arg === "black");
+      if (!preview.ok) res = preview;
+      else { view.confirm = { ...preview, name, arg, arg2, arg3 }; persist(); draw(); return; }
+    } else res = tradeFood(state, dir, qty, arg === "black");
   } else if (name === "refill") res = refillTroops(state, arg);
   else if (name === "volunteer") res = volunteers(state);
   else if (name === "caravan") res = sendCaravan(state, arg);
@@ -288,9 +301,12 @@ function act(name, arg, arg2, arg3, button) {
     view.modal = null;
   } else if (name === "unequip") res = unequip(state, arg, arg2);
 
-  if (res?.error) say(res.error);
+  if (res?.error) say(res.error, res.error.includes("设为默认") ? "open-form" : "");
   else if (res?.text) say(res.text);
-  else if (res?.ok && view.toast && name !== "bench") view.toast = "";
+  else if (res?.ok && view.toast && name !== "bench") {
+    view.toast = "";
+    view.toastAct = "";
+  }
   if (name === "mine" || name === "subdue" || name === "npc-farm" || name === "attack-lord" || name === "nation-war" || name === "corps-war") {
     if (res?.ok && state.result) {
       view.back = view.screen;
@@ -303,15 +319,9 @@ function act(name, arg, arg2, arg3, button) {
   draw();
 }
 
-let pointerHeld = false;
-app.addEventListener("pointerdown", () => { pointerHeld = true; });
-app.addEventListener("pointerup", () => { pointerHeld = false; });
-app.addEventListener("pointercancel", () => { pointerHeld = false; });
-
 app.addEventListener("click", (event) => {
   const button = event.target.closest("[data-act]");
   if (!button || !app.contains(button)) return;
-  brush();
   act(button.dataset.act, button.dataset.arg || "", button.dataset.arg2 || "", button.dataset.arg3 || "", button);
 });
 
@@ -320,7 +330,7 @@ app.addEventListener("input", (event) => {
 });
 
 function frame() {
-  if (view.mode !== "play" || !state || pointerHeld) return;
+  if (view.mode !== "play" || !state) return;
   const { notes } = tick(state, Date.now());
   let structural = notes.length > 0;
   if (view.screen === "battle" && view.play && !view.play.paused && !view.play.done && state.result) {

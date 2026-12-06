@@ -1,14 +1,14 @@
 :root {
-  --bg: #12100e;
-  --ink: #1c140e;
-  --panel: #f4ead8;
-  --panel-2: #e7dcc6;
-  --line: #9c2a22;
-  --line-dim: #6b5344;
-  --gold: #f3e6c8;
-  --gold-2: #c4a15a;
+  --bg: #0c0907;
+  --ink: #140e0a;
+  --panel: #1b130e;
+  --panel-2: #271910;
+  --line: #e3c37a;
+  --line-dim: #8d6a33;
+  --gold: #f3e0b0;
+  --gold-2: #d7b56a;
   --muted: #cbb892;
-  --btn: #1c140e;
+  --btn: #2a1c0c;
   --good: #d5e2a8;
   --bad: #e07a68;
   --hp: #c4473a;
@@ -425,7 +425,7 @@ img { max-width: 100%; display: block; }
 .node.leader { border-color: #e07060; color: #f0b2a8; }
 .node.done { border-color: #d5e2a8; color: #d5e2a8; }
 .node.locked { color: #9a8b72; border-style: dashed; }
-.ftabs { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 3; }
+.ftabs { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 3; }
 .ftabs button { min-height: 34px; }
 .chapter {
   position: absolute;
@@ -710,7 +710,7 @@ html, body { background: #3a4030; color: #f4f0e4; }
 .flag { position: absolute; top: 0; left: 2px; background: #1a3a88; color: #fff; font-size: 10px; padding: 0 2px; font-style: normal; }
 .flag.foe { background: #8a2820; }
 .cell .stack { width: 42px; height: 28px; }
-.ftabs { bottom: 8px; }
+.ftabs { bottom: 52px; }
 .ftabs .btn { min-height: 28px; }
 .mapveil { background: transparent; align-items: end center; pointer-events: none; padding-bottom: 78px; }
 .mapveil .mapcard { pointer-events: auto; width: min(760px, 96vw); max-height: min(42dvh, 320px); }
@@ -768,14 +768,14 @@ html, body { background: #3a4030; color: #f4f0e4; }
 /* Art-pack chrome and stages. Sprites are @2x and drawn at 50% inside a scaled 1000px stage. */
 .canvas-ui { pointer-events: none; }
 .canvas-ui button, .canvas-ui .ftabs, .canvas-ui .speeds, .canvas-ui .vsart, .canvas-ui .battlelog { pointer-events: auto; }
-.iso-fit { position: absolute; inset: 0; overflow: hidden; background: #e6d7bc; }
-.iso-stage { position: absolute; left: 50%; top: 50%; transform-origin: center center; background: #e6d7bc center / cover no-repeat; }
+.iso-fit { position: absolute; inset: 0; overflow: hidden; background: #5c5338; }
+.iso-stage { position: absolute; left: 50%; top: 50%; transform-origin: center center; background: #5c5338 center / cover no-repeat; }
 .city-base { position: absolute; left: 0; top: 0; width: 1000px; height: 575px; max-width: none; pointer-events: none; z-index: 0; }
 .slotlock {
   position: absolute; transform: translate(-50%, -70%);
   background: none; border: 0; padding: 0;
-  color: #1e4a22; font-size: 12px; white-space: nowrap;
-  text-shadow: 0 0 2px #f4efe4, 0 1px 0 #f4efe4;
+  color: #d5e7a4; font-size: 12px; white-space: nowrap;
+  text-shadow: 0 1px 0 #10200a, 0 0 2px #000;
 }
 .slotlock:hover { color: #fff; }
 .plotbtn, .campbtn {
@@ -784,13 +784,10 @@ html, body { background: #3a4030; color: #f4f0e4; }
 .plotbtn img, .campbtn img, .unitstack .troop { width: 100%; height: 100%; display: block; pointer-events: none; }
 .lvtag {
   position: absolute; left: 50%; top: 0; transform: translate(-50%, -100%);
-  color: #1c140e; font-size: 12px; font-weight: 700; white-space: nowrap; pointer-events: none;
-  background: rgba(244, 236, 216, 0.92);
-  border: 1px solid rgba(28, 20, 14, 0.45);
-  padding: 0 4px;
-  text-shadow: none;
+  color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; pointer-events: none;
+  text-shadow: 0 0 2px #000, 1px 1px 0 #111, -1px 0 0 #111, 0 1px 0 #111;
 }
-.campbtn.done .lvtag { color: #1f5a28; }
+.campbtn.done .lvtag { color: #d7f0a8; }
 .campbtn.locked { filter: grayscale(0.4); }
 .sheet.frame, .title .panel.frame {
   border-style: solid;
@@ -925,7 +922,7 @@ html, body { background: #3a4030; color: #f4f0e4; }
 .reminders { top: 96px; }
 
 /* First-hand HUD: 1000×600 stage, recessed iron strips, stitched border. */
-#app { background: #100e0c; }
+#app { background: #000; }
 .board {
   width: 1000px;
   height: 600px;
@@ -933,18 +930,18 @@ html, body { background: #3a4030; color: #f4f0e4; }
   left: 50%;
   top: 50%;
   overflow: hidden;
-  background: #e6d7bc;
+  background: #100e0c;
   box-shadow: 0 0 0 1px #1a1a1a;
 }
 .board::after {
   content: "";
   position: absolute;
   inset: 3px;
-  border: 1px dashed rgba(48, 40, 32, 0.62);
+  border: 1px dashed rgba(168, 168, 168, 0.55);
   pointer-events: none;
   z-index: 40;
 }
-.board .stage { position: absolute; inset: 0; margin: 0; border: 0; background: #e4d5bc; }
+.board .stage { position: absolute; inset: 0; margin: 0; border: 0; background: #1a1612; }
 .board .iso-stage { transform: translate(-50%, -50%); }
 .ironhud {
   position: absolute;
@@ -1060,6 +1057,8 @@ html, body { background: #3a4030; color: #f4f0e4; }
 }
 .chatbar input {
   flex: 1;
+  width: 0;
+  min-width: 0;
   height: 18px;
   min-height: 18px;
   border: 1px solid #3a342c;
@@ -1069,6 +1068,8 @@ html, body { background: #3a4030; color: #f4f0e4; }
   padding: 0 6px;
 }
 .questplaque {
+  position: relative;
+  z-index: 2;
   min-width: 0;
   width: 100%;
   height: 32px;
@@ -1193,131 +1194,99 @@ html, body { background: #3a4030; color: #f4f0e4; }
 .titleboard .starters { grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: left; }
 .board .reminders { top: 92px; color: #b6f27a; }
 .board .reminders button { color: #b6f27a; }
-
-/* Ink-wash chrome: rice paper, inked wood, vermilion calligraphy. No channel marks. */
-.portrait, .portrait.sm, .advisor-ring img, .corner .bust img {
-  object-fit: cover;
-  object-position: center 18%;
-}
-.titleboard { background: #e6d7bc url("../assets/ui/tex-paper.webp"); background-size: 420px; }
-.create-title {
-  color: #1c140e;
-  letter-spacing: 0.22em;
-  text-shadow: none;
-  font-weight: 700;
-}
-.lordline b {
-  font-size: 15px;
-  letter-spacing: 0.14em;
-  color: #1c140e;
-  background: none;
-  -webkit-text-fill-color: #1c140e;
-  filter: none;
-  text-shadow: 0 0 3px #f6edd8, 0 1px 0 #f6edd8;
-}
-.lordline span {
-  color: #9c2a22;
-  text-shadow: 0 0 3px #f6edd8;
-  font-weight: 700;
-}
-.iron, .chatbar, .questplaque, .thumb, .corner .util, .chatbar button, .toolpop button {
-  background-color: #1a140f;
-  background-image: linear-gradient(180deg, rgba(36, 24, 16, 0.42), rgba(12, 8, 6, 0.72)), url("../assets/ui/tex-iron.webp");
-  background-size: auto, 220px;
-  border-color: #8a6840;
-  box-shadow: inset 0 1px 0 #c4a46a, inset 0 -2px 4px #000;
-  color: #f6edd8;
-  text-shadow: 0 1px 1px #000;
-}
-.sheet.frame, .plaque, .advisor-plaque {
-  background-color: #f3e7d0;
-  background-image: linear-gradient(180deg, rgba(255, 250, 240, 0.2), rgba(90, 60, 30, 0.05)), url("../assets/ui/tex-paper.webp");
-  background-size: auto, 420px;
-  color: #1c140e;
-  border: 1px solid #6b3a28;
-  border-image: none;
-  box-shadow: inset 0 0 0 1px #c4a46a, 0 0 0 1px #2a140e;
-}
-.sheet.frame .card, .plaque .card, .titleboard .card, .sheet.frame article, .plaque article, .sheet.frame .genrow {
-  background: #f7f1e4;
-  color: #1c140e;
-  border: 1px solid #6b5344;
-  border-image: none;
-}
-.sheet.frame .muted, .plaque .muted, .titleboard .muted { color: #5c4e3c; }
-.sheet.frame .good, .plaque .good { color: #1f6b32; }
-.sheet.frame .bad, .plaque .bad { color: #9c2a22; }
-.sheet.frame .formgrid button, .sheet.frame input, .sheet.frame textarea, .sheet.frame select {
-  background: #f7f1e4;
-  color: #1c140e;
-  border-color: #6b5344;
-}
-.sheet header h2, .create-title {
-  color: #1c140e;
-  text-shadow: none;
-}
-.sheet header { border-bottom-color: rgba(156, 42, 34, 0.45); }
-.advisor-plaque p, .sheet.frame, .plaque {
-  color: #1c140e;
-  text-shadow: none;
-}
-.questplaque, .iron b { color: #f6edd8; text-shadow: 0 1px 1px #000; }
-.plaque input {
-  background: #f7f1e4;
-  color: #1c140e;
-  border: 1px solid #6b5344;
-}
-.btn, .metal-ok, .plate-next {
-  color: #fff4e4;
-  text-shadow: 0 1px 0 #4a140e;
-  background-image: linear-gradient(180deg, #a33a2c, #6e1c16 58%, #8a2c22), url("../assets/ui/tex-iron.webp");
-  background-size: auto, 140px;
-  border: 1px solid #e2c48a;
-  border-image: none;
-  box-shadow: inset 0 1px 0 #f6e2b4, 0 1px 0 #2a100c;
-}
-.btn.ghost, .chatbar button, .toolpop button {
-  color: #f6edd8;
-  background-image: linear-gradient(180deg, #3a3024, #1a140e), url("../assets/ui/tex-iron.webp");
-  border: 1px solid #8a6840;
-  border-image: none;
-  text-shadow: 0 1px 0 #000;
-}
-.plate-next {
-  letter-spacing: 0.2em;
-  background-image:
-    radial-gradient(circle at 0 50%, #e2c48a 0 6px, transparent 7px),
-    radial-gradient(circle at 100% 50%, #e2c48a 0 6px, transparent 7px),
-    linear-gradient(180deg, #a33a2c, #6e1c16 60%, #8a2c22);
-}
-.plate-skip {
-  background: linear-gradient(#6a8a3a, #2e4a16);
-  border-color: #c4a46a;
-}
-.minimap {
-  border: 3px solid #1c140e;
-  box-shadow: inset 0 0 0 2px #9c2a22, 0 0 0 1px #e2c48a;
-  color: #1c140e;
-  text-shadow: 0 0 2px #f4efe4, 0 1px 0 #f4efe4;
-}
-.advisor-ring {
-  background: radial-gradient(circle at 40% 30%, #f4ead8, #6b3a28 70%);
-  box-shadow: inset 0 0 0 2px #9c2a22, 0 0 0 4px #e2c48a;
-}
-.stage-x { color: #1c140e; text-shadow: 0 0 2px #f4ead8; }
-.battlelog {
-  background: rgba(243, 231, 208, 0.92);
-  border: 1px solid #1c140e;
-  color: #1c140e;
-}
-.board .reminders, .board .reminders button { color: #1e4a22; }
-.board .reminders {
-  background: rgba(243, 231, 208, 0.92);
-  border: 1px solid #1c140e;
-  color: #1e4a22;
-}
-.titleboard .card.on { border-color: #9c2a22; background: rgba(255, 244, 230, 0.9); }
 @media (max-height: 520px) {
   .vsart { top: 52px; transform: translateX(-50%) scale(0.86); }
   .reminders { top: 58px; }
 }
+
+/* The stage is a fixed 1000×600 board, scaled to the window.
+   Sheets scroll inside it. Viewport queries must not shrink it again. */
+.board .veil {
+  position: absolute;
+  inset: 8px 10px 56px;
+  padding: 0;
+}
+.board .sheet {
+  width: min(880px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.board .sheet header { flex: none; }
+.board .sheet .body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 18px;
+}
+.board .formdesk {
+  grid-template-columns: minmax(140px, 0.8fr) minmax(180px, 1fr) minmax(180px, 1.1fr);
+}
+.board .hud { transform: none; }
+.portrait, .portrait.sm {
+  object-fit: contain;
+  object-position: center center;
+  background: #1a140e;
+}
+.portrait.tiny, .advisor-ring img, .corner .bust img {
+  object-fit: cover;
+  object-position: center 28%;
+  background: #1a140e;
+}
+.card, .genrow, .card b, .genrow b { color: #f7f1e4; }
+.card .muted, .genrow .muted { color: #e6d8c0; }
+.shopdetail.ink {
+  background: #14110e;
+  color: #f6efe4;
+  padding: 10px 12px;
+  border: 1px solid #6a5c40;
+}
+.shopdetail.ink .muted { color: #eadcc4; }
+.btn.ghost { color: #f6edd8; text-shadow: 0 1px 0 #1a140c; }
+.btn.attn { outline: 2px solid #ffe08a; outline-offset: 2px; }
+.ironfoot { z-index: 7; overflow: visible; }
+.toolpop {
+  z-index: 9;
+  background: #16130f;
+  border: 1px solid #c8b070;
+  padding: 4px;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.45);
+}
+.clockchip {
+  display: block;
+  margin-top: 3px;
+  padding: 2px 4px;
+  border: 1px solid #8a7040;
+  background: #1a140c;
+  color: #f6e7c4;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: left;
+  letter-spacing: 0.04em;
+}
+.lordline { width: 96px; }
+.freechip {
+  position: absolute;
+  left: 12px;
+  bottom: 54px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  color: #f6e7c4;
+  background: rgba(16, 12, 8, 0.9);
+  border: 1px solid #c8b070;
+  font-size: 12px;
+}
+.questplaque em {
+  color: #ffe08a;
+  font-style: normal;
+  margin-right: 8px;
+}
+.ftabs { align-items: center; }
+.lvtag { pointer-events: auto; }
+.toastbtn { cursor: pointer; }
+.confirmveil { z-index: 14; }
+.sheet.confirm { width: min(460px, 100%); }
+.signet b { font-size: 12px; letter-spacing: 0.08em; }

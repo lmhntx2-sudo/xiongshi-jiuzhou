@@ -217,7 +217,7 @@ function cast(att, allies, enemies, rng, log) {
   } else if (att.skill === "tiechong") {
     const t = primary();
     if (t) {
-      strike(att, t, tacticAmount(att, t, 0.75, rng), "tactic", log, name);
+      strike(att, t, tacticAmount(att, t, 0.9, rng), "tactic", log, name);
       if (t.hp > 0) hitNormal(att, t, rng, log, { fromSkill: true });
     }
   } else if (att.skill === "houjiao") {

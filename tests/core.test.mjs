@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { simulate } from "../js/battle.js";
-import { FORMATION, GENERAL } from "../js/data.js";
+import { FORMATION, GENERAL, NODE, STARTERS } from "../js/data.js";
 import {
-  clock, grainPrice, magicRate, rushCost, rushXp, troopMax, xpNeed,
+  clock, grainPrice, magicRate, rushCost, rushXp, signReward, signRewardText, troopMax, xpNeed,
 } from "../js/formulas.js";
 import {
-  arm, buy, campaignFight, createGame, cultivate, enhanceItem, enqueueBuild, enqueueTech,
-  equip, levy, place, resolveLevy, revive, rush, tick, train,
+  arm, buy, campaignFight, claimSign, createGame, cultivate, dismissResult, enhanceItem, enqueueBuild, enqueueTech,
+  equip, levy, place, questCopy, resolveLevy, revive, roadBlock, rush, tick, train, winterReason,
 } from "../js/state.js";
 
 test("opening numbers match the earlier build", () => {
@@ -33,8 +33,8 @@ test("first battle is a short win with a big single-target skill", () => {
   assert.equal(game.result.win, true);
   const skills = game.result.events.filter((e) => e.skill === "擒贼擒王");
   assert.ok(skills.length >= 1);
-  const playerHits = game.result.events.filter((e) => e.actor === "赵霖" && e.kind === "normal");
-  const enemyHits = game.result.events.filter((e) => e.actor === "巾众" && e.kind === "normal");
+  const playerHits = game.result.events.filter((e) => e.actor === "赵林" && e.kind === "normal");
+  const enemyHits = game.result.events.filter((e) => e.actor === "黄巾卒" && e.kind === "normal");
   assert.ok(playerHits.some((e) => e.amount >= 35 && e.amount <= 60), JSON.stringify(playerHits));
   assert.ok(enemyHits.some((e) => e.amount >= 6 && e.amount <= 16), JSON.stringify(enemyHits));
   assert.ok(skills.some((e) => e.amount >= 280 && e.amount <= 380), JSON.stringify(skills));
@@ -221,10 +221,94 @@ test("hunt, mall, and nation chat are single-player systems", async () => {
   assert.equal(attackLord(game, white.id).ok, false);
 });
 
-test("cultivate cannot pass the published cap", () => {
+test("cultivate adds to the base stat and stops at base + level + 20", () => {
   const game = createGame();
   const z = game.generals[0];
-  z.courage = GENERAL.zhaolin.courage + 20;
-  const res = cultivate(game, "zhaolin", "courage", "steady");
-  assert.equal(res.ok, false);
+  const base = GENERAL.zhaolin.courage;
+  assert.equal(cultivate(game, "zhaolin", "courage", "steady").ok, true);
+  assert.equal(z.courage, base + 1);
+  z.courage = base + z.level + 20;
+  assert.equal(cultivate(game, "zhaolin", "courage", "steady").ok, false);
+});
+
+function readyForZhangbao(generalId, main, cultivateN) {
+  const game = createGame({ name: "测", generalId });
+  game.buildings.main = main;
+  game.buildings.drill = Math.min(3, main);
+  game.cleared = { hj1: 1, hj2: 1, hj3: 1 };
+  const g = game.generals[0];
+  g.level = main;
+  game.res.silver = 200000;
+  game.res.merit = 200000;
+  game.res.orders = 30;
+  for (const slot of ["weapon", "armor", "horse", "cloak", "book", "seal"]) {
+    assert.equal(buy(game, `${slot}_white`).ok, true);
+    assert.equal(equip(game, generalId, game.bag.at(-1)).ok, true);
+  }
+  const stat = ["suncheng", "lili", "zhouyue"].includes(generalId) ? "lead" : "courage";
+  for (let i = 0; i < cultivateN; i++) assert.equal(cultivate(game, generalId, stat, "steady").ok, true);
+  return game;
+}
+
+test("every starter beats 张宝 around city 4 to 6 with white gear", () => {
+  assert.equal(NODE.hj4.enemies[0].who, "zhangbao");
+  for (const starter of STARTERS) {
+    for (const main of [4, 5, 6]) {
+      let wins = 0;
+      for (let i = 0; i < 8; i++) {
+        const game = readyForZhangbao(starter.id, main, main === 4 ? 0 : 6);
+        game.battleNonce = i * 13 + main;
+        const res = campaignFight(game, "hj4");
+        assert.equal(res.ok, true, res.error);
+        if (game.result.win) wins += 1;
+        dismissResult(game);
+      }
+      assert.ok(wins >= 7, `${starter.name} 主城 ${main} 只胜了 ${wins}/8`);
+    }
+  }
+});
+
+test("a recruited general is seated in the armed formation", () => {
+  const game = readyForZhangbao("zhaolin", 12, 0);
+  game.generals[0].courage += 40;
+  const res = campaignFight(game, "hj4");
+  assert.equal(res.ok, true);
+  assert.equal(game.result.win, true);
+  assert.equal(game.formation.armed, true);
+  assert.ok(Object.values(game.formation.slots).includes("zhangbao"));
+  assert.equal(game.news.some((n) => n.text.includes("张宝") && n.text.includes("默认阵")), true);
+});
+
+test("quest speech matches the ready flag on load", () => {
+  const game = createGame();
+  game.buildings.main = 2;
+  game.quest.ready = false;
+  const loaded = revive(JSON.parse(JSON.stringify(game)));
+  assert.equal(loaded.quest.ready, true);
+  const copy = questCopy(loaded);
+  assert.match(copy.title, /^可交付/);
+  assert.match(copy.line, /可以交付/);
+  loaded.buildings.main = 1;
+  loaded.quest.ready = false;
+  const fresh = revive(JSON.parse(JSON.stringify(loaded)));
+  assert.equal(fresh.quest.ready, false);
+  assert.equal(questCopy(fresh).title.includes("可交付"), false);
+});
+
+test("road block names the stage, winter names the lock, sign-in pays its label", () => {
+  const game = createGame();
+  assert.match(roadBlock(game, NODE.hj4), /渠帅亲卫/);
+  game.abs = 8 * 60 + 1440 * 3;
+  assert.match(winterReason(game, "war"), /不能国战/);
+  assert.match(winterReason(game, "rank"), /不能竞技/);
+  assert.match(winterReason(game, "lord"), /地区城池/);
+  assert.equal(winterReason(createGame(), "war"), "");
+  const reward = signReward(clock(game.abs).dayIndex);
+  const label = signRewardText(reward);
+  const before = game.res.silver;
+  const claimed = claimSign(game);
+  assert.equal(claimed.ok, true);
+  assert.equal(claimed.text, label);
+  if (reward.silver) assert.equal(game.res.silver, before + reward.silver);
+  assert.match(claimSign(game).error, /已签到/);
 });
