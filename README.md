@@ -13,4 +13,4 @@ npm start
 
 规则、公式和每项数字都记在 [docs/DESIGN.md](docs/DESIGN.md)。
 
-战役只开了一小段：黄巾五战，后面董卓、小势力、严白虎也只有几场，用来招将和试阵。问号节点是故意留着的后续，不把战役做长。
+战役做到平原和洛阳：按公开攻略的顺序打完黄巾和董卓，然后选定国家。后面的地图不铺。规则出处在 [docs/ORIGINAL-RULES.md](docs/ORIGINAL-RULES.md)。

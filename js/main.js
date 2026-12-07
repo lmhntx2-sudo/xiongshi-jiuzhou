@@ -2,24 +2,31 @@ import { GENERAL } from "./data.js";
 import { render, patch, readField } from "./ui.js";
 import {
   abandonMine, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
-  claimDaily, claimFaction, claimMain, claimSalary, claimSign, conquerFarm, conquerMine, corpsWar, createGame,
+  claimDaily, claimFaction, claimMain, claimSalary, claimSecretary, clearCooldown, conquerFarm, conquerMine, corpsWar, createGame,
   cultivate, delegate, hunt, inspireCorps, nationWar, postChat, setTruce, upgradeBadge,
   describeEnhance, describeForm, describeTech, describeTrade, dismissResult, dropFarm, enchantItem, enhanceItem, enqueueBuild, enqueueForm, enqueueTech,
-  equip, foundCorps, harvestCorps, investCity, levy, pickForm, place, raiseCorps,
+  equip, foundCorps, harvestCorps, investCity, levy, openTrainer, pickForm, place, raiseCorps,
   raiseCorpsTech, rebirth, refillTroops, releaseVassal, relocate, resolveLevy, revive,
-  rush, sell, sendCaravan, startWeave, stopTrain, subdueVassal, takePlot, tick, tradeFood,
-  train, unequip, volunteers,
+  recruitGeneral, rush, sell, sendCaravan, startWeave, stopTrain, subdueVassal, takePlot, tick, tradeFood,
+  train,   unequip, upgradeSecretary, volunteers,
 } from "./state.js";
 
-const KEY = "xiongshi-jiuzhou-v1";
+const KEY = "xiongshi-jiuzhou-v2";
+const LEGACY_KEY = "xiongshi-jiuzhou-v1";
 const app = document.querySelector("#app");
 
 let state = null;
+let resetNotice = "";
 try {
   const raw = localStorage.getItem(KEY);
   if (raw) state = revive(JSON.parse(raw));
 } catch {
   state = null;
+  resetNotice = "旧存档与现行规则不符，已重置。请重新开局。";
+}
+if (!state && localStorage.getItem(LEGACY_KEY)) {
+  resetNotice = "旧存档与现行规则不符，已重置。请重新开局。";
+  localStorage.removeItem(LEGACY_KEY);
 }
 
 const view = {
@@ -38,6 +45,7 @@ const view = {
   confirm: null,
   highlightArm: false,
   lordName: "测君",
+  resetNotice,
 };
 
 let seenAbs = state?.abs ?? 0;
@@ -132,7 +140,10 @@ function act(name, arg, arg2, arg3, button) {
     view.toastAct = "";
     open("drill");
   }
-  else if (name === "sign-claim") res = claimSign(state);
+  else if (name === "secretary-claim") res = claimSecretary(state);
+  else if (name === "secretary-up") res = upgradeSecretary(state);
+  else if (name === "clear-cd") res = clearCooldown(state, arg);
+  else if (name === "recruit") res = recruitGeneral(state, arg);
   else if (name === "levy-open") open("build", "main");
   else if (name === "screen") {
     view.screen = arg;
@@ -182,6 +193,7 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "train") res = train(state, arg, arg2);
   else if (name === "stop-train") res = stopTrain(state, arg);
   else if (name === "rush") res = rush(state, arg);
+  else if (name === "trainer") res = openTrainer(state, arg, arg2 || "soul");
   else if (name === "cult") res = cultivate(state, arg, arg2, arg3);
   else if (name === "rebirth") res = rebirth(state, arg);
   else if (name === "equip") res = equip(state, arg, arg2);
