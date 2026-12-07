@@ -263,7 +263,7 @@ function cast(att, allies, enemies, rng, log) {
     for (const e of foe.filter((e) => rowOf(e.pos) === rowOf(t.pos))) {
       const chance = clamp(0.55 + (att.intel - e.intel) / 150, 0.25, 0.92);
       if (rng() > chance) {
-        log.push(line({ kind: "miss", actor: att.name, target: e.name, skill: name, text: `${att.name} 的火计被 ${e.name} 看破` }));
+        log.push(line({ kind: "miss", actor: att.name, target: e.name, skill: name, text: `${att.name} 的${name}被 ${e.name} 看破` }));
         continue;
       }
       strike(att, e, "scheme", spec.coef, rng, log, name, { morale: false, crit: false });
@@ -271,16 +271,16 @@ function cast(att, allies, enemies, rng, log) {
   } else if (spec.pattern === "buff") {
     const ally = living(allies).filter((a) => a !== att && moraleUnit(a)).sort((a, b) => b.courage - a.courage)[0];
     if (!ally) {
-      log.push(line({ actor: att.name, text: `${att.name} 起舞，阵中无人可振奋` }));
+      log.push(line({ actor: att.name, text: `${att.name} 起舞，阵中无人可${name}` }));
       return;
     }
     const chance = clamp(0.55 + att.intel / 400, 0.4, 0.9);
     if (rng() < chance) {
       ally.morale = Math.max(ally.morale, MORALE_CAST);
-      log.push(line({ kind: "buff", actor: att.name, target: ally.name, skill: name, text: `${att.name} 振奋 ${ally.name}` }));
+      log.push(line({ kind: "buff", actor: att.name, target: ally.name, skill: name, text: `${att.name} ${name} ${ally.name}` }));
     } else {
       ally.morale += 15;
-      log.push(line({ actor: att.name, target: ally.name, text: `${att.name} 振奋失败，${ally.name} 士气 +15` }));
+      log.push(line({ actor: att.name, target: ally.name, text: `${att.name} ${name}失败，${ally.name} 士气 +15` }));
     }
   } else if (spec.pattern === "drum") {
     for (const a of living(allies)) if (moraleUnit(a)) a.morale += 34;

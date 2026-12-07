@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { simulate } from "../js/battle.js";
-import { FORMATION, GENERAL, LEVY_EVENTS, LUOYANG_ORDER, NODE, PINGYUAN_ORDER, REGIONS, STARTERS } from "../js/data.js";
+import { FORMATION, GENERAL, LEVY_EVENTS, LUOYANG_ORDER, NODE, PINGYUAN_ORDER, REGIONS, SKILLS, STARTERS } from "../js/data.js";
 import {
   CD_CAP, clock, communityDamage, grainPrice, magicRate, meritAfterLevelGap, rushCost, rushXp, troopMax, xpNeed,
 } from "../js/formulas.js";
@@ -32,9 +32,9 @@ test("first battle is a short win with a big single-target skill", () => {
   assert.equal(res.ok, true);
   assert.equal(game.result.win, true);
   assert.equal(game.result.draw, false);
-  const skills = game.result.events.filter((e) => e.skill === "擒贼擒王");
+  const skills = game.result.events.filter((e) => e.skill === "夺旗");
   assert.ok(skills.length >= 1);
-  const playerHits = game.result.events.filter((e) => e.actor === "赵林" && e.kind === "normal");
+  const playerHits = game.result.events.filter((e) => e.actor === "赵衡" && e.kind === "normal");
   const enemyHits = game.result.events.filter((e) => e.actor === "黄巾卒" && e.kind === "normal");
   assert.ok(playerHits.some((e) => e.amount >= 15 && e.amount <= 80), JSON.stringify(playerHits));
   assert.ok(enemyHits.some((e) => e.amount >= 8 && e.amount <= 30), JSON.stringify(enemyHits));
@@ -400,8 +400,16 @@ test("levy events are the published level-scaled set", () => {
   assert.equal(game.res.silver, 250 + 100);
 });
 
-test("the original eight starters include 郑冰 and 王馨", () => {
+test("starter display names changed while ids and stats stayed", () => {
   assert.equal(STARTERS.length, 8);
+  assert.equal(GENERAL.zhaolin.name, "赵衡");
+  assert.equal(GENERAL.qiantao.name, "钱昭");
+  assert.equal(GENERAL.suncheng.name, "孙烈");
+  assert.equal(GENERAL.lili.name, "李峻");
+  assert.equal(GENERAL.zhouyue.name, "周晏");
+  assert.equal(GENERAL.wuna.name, "吴绮");
+  assert.equal(GENERAL.zhengbing.name, "郑霜");
+  assert.equal(GENERAL.wangxin.name, "王蘅");
   assert.equal(GENERAL.zhengbing.lead, 52);
   assert.equal(GENERAL.zhengbing.courage, 57);
   assert.equal(GENERAL.zhengbing.intel, 71);
@@ -411,6 +419,17 @@ test("the original eight starters include 郑冰 and 王馨", () => {
   assert.equal(GENERAL.wangxin.intel, 72);
   assert.equal(GENERAL.wangxin.skill, "quanmian");
   assert.equal(GENERAL.qiantao.courage, 59);
+  assert.equal(GENERAL.zhangjiao.name, "张角");
+  assert.equal(GENERAL.zhangjiao.troop, "游骑");
+  assert.equal(GENERAL.dongzhuo.name, "董卓");
+  assert.equal(SKILLS.qinzei.name, "夺旗");
+  assert.equal(SKILLS.huoji.name, "纵火");
+  assert.equal(SKILLS.shimian.name, "设伏");
+  const game = createGame({ name: "旧君", generalId: "zhaolin" });
+  const loaded = revive(JSON.parse(JSON.stringify(game)));
+  assert.equal(loaded.version, 2);
+  assert.equal(loaded.generals[0].id, "zhaolin");
+  assert.equal(GENERAL[loaded.generals[0].id].name, "赵衡");
 });
 
 test("rush grants martial souls and a trainer increases them", () => {
