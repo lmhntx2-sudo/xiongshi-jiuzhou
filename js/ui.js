@@ -692,7 +692,7 @@ function renderGrow(state, g, d) {
     </div>`;
   }).join("");
   return `<p>${esc(d.name)} 的培养。稳固花费 4×主城等级的军功，加强 2 金，至尊 20 金。</p>${rows}
-    <p class="muted">统管普通攻防，勇管战法攻防，智管计策、火计命中与治疗。</p>`;
+    <p class="muted">统管普通攻防，勇管战法攻防，智管计策、纵火命中与治疗。</p>`;
 }
 
 function renderFormation(state, view) {
