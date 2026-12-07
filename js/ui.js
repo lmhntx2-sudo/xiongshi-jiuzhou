@@ -1,14 +1,14 @@
 import {
   AI_LORDS, BUILDINGS, CARAVAN_CITIES, CHAT_SEED, FACTIONS, FORMATIONS, GENERAL, GENERALS, ITEM, ITEMS, MALL, NATIONS,
   LEVY_EVENTS, MAIN_QUESTS, MINES, NODES, NPC_FARMS, PLOTS, QUALITY, RANKS, REGIONS,
-  SKILLS, SLOTS, VASSALS, nextRank, portraitSrc, rankOf, rowOf,
+  SKILLS, SLOTS, TRAINERS, VASSALS, nextRank, portraitSrc, rankOf, rowOf,
 } from "./data.js";
 import {
-  clock, deployCap, enhanceCost, enhanceLabel, farmHour, foodCap, formatNum, grainPrice,
-  signReward, signRewardText,
+  CD_CAP, clock, deployCap, enhanceCost, enhanceLabel, farmHour, foodCap, formatNum, grainPrice,
   itemPower, levyGoldChance, magicRate, marketVolume, orderCap, refillFood, rushCost,
   rushXp, silverCap, statCap, xpNeed,
 } from "./formulas.js";
+import { SECRETARY } from "./tuning.js";
 import {
   buildingView, currentQuest, factionDone, featuredNow, gearOf, itemOf, levyPreview,
   listLords, maxTroops, publicView, questCopy, reminders, roadBlock, winterReason,
@@ -80,6 +80,7 @@ function renderTitle(state, view) {
       <div class="create-actions">
         <button type="button" class="metal-ok" data-act="begin">确定</button>
         ${state ? `<button type="button" class="metal-ok ghost" data-act="continue">继续</button>` : ""}
+      ${view.resetNotice ? `<p class="bad">${esc(view.resetNotice)}</p>` : ""}
       </div>
     </section>
   </div></div>`;
@@ -99,6 +100,27 @@ function mark(kind) {
     book: `<svg viewBox="0 0 16 16"><path d="M3 3 H8 V13 H3 Z M8 3 H13 V13 H8 Z" fill="#c8b070" stroke="#5a4018"/><path d="M8 3 V13" stroke="#5a4018"/></svg>`,
   };
   return `<i class="mark">${svg[kind] || ""}</i>`;
+}
+
+function formatCd(mins) {
+  const left = Math.max(0, Math.floor(mins || 0));
+  if (!left) return "0";
+  const h = Math.floor(left / 60);
+  const m = left % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}` : `${m}分`;
+}
+
+function cdBars(state) {
+  const names = [["build", "建筑"], ["tech", "科技"], ["campaign", "征战"], ["levy", "征收"], ["rush", "突飞"]];
+  return `<div class="cdbars">${names.map(([key, name]) => {
+    const left = Math.max(0, state.cd?.[key] || 0);
+    const cap = CD_CAP[key] || 1;
+    const pct = Math.min(100, Math.round((left / cap) * 100));
+    return `<button type="button" class="cdbar ${left >= cap ? "hot" : ""}" data-cd="${key}" data-act="clear-cd" data-arg="${key}" title="冷却满了会变红。点这里用金币消除。">
+      <span>${name} <em data-live="cd-${key}">${formatCd(left)}</em></span>
+      <i><b style="width:${pct}%"></b></i>
+    </button>`;
+  }).join("")}</div>`;
 }
 
 function renderChrome(state, view, pub) {
@@ -133,13 +155,16 @@ function renderChrome(state, view, pub) {
         <b>${esc(state.lord)}</b><span>${state.buildings.main}</span>
         <button type="button" class="clockchip" data-act="open" data-arg="calendar">${esc(pub.seasonName)} 第${pub.dayNo}日<br>${esc(pub.time)}</button>
       </div>
+      <div class="hudcol">
       <div class="strips">
         <button type="button" class="iron gold" data-act="help" data-arg="gold">${mark("coin")}<b data-live="gold">${formatNum(state.res.gold)}</b>${mark("ingot")}</button>
-        <button type="button" class="iron signet" data-act="open" data-arg="sign">${mark("gift")}<b>${state.daily.signed ? "已签" : "签到"}</b></button>
+        <button type="button" class="iron signet" data-act="open" data-arg="aide">${mark("gift")}<b>秘书</b></button>
         <button type="button" class="iron meter" data-act="screen" data-arg="world" data-arg2="mall">${mark("pagoda")}<i style="width:${pct}%"></i><em data-act="screen" data-arg="world" data-arg2="mall">＋</em></button>
         <button type="button" class="iron" data-act="help" data-arg="food">${mark("sack")}<b data-live="food">${formatNum(state.res.food)}</b>/${formatNum(pub.foodCap)}</button>
         <button type="button" class="iron" data-act="open" data-arg="roster">${mark("troop")}<b>${troops}</b></button>
         <button type="button" class="iron star" data-act="help" data-arg="merit">${mark("star")}<b data-live="merit">${formatNum(state.res.merit)}</b></button>
+      </div>
+      ${cdBars(state)}
       </div>
     </header>
     <button type="button" class="stage-x" data-act="stage-x" aria-label="关闭">×</button>
@@ -211,16 +236,13 @@ function renderCity(state) {
     return `<button type="button" class="plotbtn" style="left:${p.left}px;top:${p.top}px;width:${p.w}px;height:${p.h}px;z-index:${p.z}" data-act="build" data-arg="${s.id}" title="${esc(s.name)} ${s.level}级"><img src="${p.src}" alt=""><span class="lvtag">${s.level}级</span></button>`;
   }).join("");
   const rems = reminders(state).map((r) => `<button type="button" data-act="${r.act}">${esc(r.text)}</button>`).join("");
-  const queue = state.queue.length
-    ? state.queue.map((j) => `<div>建造 ${esc(j.label)} <b data-live="job-${j.id}">${Math.max(0, j.finish - state.abs)}</b>分 <button type="button" data-act="cancel" data-arg="${j.id}">×</button></div>`).join("")
-    : "";
   return `<div class="canvas flash">
     <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="575" style="width:1000px;height:575px">
       <img class="city-base" src="${ART}/city-base.webp" alt="" width="1000" height="575" decoding="sync" fetchpriority="high">
       ${locks.join("")}
       ${buttons}
     </div></div>
-    <div class="canvas-ui"><aside class="reminders">${rems}${queue}</aside></div></div>`;
+    <div class="canvas-ui"><aside class="reminders">${rems}</aside></div></div>`;
 }
 
 function renderCampaign(state, view) {
@@ -502,10 +524,10 @@ function renderBattle(state, view) {
       <button type="button" class="btn" data-act="skip">跳过</button>
     </div>
     </div></div>
-    ${done ? `<div class="veil"><section class="sheet frame"><header><h2>${result.win ? "胜利" : "败北"}</h2></header><div class="body">
-      <p>${result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
-      <p>${esc(reward || (result.win ? "没有额外缴获。" : "主城 35 级前，战败不消耗军令。"))}</p>
-      ${result.recruited ? `<p class="good">${esc(GENERAL[result.recruited].name)} 归入帐下。</p>` : ""}
+    ${done ? `<div class="veil"><section class="sheet frame"><header><h2>${result.draw ? "平局" : result.win ? "胜利" : "败北"}</h2></header><div class="body">
+      <p>${result.draw ? "二十回合已尽，两军未分胜负，判为平局。" : result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
+      <p>${esc(reward || (result.win ? "没有额外缴获。" : "主城 35 级前，战败或平局不消耗军令。"))}</p>
+      ${result.offer ? `<p class="good">${esc(GENERAL[result.offer].name)} 可以招募，需要 ${GENERAL[result.offer].silver || 0} 银。</p><button type="button" class="btn" data-act="recruit" data-arg="${result.offer}">招募</button>` : ""}
       <button type="button" class="btn" data-act="leave-battle">返回</button>
     </div></section></div>` : ""}`;
 }
@@ -558,7 +580,7 @@ function renderModal(state, view) {
   if (name === "corps") return sheet("军团", renderCorps(state));
   if (name === "secretary") return sheet("秘书", renderSecretary(state));
   if (name === "calendar") return sheet("时令", renderCalendar(state));
-  if (name === "sign") return sheet("签到", renderSign(state));
+  if (name === "aide") return sheet("小秘书", renderAide(state));
   if (name === "news") return sheet("近况", state.news.map((n) => `<div>${esc(n.t)} ${esc(n.text)}</div>`).join("") || "尚无记录");
   if (name === "chapter") return sheet("战役", renderChapter(state, view));
   if (name === "node") return sheet("出战", renderNode(state, modal.id));
@@ -596,7 +618,7 @@ function renderTrain(state, view) {
     const on = g.id === (view.gid || state.mainGeneral);
     const xpCap = xpNeed(g.level);
     const pct = Math.min(100, Math.round((g.xp / xpCap) * 100));
-    const rushLeft = Math.max(0, g.rushReady - state.abs);
+    const rushLeft = Math.max(0, state.cd?.rush || 0);
     const status = g.train ? `训练 ${Math.max(0, g.train.until - state.abs)} 分` : "空闲";
     return `<article class="genrow ${on ? "on" : ""}">
       <button type="button" class="card" data-act="gid" data-arg="${g.id}">${portrait(d.art, "portrait sm")}<span><b>${esc(d.name)}</b> Lv.${g.level}${g.id === state.mainGeneral ? " ★" : ""}<br>${esc(d.troop)} · ${esc(status)}<br>经验 ${Math.floor(g.xp)}/${xpCap}</span></button>
@@ -610,8 +632,16 @@ function renderTrain(state, view) {
     </article>`;
   }).join("");
   const drill = state.buildings.drill || 1;
+  const trainers = TRAINERS.map((row) => {
+    const left = state.trainers?.[row.id] || 0;
+    const open = state.buildings.main >= row.need;
+    return `<div class="rowline"><b>${esc(row.name)}</b><span>${esc(row.brief)} · ${row.need}级${left ? ` · 剩 ${left} 次` : ""}</span>
+      ${left ? "" : `<button type="button" class="btn ghost" data-act="trainer" data-arg="${row.id}" data-arg2="soul" ${open ? "" : "disabled"}>武魂 ${row.soul}</button><button type="button" class="btn ghost" data-act="trainer" data-arg="${row.id}" data-arg2="gold" ${open ? "" : "disabled"}>金 ${row.gold}</button>`}
+    </div>`;
+  }).join("");
   return `<div class="genlist">${rows}</div>
-    <p class="muted">20 分免费，按 100% 记经验。24 时花费 5 金，按 150%。突飞猛进看校场：经验 ${rushXp(drill, state.buildings.drill2 || 0)}，军功 ${rushCost(drill)}。等级不能超过主城。</p>`;
+    <p class="muted">20 分免费，按 100% 记经验。24 时花费 5 金，按 150%。突飞经验 ${rushXp(drill, state.buildings.drill2 || 0)}，军功 ${rushCost(drill)}，或用 1 枚突飞令。武魂 ${state.res.soul || 0}，突飞令 ${state.res.tokens || 0}。每次突飞得 10 到 20 武魂。</p>
+    <h3>训练师</h3><div class="trainerlist">${trainers}</div>`;
 }
 
 function renderEquip(state, g, d) {
@@ -637,11 +667,18 @@ function renderEquip(state, g, d) {
 
 function renderRecruit(state) {
   const owned = new Set(state.generals.map((g) => g.id));
-  const cards = GENERALS.filter((g) => !g.foe).map((g) => {
+  const offers = GENERALS.filter((g) => !g.foe && !g.starter && !g.prestige && (state.offers?.[g.id] || owned.has(g.id)));
+  const fame = GENERALS.filter((g) => g.prestige && g.nation === state.nation);
+  const card = (g) => {
     const have = owned.has(g.id);
-    return `<article class="card ${have ? "on" : ""}"><span><b>${esc(g.name)}</b><br>${esc(g.troop)} · ${esc(SKILLS[g.skill].name)}</span><span>${have ? "在营" : "征战招降"}</span></article>`;
-  }).join("");
-  return `<p class="muted">武将在征战里击败后归入帐下，不另收银币。</p><div class="shop">${cards}</div><button type="button" class="btn" data-act="screen" data-arg="campaign">前往征战</button>`;
+    const price = g.prestige ? `威望 ${g.prestige}` : `${g.silver || 0} 银`;
+    const ready = !have && (g.prestige ? state.res.prestige >= g.prestige : state.offers?.[g.id]);
+    return `<article class="card ${have ? "on" : ""}"><span><b>${esc(g.name)}</b><br>${esc(g.troop)} · ${esc(SKILLS[g.skill]?.name || "")}<br>${esc(price)}</span>
+      ${have ? "<span>在营</span>" : ready ? `<button type="button" class="btn" data-act="recruit" data-arg="${g.id}">招募</button>` : "<span class=\"muted\">未开放</span>"}</article>`;
+  };
+  return `<p class="muted">击败主将后用银币招募。选定国家后，威望够了会有本国威望将。</p>
+    <h3>过图将</h3><div class="shop">${offers.map(card).join("") || "<p class=\"muted\">还没有可招募的过图将。</p>"}</div>
+    <h3>威望将</h3><div class="shop">${state.nation ? fame.map(card).join("") : "<p class=\"muted\">击破董卓并选定国家后开放。</p>"}</div>`;
 }
 
 function renderGrow(state, g, d) {
@@ -730,7 +767,7 @@ function specialBuilding(state, id) {
   const pub = publicView(state);
   if (id === "main") {
     const preview = levyPreview(state);
-    const rank = rankOf(state.res.prestige);
+    const rank = rankOf(state.res.prestige, state.nation);
     return `${meter("军令", state.res.orders, pub.orderCap)}
       <p class="muted">下一点军令约 ${pub.orderIn} 分。免费征战 ${pub.freeCampaign}。今日征收还剩 ${preview.left}/${preview.limit}。</p>
       <p>普通征收约 <b>${preview.silver}</b> 银。强征收约 <b>${preview.forced}</b> 银，民忠 -5，花 2 金。出 10 金的概率 ${Math.round(preview.goldChance * 100)}%。</p>
@@ -954,21 +991,20 @@ function renderCalendar(state) {
   const list = notes.map(([name, text], i) => `<li class="${pub.season === i ? "good" : ""}">${name}：${text}${pub.season === i ? " · 当下" : ""}</li>`).join("");
   return `<p><b>${esc(pub.clockText)} 第${pub.dayNo}日 ${esc(pub.time)}</b></p>
     <ul>${list}</ul>
-    <p>每到整点，主城入账城税银 ${pub.tax}。游戏里的 1 分钟等于现实 1 秒。季节在每日 05:00 更换。05:00 还刷新征收、俸禄、签到、日常和属臣上缴。</p>
+    <p>每到整点，主城入账城税银 ${pub.tax}。游戏里的 1 分钟等于现实 1 秒。季节在每日 05:00 更换。05:00 还刷新征收次数、俸禄、建筑与征战疲劳、小秘书军令、日常和属臣上缴。建筑、科技、阵法升级立即完成，时间计入冷却。</p>
     <p class="muted">下一官职：${pub.nextRank ? `${esc(pub.nextRank.name)}（威望 ${pub.nextRank.prestige}）` : "已至最高"}</p>`;
 }
 
-function renderSign(state) {
-  const pub = publicView(state);
-  const reward = signReward(clock(state.abs).dayIndex);
-  const label = state.daily.signed ? (state.daily.signText || signRewardText(reward)) : signRewardText(reward);
-  const stamp = `${pub.clockText} 第${pub.dayNo}日 ${pub.time}`;
-  return `<p>今日 ${esc(stamp)}</p>
-    <p>签到第 ${reward.cycleDay} 日，奖励 <b>${esc(label)}</b>。</p>
-    ${state.daily.signed
-      ? `<p class="good">今日已签到，领到的就是${esc(label)}。明日 05:00 换下一日。</p>`
-      : `<button class="btn" data-act="sign-claim">领取 ${esc(label)}</button>`}
-    <p class="muted">按钮上的奖励和到账的是同一份。七日一轮：银、粮、军功、银、金、粮、军功与银。</p>`;
+function renderAide(state) {
+  const lv = state.secretary || 0;
+  const cur = SECRETARY[lv - 1];
+  const next = SECRETARY[lv];
+  const rows = SECRETARY.map((row) => `<div class="${row.level === lv ? "good" : "muted"}">${row.level} 级：主城 ${row.main}，自动完成 ${row.tasks} 个日常，每日军令 ${row.orders}${row.gold ? `，升级 ${row.gold} 金` : "，免费"}</div>`).join("");
+  return `<p>主城 30 级免费获得 1 级小秘书。它在每日 05:00 之后可以领取军令，并替你完成对应数量的日常。</p>
+    <p>当前 <b>${lv ? `${lv} 级` : "未获得"}</b>。${state.daily.secretary ? "今日军令已领。" : ""}</p>
+    ${cur ? `<button type="button" class="btn" data-act="secretary-claim" ${state.daily.secretary ? "disabled" : ""}>领取军令 ${cur.orders}</button>` : ""}
+    ${next ? `<button type="button" class="btn ghost" data-act="secretary-up">升到 ${next.level} 级${next.gold ? `（${next.gold} 金）` : ""}</button>` : ""}
+    ${rows}`;
 }
 
 function renderConfirm(view) {
@@ -1033,11 +1069,11 @@ function renderLevy(state) {
 }
 
 function renderOffice(state) {
-  const cur = rankOf(state.res.prestige);
-  const next = nextRank(state.res.prestige);
+  const cur = rankOf(state.res.prestige, state.nation);
+  const next = nextRank(state.res.prestige, state.nation);
   const rows = RANKS.map((r) => `<div class="${r.id === cur.id ? "good" : "muted"}">${esc(r.name)} · 威望 ${r.prestige} · 俸禄 银${r.silver}${r.gold ? ` 金${r.gold}` : ""}${r.dmg ? ` · 伤害 +${Math.round(r.dmg * 100)}% / 减伤 ${Math.round((r.red || 0) * 100)}%` : ""}</div>`).join("");
   return `<p>当前 <b>${esc(cur.name)}</b>，威望 ${formatNum(state.res.prestige)}。${next ? `下一级 ${esc(next.name)} 还差 ${next.prestige - state.res.prestige}。` : "已至品级顶点。"}</p>
-    <p class="muted">大都督才有战斗加减成。威望超过 51 万后，每日卯时按档扣减。</p>
+    <p class="muted">${state.nation ? "官职在选定国家后按威望自动升迁。大都督星级才有伤害加减。威望超过 51 万后，每日 05:00 按档扣减。" : "击破董卓并选定国家后，主城才开放官职。"}</p>
     <button class="btn" data-act="salary">领取今日俸禄</button>
     <div class="ranklist">${rows}</div>`;
 }
@@ -1057,7 +1093,7 @@ function renderHelp(id, state) {
     silver: "银币。建设、买卖粮食、强化和委派的主要花费。银库决定上限。",
     orders: "军令。征战、夺田、夺矿和征服各消耗 1 个。每时辰回复 1 个，直到上限。上限为基础 8，再加主城等级与春季加成。升级主城立刻再得 1 个。每天辰时、午时、酉时各有一次免费征战。",
     food: "粮食。建设、补兵、织布都要用。农田按内置时辰产出，粮仓决定上限。",
-    merit: "军功。突飞、科技、阵法和军团都消耗它。打赢征战和完成任务会得到军功，主公等级高出目标越多，同一股敌军给的军功越少。",
+    merit: "军功。突飞、科技、阵法和军团都消耗它。打赢比自己等级高的敌军，军功更多；主公等级高出目标，军功会下降。",
     fame: "威望。决定官职、俸禄、属臣数量，以及能多带的将领。投资城池、战胜和部分征收事件会增加威望。",
   };
   const live = pub ? `<p>此刻银 ${formatNum(state.res.silver)}/${formatNum(pub.silverCap)}，粮 ${formatNum(state.res.food)}/${formatNum(pub.foodCap)}，军令 ${state.res.orders}/${pub.orderCap}（约 ${pub.orderIn} 分后 +1）。民忠 ${state.res.loyalty}。魔力 ${Math.round(pub.magic * 100)}%。</p>` : "";
@@ -1077,7 +1113,15 @@ export function patch(root, state) {
     clock: pub.time,
     season: pub.clockText,
   };
-  for (const job of state.queue) map[`job-${job.id}`] = String(Math.max(0, job.finish - state.abs));
+  for (const key of Object.keys(CD_CAP)) map[`cd-${key}`] = formatCd(state.cd?.[key] || 0);
+  root.querySelectorAll("[data-cd]").forEach((node) => {
+    const key = node.dataset.cd;
+    const left = Math.max(0, state.cd?.[key] || 0);
+    const cap = CD_CAP[key] || 1;
+    const fill = node.querySelector("b");
+    if (fill) fill.style.width = `${Math.min(100, Math.round((left / cap) * 100))}%`;
+    node.classList.toggle("hot", left >= cap);
+  });
   root.querySelectorAll("[data-live]").forEach((node) => {
     const value = map[node.dataset.live];
     if (value != null && node.textContent !== value) node.textContent = value;

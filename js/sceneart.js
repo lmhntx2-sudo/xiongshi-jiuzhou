@@ -87,7 +87,7 @@ export function flagDraw(color, mirror) {
 
 export function campDraw(kind, index) {
   const file = kind === "locked" ? "campaign/supply_carts.webp"
-    : kind === "leader" ? (index % 2 ? "campaign/fort_palisade.webp" : "campaign/camp_large.webp")
+    : kind === "leader" || kind === "boss" || kind === "legion" ? (index % 2 ? "campaign/fort_palisade.webp" : "campaign/camp_large.webp")
     : kind === "elite" ? "campaign/camp_small.webp"
     : (index % 3 === 0 ? "campaign/tent_command.webp" : "campaign/camp_rebel.webp");
   const s = SPR[file];

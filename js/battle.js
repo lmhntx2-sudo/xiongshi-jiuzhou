@@ -1,12 +1,16 @@
 import { mulberry32 } from "./rng.js";
 import { ACT_ORDER, SKILLS, colOf, rowOf } from "./data.js";
-import { BATTLE_ROUNDS, COMBAT, MORALE_CAST, MORALE_GAIN, clamp, counterOf } from "./formulas.js";
+import { BATTLE_ROUNDS, MORALE_CAST, MORALE_GAIN, communityDamage, clamp } from "./formulas.js";
+import { MECHANIC_NORMAL, MECHANIC_PIERCE, SKILL } from "./tuning.js";
 
 function clone(u) {
   return {
     ...u,
-    traits: { ...u.traits },
-    form: { ...u.form },
+    traits: { ...(u.traits || {}) },
+    form: { ...(u.form || {}) },
+    tech: { ...(u.tech || {}) },
+    gear: { ...(u.gear || {}) },
+    troop: { ...(u.troop || {}) },
     hp: u.hp,
     maxHp: u.maxHp,
     morale: u.morale || 0,
@@ -41,7 +45,7 @@ function behind(target, enemies) {
 }
 
 function moraleUnit(u) {
-  return u.role === "tactic" || u.role === "scheme";
+  return u.role === "tactic" || u.role === "scheme" || u.role === "drum";
 }
 
 function addMorale(u, n) {
@@ -50,58 +54,29 @@ function addMorale(u, n) {
 }
 
 function dodgeChance(u) {
-  return clamp((u.traits.dodge || 0) + (u.form.dodge || 0), 0, 0.45);
+  return clamp((u.traits?.dodge || 0) + (u.form?.dodge || 0), 0, 0.45);
 }
 function blockChance(u) {
-  return clamp((u.traits.block || 0) + (u.form.block || 0), 0, 0.5);
+  return clamp((u.traits?.block || 0) + (u.form?.block || 0), 0, 0.5);
 }
 function critChance(u) {
-  return clamp((u.traits.crit || 0) + (u.form.crit || 0), 0, 0.55);
-}
-
-function atkPower(u) {
-  return u.flatAtk + u.lead * COMBAT.leadAtk + u.level * COMBAT.levelAtk;
-}
-function defPower(u) {
-  return u.flatDef + u.lead * COMBAT.leadDef + u.level * COMBAT.levelDef;
-}
-function tacPower(u) {
-  return u.flatTAtk + u.courage * COMBAT.courageAtk + u.level * COMBAT.levelTactic;
-}
-function tacDef(u) {
-  return u.flatTDef + u.courage * COMBAT.courageDef + u.level * COMBAT.levelTacticDef;
-}
-function schPower(u) {
-  return u.flatSAtk + u.intel * COMBAT.intelAtk + u.level * COMBAT.levelScheme;
-}
-function schDef(u) {
-  return u.flatSDef + u.intel * COMBAT.intelDef + u.level;
+  return clamp((u.traits?.crit || 0) + (u.form?.crit || 0), 0, 0.55);
 }
 
 function swing(rng) {
-  return 0.97 + rng() * 0.06;
+  return 0.95 + rng() * 0.1;
 }
 
-export function dryNormal(att, def) {
-  let raw = atkPower(att) - defPower(def);
-  raw *= 1 + (att.form.normal || 0);
-  raw *= counterOf(att.klass, def.klass);
-  raw *= 1 + (att.reborn || 0) * 0.08;
-  raw *= att.outgoing || 1;
-  return Math.max(1, Math.round(raw));
-}
-
-function applyDefense(dmg, def, kind) {
-  let n = dmg * (1 - (def.form.defense || 0));
-  n *= def.takenMul ?? 1;
-  if (def.iron > 0 && kind !== "scheme") n = 1;
-  return Math.max(1, Math.round(n));
-}
-
-function hurt(def, amount) {
-  const dealt = Math.min(def.hp, amount);
-  def.hp -= dealt;
-  return dealt;
+function deal(att, def, kind, skillMul, rng, crit) {
+  return communityDamage({
+    kind,
+    att,
+    def,
+    skillMul,
+    crit,
+    swing: swing(rng),
+    skipRemnant: att.skill === "kuangnu",
+  });
 }
 
 let stampRound = 1;
@@ -130,65 +105,66 @@ function line(partial) {
   return row;
 }
 
-function hitNormal(att, def, rng, log, { fromSkill = false, penetrate = true } = {}) {
+function hurt(def, amount) {
+  const dealt = Math.min(def.hp, amount);
+  def.hp -= dealt;
+  return dealt;
+}
+
+export function dryNormal(att, def) {
+  return communityDamage({ kind: "normal", att, def, skillMul: 1, swing: 1 });
+}
+
+function hitNormal(att, def, rng, log, { fromSkill = false } = {}) {
   const crit = rng() < critChance(att);
   if (!crit && rng() < dodgeChance(def)) {
     log.push(line({ kind: "miss", src: att, dst: def, text: `${att.name} 的攻击被 ${def.name} 闪避` }));
-    return;
+    return null;
   }
   if (!crit && rng() < blockChance(def)) {
+    const blocked = def.klass === "archer" || att.klass === "archer";
     log.push(line({ kind: "block", src: att, dst: def, text: `${att.name} 的攻击被 ${def.name} 抵挡` }));
-    return;
+    if (blocked && att.klass !== "archer" && def.klass === "archer") {
+      return null;
+    }
+    if (def.klass === "archer" || (def.traits?.block && att.klass === "archer")) {
+      return null;
+    }
+    // 弓兵被抵挡不受伤害。其他兵种抵挡仍会受伤，但双方不加士气。
+    if (def.klass === "archer") return null;
+    return null;
   }
-  let raw = dryNormal(att, def) * (crit ? 1.5 : 1) * swing(rng);
-  if (att.role === "mechanic") raw *= 1.35;
-  if (fromSkill) raw *= 0.85;
-  const dmg = applyDefense(raw, def, "normal");
+  let mul = fromSkill ? 0.85 : 1;
+  if (att.role === "mechanic" || att.klass === "mechanic") mul *= MECHANIC_NORMAL;
+  const dmg = deal(att, def, "normal", mul, rng, crit);
   hurt(def, dmg);
-  const tag = crit ? "暴击，" : "";
   log.push(line({
     kind: crit ? "crit" : "normal",
     src: att,
     dst: def,
     amount: dmg,
-    text: `${att.name} 攻击 ${def.name}，${tag}损兵 ${dmg}`,
+    text: `${att.name} 攻击 ${def.name}，${crit ? "暴击，" : ""}损兵 ${dmg}`,
   }));
   addMorale(att, MORALE_GAIN);
   addMorale(def, MORALE_GAIN);
-  if (def.hp > 0 && (def.form.counter || 0) > 0 && rng() < def.form.counter) {
-    const back = applyDefense(dryNormal(def, att) * 0.45, att, "normal");
+  if (def.hp > 0 && (def.form?.counter || 0) > 0 && rng() < def.form.counter) {
+    const back = deal(def, att, "normal", 0.45, rng, false);
     hurt(att, back);
     log.push(line({ kind: "counter", src: def, dst: att, amount: back, text: `${def.name} 反击 ${att.name}，损兵 ${back}` }));
   }
   return { dmg, crit };
 }
 
-function penetrate(att, def, enemies, ratio, log) {
+function penetrate(att, def, enemies, log, rng) {
   const rear = behind(def, enemies);
   if (!rear) return;
-  const dmg = applyDefense(dryNormal(att, rear) * ratio, rear, "normal");
+  const dmg = deal(att, rear, "normal", MECHANIC_PIERCE, rng, false);
   hurt(rear, dmg);
   log.push(line({ kind: "normal", src: att, dst: rear, amount: dmg, text: `${att.name} 的箭矢穿透，${rear.name} 损兵 ${dmg}` }));
 }
 
-function tacticAmount(att, def, mul, rng) {
-  let raw = (tacPower(att) * mul - tacDef(def)) * (1 + (att.form.tactic || 0));
-  raw *= 1 + (att.reborn || 0) * 0.08;
-  raw *= att.outgoing || 1;
-  raw *= swing(rng);
-  return Math.max(1, raw);
-}
-
-function schemeAmount(att, def, mul, rng) {
-  let raw = (schPower(att) * mul - schDef(def)) * (1 + (att.form.scheme || 0));
-  raw *= 1 + (att.reborn || 0) * 0.08;
-  raw *= att.outgoing || 1;
-  raw *= swing(rng);
-  return Math.max(1, raw);
-}
-
-function strike(att, def, raw, kind, log, skillName, morale = true) {
-  const dmg = applyDefense(raw, def, kind);
+function strike(att, def, kind, mul, rng, log, skillName, { morale = false, crit = false } = {}) {
+  const dmg = deal(att, def, kind, mul, rng, crit && kind !== "scheme");
   hurt(def, dmg);
   log.push(line({
     kind: kind === "scheme" ? "scheme" : "skill",
@@ -198,81 +174,90 @@ function strike(att, def, raw, kind, log, skillName, morale = true) {
     skill: skillName,
     text: `${att.name} 发动「${skillName}」→ ${def.name} 损 ${dmg}`,
   }));
-  if (morale) {
-    addMorale(att, MORALE_GAIN);
-    addMorale(def, MORALE_GAIN);
-  }
+  if (morale && kind !== "scheme") addMorale(def, MORALE_GAIN);
   return dmg;
 }
 
+function tacticCrit(att, rng) {
+  return rng() < critChance(att);
+}
+
 function cast(att, allies, enemies, rng, log) {
+  const spec = SKILL[att.skill] || { coef: 1, pattern: "single" };
   const name = SKILLS[att.skill]?.name || att.skill;
   const foe = living(enemies);
-  if (!foe.length && att.role !== "medic" && att.role !== "support" && att.role !== "drum") return;
+  if (!foe.length && !["buff", "drum", "heal", "iron"].includes(spec.pattern)) return;
   const primary = () => targetOf(att, enemies);
+  const crit = tacticCrit(att, rng);
 
-  if (att.skill === "qinzei") {
-    const t = primary();
-    if (t) strike(att, t, tacticAmount(att, t, COMBAT.qinzei, rng), "tactic", log, name);
-  } else if (att.skill === "tiechong") {
-    const t = primary();
-    if (t) {
-      strike(att, t, tacticAmount(att, t, 0.9, rng), "tactic", log, name);
-      if (t.hp > 0) hitNormal(att, t, rng, log, { fromSkill: true });
+  const one = (t, mul = spec.coef, kind = "tactic", extra = {}) => {
+    if (!t || t.hp <= 0) return;
+    if (kind === "tactic" && !crit && rng() < dodgeChance(t)) {
+      log.push(line({ kind: "miss", src: att, dst: t, skill: name, text: `${att.name} 的战法被 ${t.name} 闪避` }));
+      return;
     }
-  } else if (att.skill === "houjiao") {
+    strike(att, t, kind, mul, rng, log, name, { morale: true, crit });
+  };
+
+  if (spec.pattern === "single" || spec.pattern === "zero" || spec.pattern === "full" || spec.pattern === "rage") {
+    const t = primary();
+    let mul = spec.coef;
+    if (spec.pattern === "full") mul = (att.hp >= att.maxHp ? spec.coef : 0.4);
+    if (spec.pattern === "rage") {
+      const ratio = att.hp / Math.max(1, att.maxHp);
+      mul = 2.05 - ratio;
+    }
+    one(t, mul);
+    if (t && spec.pattern === "zero") t.morale = 0;
+  } else if (spec.pattern === "charge") {
+    const t = primary();
+    one(t, spec.coef);
+    if (t && t.hp > 0) hitNormal(att, t, rng, log, { fromSkill: true });
+  } else if (spec.pattern === "twice" || spec.pattern === "thrice") {
+    const n = spec.pattern === "thrice" ? 3 : 2;
+    const t = primary();
+    for (let i = 0; i < n; i++) one(t, spec.coef);
+  } else if (spec.pattern === "roar") {
     const victims = foe.filter((e) => e.morale > 0);
-    if (!victims.length) {
-      log.push(line({ actor: att.name, text: `${att.name} 发动「${name}」，场上无人可吼` }));
-    }
+    if (!victims.length) log.push(line({ actor: att.name, skill: name, text: `${att.name} 发动「${name}」，场上无人可吼` }));
     for (const t of victims) {
-      strike(att, t, tacticAmount(att, t, 0.55, rng), "tactic", log, name);
+      one(t, spec.coef);
       t.morale = Math.max(0, t.morale - 30);
     }
-  } else if (att.skill === "miji") {
+  } else if (spec.pattern === "iron") {
     att.iron = 2;
     log.push(line({ kind: "buff", actor: att.name, skill: name, text: `${att.name} 发动「${name}」，短时铁壁` }));
-  } else if (att.skill === "xingye") {
-    const t = primary();
-    if (t) {
-      strike(att, t, tacticAmount(att, t, 0.95, rng), "tactic", log, name);
-      t.morale = 0;
-    }
-  } else if (att.skill === "shengdong") {
+  } else if (spec.pattern === "row") {
     const t = primary();
     if (!t) return;
-    for (const e of foe.filter((e) => rowOf(e.pos) === rowOf(t.pos))) {
-      strike(att, e, tacticAmount(att, e, 0.82, rng), "tactic", log, name);
-    }
-  } else if (att.skill === "quanmian") {
-    for (const e of foe) strike(att, e, tacticAmount(att, e, 0.55, rng), "tactic", log, name);
-  } else if (att.skill === "shimian") {
+    for (const e of foe.filter((e) => rowOf(e.pos) === rowOf(t.pos))) one(e, spec.coef);
+  } else if (spec.pattern === "all" || spec.pattern === "confuse") {
     for (const e of foe) {
-      strike(att, e, tacticAmount(att, e, 0.5, rng), "tactic", log, name);
-      const chance = clamp(0.35 + (att.intel - e.intel) / 200, 0.15, 0.75);
-      if (e.hp > 0 && rng() < chance) {
-        e.confuse += 1;
-        log.push(line({ actor: att.name, target: e.name, text: `${e.name} 陷入混乱` }));
+      one(e, spec.coef);
+      if (spec.pattern === "confuse" && e.hp > 0) {
+        const chance = clamp(0.35 + (att.intel - e.intel) / 200, 0.15, 0.75);
+        if (rng() < chance) {
+          e.confuse += 1;
+          log.push(line({ actor: att.name, target: e.name, text: `${e.name} 陷入混乱` }));
+        }
       }
     }
-  } else if (att.skill === "changqu") {
+  } else if (spec.pattern === "col") {
     const t = primary();
     if (!t) return;
-    for (const e of foe.filter((e) => colOf(e.pos) === colOf(t.pos))) {
-      strike(att, e, tacticAmount(att, e, 0.9, rng), "tactic", log, name);
-    }
-  } else if (att.skill === "fanke") {
+    for (const e of foe.filter((e) => colOf(e.pos) === colOf(t.pos))) one(e, spec.coef);
+  } else if (spec.pattern === "steal") {
     const t = primary();
     if (!t) return;
     const stolen = Math.min(40, t.morale);
     t.morale -= stolen;
     att.morale += stolen;
-    strike(att, t, tacticAmount(att, t, 0.8, rng), "tactic", log, name, false);
-  } else if (att.skill === "beishui") {
+    one(t, spec.coef);
+  } else if (spec.pattern === "water") {
     const t = primary();
-    if (t) strike(att, t, tacticAmount(att, t, 1.1, rng), "tactic", log, name);
+    one(t, spec.coef);
     att.backwater = true;
-  } else if (att.skill === "huoji") {
+  } else if (spec.pattern === "scheme-row") {
     const t = primary();
     if (!t) return;
     for (const e of foe.filter((e) => rowOf(e.pos) === rowOf(t.pos))) {
@@ -281,12 +266,10 @@ function cast(att, allies, enemies, rng, log) {
         log.push(line({ kind: "miss", actor: att.name, target: e.name, skill: name, text: `${att.name} 的火计被 ${e.name} 看破` }));
         continue;
       }
-      strike(att, e, schemeAmount(att, e, 0.9, rng), "scheme", log, name);
+      strike(att, e, "scheme", spec.coef, rng, log, name, { morale: false, crit: false });
     }
-  } else if (att.skill === "zhenfen") {
-    const ally = living(allies)
-      .filter((a) => a !== att && moraleUnit(a))
-      .sort((a, b) => b.courage - a.courage)[0];
+  } else if (spec.pattern === "buff") {
+    const ally = living(allies).filter((a) => a !== att && moraleUnit(a)).sort((a, b) => b.courage - a.courage)[0];
     if (!ally) {
       log.push(line({ actor: att.name, text: `${att.name} 起舞，阵中无人可振奋` }));
       return;
@@ -299,16 +282,15 @@ function cast(att, allies, enemies, rng, log) {
       ally.morale += 15;
       log.push(line({ actor: att.name, target: ally.name, text: `${att.name} 振奋失败，${ally.name} 士气 +15` }));
     }
-  } else if (att.skill === "zhanggu") {
+  } else if (spec.pattern === "drum") {
     for (const a of living(allies)) if (moraleUnit(a)) a.morale += 34;
-    for (const e of foe) e.morale = Math.max(0, e.morale - 5);
-    log.push(line({ kind: "buff", actor: att.name, skill: name, text: `${att.name} 击鼓，友军士气 +34，敌军士气 -5` }));
-  } else if (att.skill === "yiliao") {
+    for (const e of foe) if (moraleUnit(e)) e.morale = Math.max(0, e.morale - 5);
+    log.push(line({ kind: "buff", actor: att.name, skill: name, text: `${att.name} 击鼓，友军战法部队士气 +34，敌军 -5` }));
+  } else if (spec.pattern === "heal") {
     const ally = living(allies).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     if (!ally) return;
-    const heal = Math.floor(40 + att.level * 6 + att.flatSAtk * 0.8 + att.intel * 0.4);
-    const room = ally.maxHp - ally.hp;
-    const got = Math.min(room, heal);
+    const heal = Math.floor(40 + att.level * 6 + (att.gear?.book || 0) * 0.8 + (att.star || 0) * 4);
+    const got = Math.min(ally.maxHp - ally.hp, heal);
     ally.hp += got;
     log.push(line({ kind: "heal", src: att, dst: ally, amount: got, skill: name, text: `${att.name} 治疗 ${ally.name}，恢复 ${got}` }));
   }
@@ -323,7 +305,7 @@ function normalAttack(att, enemies, rng, log) {
   if (!t) return;
   const before = t.hp;
   hitNormal(att, t, rng, log, {});
-  if (att.role === "mechanic" && t.hp < before) penetrate(att, t, enemies, 0.35, log);
+  if ((att.role === "mechanic" || att.klass === "mechanic") && t.hp < before) penetrate(att, t, enemies, log, rng);
 }
 
 function act(unit, allies, enemies, rng, log) {
@@ -335,7 +317,7 @@ function act(unit, allies, enemies, rng, log) {
   }
   const support = unit.role === "support" || unit.role === "drum" || unit.role === "medic";
   const ready = unit.morale >= MORALE_CAST || unit.backwater;
-  if (support || (ready && unit.skill && unit.skill !== "none")) {
+  if (support || (ready && unit.skill && unit.skill !== "none" && SKILL[unit.skill])) {
     cast(unit, allies, enemies, rng, log);
     return;
   }
@@ -364,12 +346,10 @@ export function simulate(attackers, defenders, seed) {
     for (const u of [...A, ...B]) if (u.iron > 0) u.iron -= 1;
   }
 
-  const ha = living(A).reduce((s, u) => s + u.hp, 0);
-  const hb = living(B).reduce((s, u) => s + u.hp, 0);
+  const ha = living(A).length;
+  const hb = living(B).length;
   let winner = "draw";
-  if (ha > 0 && hb <= 0) winner = "attacker";
-  else if (hb > 0 && ha <= 0) winner = "defender";
-  else if (ha > hb) winner = "attacker";
-  else if (hb > ha) winner = "defender";
+  if (ha > 0 && hb === 0) winner = "attacker";
+  else if (hb > 0 && ha === 0) winner = "defender";
   return { winner, log, A, B, rounds };
 }
