@@ -824,7 +824,7 @@ function renderTech(state) {
     return `<button type="button" class="card" data-act="research" data-arg="${t.id}"><span>${esc(t.name)} ${lv}级</span><span class="muted">每级 ${t.unit} +${t.per}</span></button>`;
   }).join("")).join("");
   const forms = FORMATIONS.map((f) => `<button type="button" class="card" data-act="research-form" data-arg="${f.id}"><span>${esc(f.name)} ${state.forms[f.id] || 0}级</span><span class="muted">${esc(f.desc)}</span></button>`).join("");
-  return `${techs}<h3>阵法</h3>${forms}<p class="muted">科技和阵法占用 3 个建筑队列。点下去会先问花费，确认后才扣军功和银。军事科技不能超过军机处，内政不能超过尚书台。</p>`;
+  return `${techs}<h3>阵法</h3>${forms}<p class="muted">科技和阵法立刻完成，时间计入科技冷却。点下去会先问花费，确认后才扣军功和银。军事科技不能超过军机处，内政不能超过尚书台。</p>`;
 }
 
 function awaitTechList() {
@@ -910,10 +910,20 @@ function renderEnhance(state, view) {
 }
 
 function renderRoster(state) {
-  return state.generals.map((g) => {
+  const cards = state.generals.map((g) => {
     const d = GENERAL[g.id];
-    return `<button type="button" class="card" data-act="open-general" data-arg="${g.id}">${portrait(d.art, "")}<span><b>${esc(d.name)}</b> Lv.${g.level}${g.reborn ? ` · 转${g.reborn}` : ""}<br>${esc(d.troop)} · 兵力 ${g.troops}/${maxTroops(state, g)}<br>统${g.lead} 勇${g.courage} 智${g.intel}</span></button>`;
-  }).join("") + `<p><button class="btn" data-act="open" data-arg="drill">前往校场布阵</button></p>`;
+    const lead = g.id === state.mainGeneral ? `<i>主将</i>` : "";
+    return `<button type="button" class="gencard" data-act="open-general" data-arg="${g.id}">
+      ${portrait(d.art, "portrait")}
+      <span class="gencard-copy">
+        <span class="gencard-name"><b>${esc(d.name)}</b>${lead}<em>Lv.${g.level}${g.reborn ? ` · 转${g.reborn}` : ""}</em></span>
+        <span class="gencard-line">${esc(d.troop)} · ${esc(SKILLS[d.skill]?.name || "无")}</span>
+        <span class="gencard-line">兵力 ${g.troops}/${maxTroops(state, g)}</span>
+        <span class="gencard-stats"><span>统 ${g.lead}</span><span>勇 ${g.courage}</span><span>智 ${g.intel}</span></span>
+      </span>
+    </button>`;
+  }).join("");
+  return `<div class="gencards">${cards}</div><p><button class="btn" data-act="open" data-arg="drill">前往校场布阵</button></p>`;
 }
 
 function renderMarket(state) {
