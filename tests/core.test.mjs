@@ -419,6 +419,9 @@ test("starter display names changed while ids and stats stayed", () => {
   assert.equal(GENERAL.wangxin.intel, 72);
   assert.equal(GENERAL.wangxin.skill, "quanmian");
   assert.equal(GENERAL.qiantao.courage, 59);
+  assert.equal(GENERAL.liru.skill, "none");
+  assert.equal(GENERAL.liru.lead, 46);
+  assert.equal(GENERAL.liru.silver, 3000);
   assert.equal(GENERAL.zhangjiao.name, "张角");
   assert.equal(GENERAL.zhangjiao.troop, "游骑");
   assert.equal(GENERAL.dongzhuo.name, "董卓");
