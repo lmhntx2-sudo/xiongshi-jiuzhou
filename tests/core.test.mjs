@@ -320,6 +320,18 @@ test("quest speech matches the ready flag on load", () => {
   const fresh = revive(JSON.parse(JSON.stringify(loaded)));
   assert.equal(fresh.quest.ready, false);
   assert.equal(questCopy(fresh).title.includes("可交付"), false);
+  const late = createGame();
+  late.buildings.main = 25;
+  for (const node of Object.values(NODE)) {
+    if (node.faction === "huangjin" || node.faction === "dongzhuo") late.cleared[node.id] = 1;
+  }
+  const moved = revive(JSON.parse(JSON.stringify(late)));
+  assert.match(questCopy(moved).title, /选定国家/);
+  assert.equal(questCopy(moved).title.includes("升到 2"), false);
+  assert.equal(chooseNation(moved, "wei").ok, true);
+  assert.equal(moved.region, "beiping");
+  assert.match(questCopy(moved).title, /可交付/);
+  assert.match(questCopy(moved).title, /选定国家/);
 });
 
 test("road block names the previous troop and winter names the lock", () => {

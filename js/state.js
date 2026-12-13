@@ -265,22 +265,47 @@ export function factionDone(state, faction) {
   return NODES.filter((n) => n.faction === faction && n.kind !== "locked").every((n) => state.cleared[n.id]);
 }
 
-function refreshQuest(state) {
-  const q = MAIN_QUESTS[state.quest.index];
-  if (!q) { state.quest.ready = false; return; }
+function questDone(state, id) {
   const tests = {
     hq: () => state.buildings.main >= 2,
     tr: () => state.stats.trains >= 1,
     bt: () => !!state.cleared.py1,
     buy: () => state.stats.weapons >= 1,
     eq: () => state.stats.equips >= 1,
-    drill: () => state.buildings.drill >= 3,
+    drill: () => (state.buildings.drill || 0) >= 3,
     scout: () => !!state.cleared.py3,
     levy3: () => state.stats.levy >= 3,
     recruit: () => state.generals.length >= 2,
     jingxiang: () => factionDone(state, "huangjin") && state.region !== "pingyuan",
+    nation: () => !!state.nation,
+    gongsun: () => !!state.cleared.gs1,
   };
-  state.quest.ready = !!(tests[q.id] && tests[q.id]());
+  return !!(tests[id] && tests[id]());
+}
+
+function campaignStage(state) {
+  if (state.cleared?.gs1 || state.cleared?.xs1) return 5;
+  if (state.nation || factionDone(state, "dongzhuo")) return 4;
+  if (factionDone(state, "huangjin") || state.region === "luoyang" || state.cleared?.py21 || state.buildings.main >= 10) return 3;
+  if (state.cleared?.py3 || state.buildings.main >= 4) return 2;
+  if (state.buildings.main >= 2 || state.stats.trains >= 1 || state.cleared?.py1) return 1;
+  return 0;
+}
+
+function refreshQuest(state) {
+  const stage = campaignStage(state);
+  while (state.quest.index < MAIN_QUESTS.length) {
+    const q = MAIN_QUESTS[state.quest.index];
+    const done = questDone(state, q.id);
+    const obsolete = stage > (q.stage || 1);
+    if (obsolete) {
+      state.quest.index += 1;
+      continue;
+    }
+    state.quest.ready = done;
+    return;
+  }
+  state.quest.ready = false;
 }
 
 function bump(state, type) {
@@ -1713,7 +1738,17 @@ export function chooseNation(state, id) {
   if (!factionDone(state, "dongzhuo")) return fail("须先击破董卓势力，才能选定国家");
   state.nation = id;
   const name = NATIONS.find((n) => n.id === id).name;
-  news(state, `投效${name}国`);
+  const home = { wei: "beiping", shu: "jianning", wu: "wu" }[id];
+  if (home && (state.region === "pingyuan" || state.region === "luoyang")) {
+    state.region = home;
+    state.prosperity = 90;
+    state.mines = {};
+    state.npcFarms = {};
+    news(state, `投效${name}国，迁入${REGION[home].name}`);
+  } else {
+    news(state, `投效${name}国`);
+  }
+  refreshQuest(state);
   state.chat = state.chat || [];
   state.chat.push({ ch: name, text: `${state.lord} 入籍${name}国`, self: true, abs: state.abs });
   return ok();

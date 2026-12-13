@@ -635,16 +635,18 @@ export function nextRank(prestige, nation = null) {
 }
 
 export const MAIN_QUESTS = [
-  { id: "hq", title: "将主城升到 2 级", hint: "点开主城，升级立即完成，并计入建筑冷却。", reward: { silver: 300, merit: 20 } },
-  { id: "tr", title: "训练任意武将", hint: "打开校场，开始一次训练或突飞。", reward: { food: 400, merit: 15 } },
-  { id: "bt", title: "击败前哨1", hint: "从征战进入平原黄巾。", reward: { merit: 40, prestige: 20, gear: "weapon_white" } },
-  { id: "buy", title: "在商店购买一件武器", hint: "底部商店可购环首刀。", reward: { silver: 200, merit: 15 } },
-  { id: "eq", title: "为主将装备武器", hint: "在校场行囊中点选武器。", reward: { merit: 20, food: 200 } },
-  { id: "drill", title: "将校场升至 3 级", hint: "校场不能超过主城。先把主城升到 3 级，再升校场。", reward: { gold: 8, merit: 30 } },
-  { id: "scout", title: "击败管亥", hint: "前哨之后的第一名黄巾渠帅。", reward: { merit: 40, silver: 500 } },
-  { id: "levy3", title: "完成 3 次征收", hint: "点主城。民忠影响所得，并可能遇到事件。", reward: { silver: 300, loyalty: 2 } },
-  { id: "recruit", title: "招募一名武将", hint: "击败张梁后，以 500 银招募。", reward: { merit: 50, prestige: 40 } },
-  { id: "jingxiang", title: "迁都洛阳", hint: "扫平黄巾，包括张角，再迁往洛阳。", reward: { silver: 800, merit: 100, prestige: 200, gear: "cloak_blue" } },
+  { id: "hq", stage: 1, title: "将主城升到 2 级", hint: "点开主城，升级立即完成，并计入建筑冷却。", reward: { silver: 300, merit: 20 } },
+  { id: "tr", stage: 1, title: "训练任意武将", hint: "打开校场，开始一次训练或突飞。", reward: { food: 400, merit: 15 } },
+  { id: "bt", stage: 1, title: "击败前哨1", hint: "从征战进入平原黄巾。", reward: { merit: 40, prestige: 20, gear: "weapon_white" } },
+  { id: "buy", stage: 1, title: "在商店购买一件武器", hint: "底部商店可购环首刀。", reward: { silver: 200, merit: 15 } },
+  { id: "eq", stage: 1, title: "为主将装备武器", hint: "在校场行囊中点选武器。", reward: { merit: 20, food: 200 } },
+  { id: "drill", stage: 1, title: "将校场升至 3 级", hint: "校场不能超过主城。先把主城升到 3 级，再升校场。", reward: { gold: 8, merit: 30 } },
+  { id: "scout", stage: 2, title: "击败管亥", hint: "前哨之后的第一名黄巾渠帅。", reward: { merit: 40, silver: 500 } },
+  { id: "levy3", stage: 2, title: "完成 3 次征收", hint: "点主城。民忠影响所得，并可能遇到事件。", reward: { silver: 300, loyalty: 2 } },
+  { id: "recruit", stage: 2, title: "招募一名武将", hint: "击败张梁后，以 500 银招募。", reward: { merit: 50, prestige: 40 } },
+  { id: "jingxiang", stage: 3, title: "迁都洛阳", hint: "扫平黄巾，包括张角，再迁往洛阳。", reward: { silver: 800, merit: 100, prestige: 200, gear: "cloak_blue" } },
+  { id: "nation", stage: 4, title: "选定国家", hint: "董卓军团破了之后，在国战里投效魏、蜀或吴。选定之后不能改，并迁入该国 30 级城。", reward: { silver: 600, merit: 80, prestige: 120 } },
+  { id: "gongsun", stage: 5, title: "攻入公孙", hint: "选定国家后，征战里打开公孙，击败前哨1。", reward: { merit: 80, silver: 500 } },
 ];
 
 function levyLabel(name, effect) {

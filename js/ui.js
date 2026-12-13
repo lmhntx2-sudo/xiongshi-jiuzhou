@@ -128,9 +128,7 @@ function renderChrome(state, view, pub) {
   const cap = pub.orderCap || 8;
   const pct = Math.max(4, Math.min(100, Math.round((state.res.orders / cap) * 100)));
   const troops = state.generals.reduce((sum, g) => sum + (g.troops || 0), 0);
-  const region = view.screen === "campaign"
-    ? (FACTIONS.find((f) => f.id === (view.faction || "huangjin"))?.region || "平原")
-    : (REGIONS.find((r) => r.id === state.region)?.name || "平原");
+  const region = REGIONS.find((r) => r.id === state.region)?.name || "平原";
   const speech = questCopy(state);
   const plaque = speech.title;
   const advice = speech.line;
@@ -567,7 +565,7 @@ function renderDock(state, view, pub) {
     const color = ["red", "teal", "blue", "amber"][index];
     return `<button type="button" class="jewel j-${color} ${view.screen === id ? "on" : ""}" data-act="screen" data-arg="${id}" data-arg2="${tab}"><small>${name}</small></button>`;
   }).join("");
-  const region = view.screen === "campaign" ? (FACTIONS.find((f) => f.id === (view.faction || "huangjin"))?.region || "平原") : (REGIONS.find((r) => r.id === state.region)?.name || "平原");
+  const region = REGIONS.find((r) => r.id === state.region)?.name || "平原";
   return `<footer class="dock">
     <button type="button" class="ticker" data-act="open" data-arg="news"><b>近况</b><span>${esc(news ? news.text : "")}</span><span data-live="clock">${esc(pub.time)}</span></button>
     <button type="button" class="region" data-act="screen" data-arg="world">${esc(region)}</button>
