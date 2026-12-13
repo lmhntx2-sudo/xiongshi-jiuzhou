@@ -128,9 +128,7 @@ function renderChrome(state, view, pub) {
   const cap = pub.orderCap || 8;
   const pct = Math.max(4, Math.min(100, Math.round((state.res.orders / cap) * 100)));
   const troops = state.generals.reduce((sum, g) => sum + (g.troops || 0), 0);
-  const region = view.screen === "campaign"
-    ? (FACTIONS.find((f) => f.id === (view.faction || "huangjin"))?.region || "平原")
-    : (REGIONS.find((r) => r.id === state.region)?.name || "平原");
+  const region = REGIONS.find((r) => r.id === state.region)?.name || "平原";
   const speech = questCopy(state);
   const plaque = speech.title;
   const advice = speech.line;
@@ -138,7 +136,7 @@ function renderChrome(state, view, pub) {
   const tools = view.tools ? `<div class="toolpop">
       <button type="button" data-act="screen" data-arg="farm">农田</button>
       <button type="button" data-act="screen" data-arg="world" data-arg2="region">地区</button>
-      <button type="button" data-act="open" data-arg="tech">尚书台</button>
+      <button type="button" data-act="open" data-arg="tech">台阁</button>
       <button type="button" data-act="open" data-arg="enhance">强化</button>
       <button type="button" data-act="open" data-arg="secretary">秘书</button>
       <button type="button" data-act="open" data-arg="corps">军团</button>
@@ -163,6 +161,7 @@ function renderChrome(state, view, pub) {
         <button type="button" class="iron" data-act="help" data-arg="food">${mark("sack")}<b data-live="food">${formatNum(state.res.food)}</b>/${formatNum(pub.foodCap)}</button>
         <button type="button" class="iron" data-act="open" data-arg="roster">${mark("troop")}<b>${troops}</b></button>
         <button type="button" class="iron star" data-act="help" data-arg="merit">${mark("star")}<b data-live="merit">${formatNum(state.res.merit)}</b></button>
+        ${state.buildings.main >= 20 ? `<button type="button" class="iron star" data-act="open" data-arg="office">${mark("fame")}<b data-live="prestige">${formatNum(state.res.prestige)}</b></button>` : ""}
       </div>
       ${cdBars(state)}
       </div>
@@ -178,7 +177,7 @@ function renderChrome(state, view, pub) {
       </div>
       <button type="button" class="questplaque ${state.quest.ready ? "ready" : ""}" data-act="open" data-arg="quest">${state.quest.ready ? "<em>可交付</em>" : ""}${esc(state.quest.ready ? (currentQuest(state)?.title || plaque) : plaque)}</button>
       <div class="corner">
-        <button type="button" class="util" data-act="open" data-arg="shop" title="商店">${mark("jar")}</button>
+        <button type="button" class="util" data-act="open" data-arg="shop" title="市肆">${mark("jar")}</button>
         <button type="button" class="util" data-act="open" data-arg="quest" title="任务">${mark("book")}</button>
         <button type="button" class="util bust" data-act="open" data-arg="drill" title="部队">${portrait(general.art, "portrait")}</button>
         <button type="button" class="util" data-act="screen" data-arg="campaign" title="征战">${mark("troop")}</button>
@@ -216,7 +215,7 @@ function renderCity(state) {
   for (const [id, i, j] of HOUSE_SPOT) {
     const level = state.buildings[id] || 0;
     if (level <= 0) continue;
-    spots.push({ id, name: "民居", level, file: level >= 8 ? "city/bld_minju_lv2.webp" : "city/bld_minju.webp", i, j, fp: 1 });
+    spots.push({ id, name: "闾舍", level, file: level >= 8 ? "city/bld_minju_lv2.webp" : "city/bld_minju.webp", i, j, fp: 1 });
   }
   const locks = [];
   const consider = (id, i, j, fp) => {
@@ -254,6 +253,8 @@ function renderCampaign(state, view) {
   }).join("");
   const done = factionDone(state, faction);
   const claimed = state.claimedFaction[faction];
+  const factionMeta = FACTIONS.find((f) => f.id === faction);
+  const nationLock = factionMeta?.needNation && !state.nation;
   const camps = NODES.filter((n) => n.faction === faction).map((n, index) => {
     const c = campDraw(n.kind, index);
     const x = (n.x / 100) * 1000;
@@ -270,6 +271,7 @@ function renderCampaign(state, view) {
     <div class="canvas-ui">
       <div class="freechip">免费征战 ${state.freeCampaign || 0}</div>
       <div class="ftabs">${tabs}</div>
+      ${nationLock ? `<p class="chapter">选定国家后开放</p>` : ""}
       ${done && !claimed ? `<button type="button" class="btn chapter" data-act="open" data-arg="chapter">领取奖励</button>` : ""}
     </div></div>`;
 }
@@ -331,13 +333,20 @@ function renderLordCards(state) {
 
 function renderNation(state) {
   const scores = state.nationScore || { wei: 3, shu: 2, wu: 2 };
+  const ready = factionDone(state, "dongzhuo");
   const bars = NATIONS.map((n) => `<article><b style="color:${n.color}">${n.name}</b> 城 ${scores[n.id] || 0}<br>
     ${state.nation === n.id ? `<span class="good">本国</span>` : `<button class="btn" data-act="nation-war" data-arg="${n.id}">地区战</button>`}
-    ${state.nation ? "" : `<button class="btn ghost" data-act="nation" data-arg="${n.id}">投效</button>`}
+    ${!state.nation && ready ? `<button class="btn ghost" data-act="nation" data-arg="${n.id}">投效${n.name}</button>` : ""}
   </article>`).join("");
   const mine = state.nation ? NATIONS.find((n) => n.id === state.nation).name : "未定";
   const winter = winterReason(state, "war");
+  const choose = state.nation
+    ? ""
+    : ready
+      ? `<p class="good">董亢大营已破。选定魏、蜀或吴，选定之后不能改。北平是魏，建宁是蜀，吴是吴。</p>`
+      : `<p class="muted">击破董亢大营、完成度满了，才能选定国家。</p>`;
   return `<p>本国：${mine}。城池少的两国自动结盟，彼此不能互攻。</p>
+    ${choose}
     ${winter ? `<p class="bad">${esc(winter)}</p>` : `<p class="muted">开春、入夏、入秋都可以地区战。冬季在 05:00 封路，要等下一次交春。</p>`}
     <div class="shop">${bars}</div>`;
 }
@@ -363,8 +372,11 @@ function renderHunt(state, view) {
 
 function renderMall(state) {
   const bought = state.daily.mall || {};
-  return `<p>只用游戏里的金子。不连接任何支付。亥时刷新限购。</p><div class="shop">${MALL.map((item) => `<article><b>${esc(item.name)}</b><br>${item.gold} 金 · 今日 ${bought[item.id] || 0}/${item.daily}
-    <button class="btn" data-act="mall" data-arg="${item.id}">购买</button></article>`).join("")}</div>`;
+  return `<p>只用游戏里的金子。不连接任何支付。亥时刷新限购。</p><div class="shop">${MALL.map((item) => {
+    const locked = item.need && state.buildings.main < item.need;
+    return `<article><b>${esc(item.name)}</b><br>${item.gold} 金 · 今日 ${bought[item.id] || 0}/${item.daily}${locked ? ` · 府城 ${item.need} 级` : ""}
+    <button class="btn" data-act="mall" data-arg="${item.id}" ${locked ? "disabled" : ""}>${locked ? "未开放" : "购买"}</button></article>`;
+  }).join("")}</div>`;
 }
 
 function chatLines(state) {
@@ -386,7 +398,7 @@ function renderFarm(state) {
   const plots = PLOTS.map((p) => {
     const hour = Math.floor(farmHour(p.kind, season, state.techs.nongzheng || 0, state.corps?.farm || 0));
     const owned = state.plots[p.id];
-    return `<article><b>${esc(p.name)}</b><br>约 ${hour} 粮/时辰 · 主城 ${p.need} 级<br>
+    return `<article><b>${esc(p.name)}</b><br>约 ${hour} 粮/时辰 · 府城 ${p.need} 级<br>
       ${owned ? `<span class="good">耕种中</span> <button class="btn ghost" data-act="drop-plot" data-arg="${p.id}">放弃</button>` : `<button class="btn" data-act="take-plot" data-arg="${p.id}">占领</button>`}
     </article>`;
   }).join("");
@@ -398,7 +410,7 @@ function renderFarm(state) {
   }).join("");
   return `${vectorStage(farmSvg(), "")}<div class="veil mapveil">
     <section class="sheet frame mapcard"><header><h2>农田</h2><span class="spacer"></span><button class="x" data-act="screen" data-arg="city">×</button></header>
-    <div class="body"><p class="muted">产量按游戏内的时辰累计。秋季 +20%，冬季停产。主城 10 级后可经营正式田亩。</p>
+    <div class="body"><p class="muted">产量按游戏内的时辰累计。秋季 +20%，冬季停产。府城 10 级后可经营正式田亩。</p>
     ${winterReason(state, "farm") ? `<p class="bad">${esc(winterReason(state, "farm"))}</p>` : ""}
     <div class="shop">${plots}${npc}</div></div></section></div>`;
 }
@@ -526,7 +538,7 @@ function renderBattle(state, view) {
     </div></div>
     ${done ? `<div class="veil"><section class="sheet frame"><header><h2>${result.draw ? "平局" : result.win ? "胜利" : "败北"}</h2></header><div class="body">
       <p>${result.draw ? "二十回合已尽，两军未分胜负，判为平局。" : result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
-      <p>${esc(reward || (result.win ? "没有额外缴获。" : "主城 35 级前，战败或平局不消耗军令。"))}</p>
+      <p>${esc(reward || (result.win ? "没有额外缴获。" : "府城 35 级前，战败或平局不消耗军令。"))}</p>
       ${result.offer ? `<p class="good">${esc(GENERAL[result.offer].name)} 可以招募，需要 ${GENERAL[result.offer].silver || 0} 银。</p><button type="button" class="btn" data-act="recruit" data-arg="${result.offer}">招募</button>` : ""}
       <button type="button" class="btn" data-act="leave-battle">返回</button>
     </div></section></div>` : ""}`;
@@ -536,10 +548,10 @@ function renderDock(state, view, pub) {
   if (view.screen === "battle") return `<footer class="dock"></footer>`;
   const news = state.news[0];
   const nav = [
-    ["tech", "策", "尚书台"],
+    ["tech", "策", "台阁"],
     ["quest", "卷", "任务"],
     ["roster", "将", "部队"],
-    ["shop", "市", "商店"],
+    ["shop", "市", "市肆"],
     ["enhance", "锤", "强化"],
     ["secretary", "书", "秘书"],
     ["corps", "团", "军团"],
@@ -553,7 +565,7 @@ function renderDock(state, view, pub) {
     const color = ["red", "teal", "blue", "amber"][index];
     return `<button type="button" class="jewel j-${color} ${view.screen === id ? "on" : ""}" data-act="screen" data-arg="${id}" data-arg2="${tab}"><small>${name}</small></button>`;
   }).join("");
-  const region = view.screen === "campaign" ? (FACTIONS.find((f) => f.id === (view.faction || "huangjin"))?.region || "平原") : (REGIONS.find((r) => r.id === state.region)?.name || "平原");
+  const region = REGIONS.find((r) => r.id === state.region)?.name || "平原";
   return `<footer class="dock">
     <button type="button" class="ticker" data-act="open" data-arg="news"><b>近况</b><span>${esc(news ? news.text : "")}</span><span data-live="clock">${esc(pub.time)}</span></button>
     <button type="button" class="region" data-act="screen" data-arg="world">${esc(region)}</button>
@@ -567,16 +579,16 @@ function renderModal(state, view) {
   const modal = view.modal;
   if (!modal) return "";
   const name = modal.name;
-  if (name === "drill") return sheet("校场", renderDrill(state, view), { wide: true });
-  if (name === "shop") return sheet("商店", renderShop(state, view), { wide: true });
+  if (name === "drill") return sheet("演武", renderDrill(state, view), { wide: true });
+  if (name === "shop") return sheet("市肆", renderShop(state, view), { wide: true });
   if (name === "build") return sheet(BUILDINGS.find((b) => b.id === modal.id)?.name || "建筑", renderBuild(state, modal.id));
   if (name === "buildings") return sheet("建筑", renderBuildingList(state));
-  if (name === "tech") return sheet("尚书台", renderTech(state));
+  if (name === "tech") return sheet("台阁", renderTech(state));
   if (name === "quest") return sheet("任务", renderQuest(state));
   if (name === "enhance") return sheet("强化", renderEnhance(state, view), { wide: true });
   if (name === "roster") return sheet("部队", renderRoster(state));
-  if (name === "market") return sheet("市场", renderMarket(state));
-  if (name === "barracks") return sheet("兵营", renderBarracks(state));
+  if (name === "market") return sheet("米市", renderMarket(state));
+  if (name === "barracks") return sheet("军营", renderBarracks(state));
   if (name === "corps") return sheet("军团", renderCorps(state));
   if (name === "secretary") return sheet("秘书", renderSecretary(state));
   if (name === "calendar") return sheet("时令", renderCalendar(state));
@@ -609,7 +621,7 @@ function renderDrill(state, view) {
   else if (tab === "tech") body = renderTech(state);
   else body = renderTrain(state, view);
   const yard = buildingView(state, "drill");
-  return `${tabs}<div class="rowline" style="margin:6px 0"><button type="button" class="btn ghost" data-act="upgrade" data-arg="drill">校场 ${yard.level} 级 · 升至 ${yard.level + 1} 级（${yard.minutes}分）</button></div>${body}`;
+  return `${tabs}<div class="rowline" style="margin:6px 0"><button type="button" class="btn ghost" data-act="upgrade" data-arg="drill">演武 ${yard.level} 级 · 升至 ${yard.level + 1} 级（${yard.minutes}分）</button></div>${body}`;
 }
 
 function renderTrain(state, view) {
@@ -636,11 +648,11 @@ function renderTrain(state, view) {
     const left = state.trainers?.[row.id] || 0;
     const open = state.buildings.main >= row.need;
     return `<div class="rowline"><b>${esc(row.name)}</b><span>${esc(row.brief)} · ${row.need}级${left ? ` · 剩 ${left} 次` : ""}</span>
-      ${left ? "" : `<button type="button" class="btn ghost" data-act="trainer" data-arg="${row.id}" data-arg2="soul" ${open ? "" : "disabled"}>武魂 ${row.soul}</button><button type="button" class="btn ghost" data-act="trainer" data-arg="${row.id}" data-arg2="gold" ${open ? "" : "disabled"}>金 ${row.gold}</button>`}
+      ${left ? "" : `<button type="button" class="btn ghost" data-act="trainer" data-arg="${row.id}" data-arg2="soul" ${open ? "" : "disabled"}>将魄 ${row.soul}</button><button type="button" class="btn ghost" data-act="trainer" data-arg="${row.id}" data-arg2="gold" ${open ? "" : "disabled"}>金 ${row.gold}</button>`}
     </div>`;
   }).join("");
   return `<div class="genlist">${rows}</div>
-    <p class="muted">20 分免费，按 100% 记经验。24 时花费 5 金，按 150%。突飞经验 ${rushXp(drill, state.buildings.drill2 || 0)}，军功 ${rushCost(drill)}，或用 1 枚突飞令。武魂 ${state.res.soul || 0}，突飞令 ${state.res.tokens || 0}。每次突飞得 10 到 20 武魂。</p>
+    <p class="muted">20 分免费，按 100% 记经验。24 时花费 5 金，按 150%。突飞经验 ${rushXp(drill, state.buildings.drill2 || 0)}，军功 ${rushCost(drill)}，或用 1 枚疾符。将魄 ${state.res.soul || 0}，疾符 ${state.res.tokens || 0}。每次突飞得 10 到 20 将魄。</p>
     <h3>训练师</h3><div class="trainerlist">${trainers}</div>`;
 }
 
@@ -678,7 +690,7 @@ function renderRecruit(state) {
   };
   return `<p class="muted">击败主将后用银币招募。选定国家后，威望够了会有本国威望将。</p>
     <h3>过图将</h3><div class="shop">${offers.map(card).join("") || "<p class=\"muted\">还没有可招募的过图将。</p>"}</div>
-    <h3>威望将</h3><div class="shop">${state.nation ? fame.map(card).join("") : "<p class=\"muted\">击破董卓并选定国家后开放。</p>"}</div>`;
+    <h3>威望将</h3><div class="shop">${state.nation ? fame.map(card).join("") : "<p class=\"muted\">击破董亢并选定国家后开放。</p>"}</div>`;
 }
 
 function renderGrow(state, g, d) {
@@ -691,7 +703,7 @@ function renderGrow(state, g, d) {
       <span class="muted">上限 ${statCap(g.level, "steady", d[stat])} / ${statCap(g.level, "strong", d[stat])} / ${statCap(g.level, "supreme", d[stat])}</span>
     </div>`;
   }).join("");
-  return `<p>${esc(d.name)} 的培养。稳固花费 4×主城等级的军功，加强 2 金，至尊 20 金。</p>${rows}
+  return `<p>${esc(d.name)} 的培养。稳固花费 4×府城等级的军功，加强 2 金，至尊 20 金。</p>${rows}
     <p class="muted">统管普通攻防，勇管战法攻防，智管计策、纵火命中与治疗。</p>`;
 }
 
@@ -755,7 +767,7 @@ function delegateBox(state) {
     return `<p>委派进行中：${state.delegate.kind === "horse" ? "马商" : "披风商"} ${state.delegate.tier} 档，剩余 ${left} 分。</p>`;
   }
   const ready = state.buildings.main >= 30 && ((state.buildings.shop || 0) >= 21 || (state.buildings.market || 0) >= 21);
-  if (!ready) return `<p class="muted">主城 30 级，且商店或市场达到 21 级后，可委派马商、披风商。档位越高，高品质越多。</p>`;
+  if (!ready) return `<p class="muted">府城 30 级，且市肆或米市达到 21 级后，可委派马商、披风商。档位越高，高品质越多。</p>`;
   const tier = (kind) => [1, 2, 3].map((n) => {
     const cost = n === 3 ? "8 金" : `${n === 1 ? 1500 : 4000} 银`;
     return `<button class="btn ghost" data-act="delegate" data-arg="${kind}" data-arg2="${n}">${kind === "horse" ? "马" : "披"} ${n}档 · ${cost}</button>`;
@@ -779,12 +791,12 @@ function specialBuilding(state, id) {
   if (id === "drill" || id === "drill2") {
     const xp = rushXp(state.buildings.drill || 1, state.buildings.drill2 || 0);
     return `<p>此刻突飞经验 ${xp}，军功 ${rushCost(state.buildings.drill || 1)}。训练每分 ${Math.round(9 * (1 + Math.max(0, (state.buildings.drill || 1) - 1) * 0.08))} 起。</p>
-      <button class="btn" data-act="open" data-arg="drill">进入校场</button>`;
+      <button class="btn" data-act="open" data-arg="drill">进入演武</button>`;
   }
   if (id === "shop") return `<div class="rowline"><button class="btn" data-act="open" data-arg="shop">购买</button><button class="btn ghost" data-act="open" data-arg="enhance">强化</button></div>${delegateBox(state)}`;
-  if (id === "market") return `<p>现价 ${pub.price.toFixed(2)}。交易量 ${marketVolume(state.buildings.market || 0, state.techs.huozhi || 0)}。</p><button class="btn" data-act="open" data-arg="market">进入市场</button>`;
-  if (id === "barracks") return `<p class="muted">主城 16 级前战损自动补满。16 级起按剩余比例扣兵。义兵 = 兵营等级 × 200。</p><button class="btn" data-act="open" data-arg="barracks">补兵 / 义兵</button>`;
-  if (id === "account") return `<p>账房使征收 ×${(1 + (state.buildings.account || 0) * 0.05).toFixed(2)}。下一级 ×${(1 + ((state.buildings.account || 0) + 1) * 0.05).toFixed(2)}。</p>`;
+  if (id === "market") return `<p>现价 ${pub.price.toFixed(2)}。交易量 ${marketVolume(state.buildings.market || 0, state.techs.huozhi || 0)}。</p><button class="btn" data-act="open" data-arg="market">进入米市</button>`;
+  if (id === "barracks") return `<p class="muted">府城 16 级前战损自动补满。16 级起按剩余比例扣兵。义兵 = 军营等级 × 200。</p><button class="btn" data-act="open" data-arg="barracks">补兵 / 义兵</button>`;
+  if (id === "account") return `<p>计曹使征收 ×${(1 + (state.buildings.account || 0) * 0.05).toFixed(2)}。下一级 ×${(1 + ((state.buildings.account || 0) + 1) * 0.05).toFixed(2)}。</p>`;
   if (id === "mint") return `<p>征收额外获得 10 金的概率 ${Math.round(levyGoldChance(state.buildings.mint || 0) * 100)}%。下一级 ${Math.round(levyGoldChance((state.buildings.mint || 0) + 1) * 100)}%。</p>`;
   if (id === "post" || id === "bank") {
     const post = state.buildings.post || 0;
@@ -796,11 +808,11 @@ function specialBuilding(state, id) {
     const payout = 400 + (state.buildings.textile || 0) * 150;
     return `<p>本次可得约 ${payout} 银，耗粮 100，40 分。今日 ${state.daily.weave || 0}/${state.buildings.textile || 0}。</p><button class="btn" data-act="weave">织布</button>`;
   }
-  if (id === "smith") return `<p>魔化需要铁匠铺 100 级，且魔力不低于 90%。当前魔力 ${Math.round(pub.magic * 100)}%，玉石 ${state.res.jade}。</p><button class="btn" data-act="open" data-arg="enhance">去强化</button>`;
-  if (id === "shangshu" || id === "strategy") return `<button class="btn" data-act="open" data-arg="tech">打开${id === "strategy" ? "军机处" : "尚书台"}</button>`;
+  if (id === "smith") return `<p>魔化需要冶坊 100 级，且魔力不低于 90%。当前魔力 ${Math.round(pub.magic * 100)}%，玉石 ${state.res.jade}。</p><button class="btn" data-act="open" data-arg="enhance">去强化</button>`;
+  if (id === "shangshu" || id === "strategy") return `<button class="btn" data-act="open" data-arg="tech">打开${id === "strategy" ? "幕府" : "台阁"}</button>`;
   if (String(id).startsWith("house")) {
     const sum = BUILDINGS.filter((b) => b.house).reduce((n, b) => n + (state.buildings[b.id] || 0), 0);
-    return `<p>民居等级和 ${sum}。征收基础里，每 1 级民居 +48 银。</p>`;
+    return `<p>闾舍等级和 ${sum}。征收基础里，每 1 级闾舍 +48 银。</p>`;
   }
   return "";
 }
@@ -816,15 +828,15 @@ function renderBuildingList(state) {
 
 function renderTech(state) {
   const groups = [
-    ["内政 · 尚书台", (t) => t.group === "civ"],
-    ["军事 · 军机处", (t) => t.group === "mil"],
+    ["内政 · 台阁", (t) => t.group === "civ"],
+    ["军事 · 幕府", (t) => t.group === "mil"],
   ];
   const techs = groups.map(([title, pred]) => `<h3>${title}</h3>` + (awaitTechList()).filter(pred).map((t) => {
     const lv = state.techs[t.id] || 0;
     return `<button type="button" class="card" data-act="research" data-arg="${t.id}"><span>${esc(t.name)} ${lv}级</span><span class="muted">每级 ${t.unit} +${t.per}</span></button>`;
   }).join("")).join("");
   const forms = FORMATIONS.map((f) => `<button type="button" class="card" data-act="research-form" data-arg="${f.id}"><span>${esc(f.name)} ${state.forms[f.id] || 0}级</span><span class="muted">${esc(f.desc)}</span></button>`).join("");
-  return `${techs}<h3>阵法</h3>${forms}<p class="muted">科技和阵法立刻完成，时间计入科技冷却。点下去会先问花费，确认后才扣军功和银。军事科技不能超过军机处，内政不能超过尚书台。</p>`;
+  return `${techs}<h3>阵法</h3>${forms}<p class="muted">科技和阵法立刻完成，时间计入科技冷却。点下去会先问花费，确认后才扣军功和银。军事科技不能超过幕府，内政不能超过台阁。</p>`;
 }
 
 function awaitTechList() {
@@ -833,15 +845,15 @@ function awaitTechList() {
     { id: "huozhi", name: "货殖", group: "civ", per: 5, unit: "%交易量" },
     { id: "zhengshou", name: "征收术", group: "civ", per: 3, unit: "%征收" },
     { id: "guanzhen", name: "官箴", group: "civ", per: 2, unit: "%威望" },
-    { id: "bingqi", name: "兵器", group: "mil", per: 10, unit: "普通攻击" },
-    { id: "kaijia", name: "铠甲", group: "mil", per: 7, unit: "普通防御" },
-    { id: "chongfeng", name: "冲锋", group: "mil", per: 25, unit: "战法攻击" },
-    { id: "liedui", name: "列队", group: "mil", per: 18, unit: "战法防御" },
+    { id: "bingqi", name: "兵刃", group: "mil", per: 10, unit: "普通攻击" },
+    { id: "kaijia", name: "甲札", group: "mil", per: 7, unit: "普通防御" },
+    { id: "chongfeng", name: "冲阵", group: "mil", per: 25, unit: "战法攻击" },
+    { id: "liedui", name: "行伍", group: "mil", per: 18, unit: "战法防御" },
     { id: "gongcheng", name: "工程", group: "mil", per: 12, unit: "计策攻击" },
     { id: "zhencha", name: "侦查", group: "mil", per: 8, unit: "计策防御" },
-    { id: "jiazhou", name: "将领甲胄", group: "mil", per: 10, unit: "带兵" },
-    { id: "junqi", name: "军旗", group: "mil", per: 20, unit: "带兵" },
-    { id: "xiwen", name: "战争檄文", group: "mil", per: 1, unit: "%军功" },
+    { id: "jiazhou", name: "将甲", group: "mil", per: 10, unit: "带兵" },
+    { id: "junqi", name: "旌旗", group: "mil", per: 20, unit: "带兵" },
+    { id: "xiwen", name: "露布", group: "mil", per: 1, unit: "%军功" },
   ];
 }
 
@@ -849,7 +861,7 @@ function renderQuest(state) {
   const cur = currentQuest(state);
   const main = cur ? `<article><b>${esc(cur.title)}</b><br>${esc(cur.hint || "")}<br>${state.quest.ready ? `<button class="btn" data-act="claim-main">交付</button>` : `<span class="muted">进行中</span>`}</article>` : `<p>主线已完。</p>`;
   const dailies = state.buildings.main < 40
-    ? `<p class="muted">每日任务在主城 40 级开放。奖励军功，四星以上附兵书。</p>`
+    ? `<p class="muted">每日任务在府城 40 级开放。奖励军功，四星以上附兵书。</p>`
     : (state.daily.tasks || []).map((t) => {
       const prog = state.daily.progress[t.type] || 0;
       const claimed = state.daily.claimed[t.id];
@@ -872,7 +884,7 @@ function renderShop(state, view) {
       ${gearMark(pick.slot)}
       <p><b class="q-${pick.quality}">${esc(pick.name)}</b><br>品质 ${esc(QUALITY[pick.quality].name)}<br>部位 ${esc(slot.name)}<br>${esc(slot.stat)} +${itemPower(pick.base, QUALITY[pick.quality].mul, 0)}<br>购买价格 ${pick.price} 银币</p>
       <button class="btn" data-act="buy" data-arg="${pick.id}">购买</button>
-      <p class="muted">仓库 ${state.bag.length} 件。白装常驻，每日另有一件特选。主城 10 级及以下，强化必成。</p>
+      <p class="muted">仓库 ${state.bag.length} 件。白装常驻，每日另有一件特选。府城 10 级及以下，强化必成。</p>
     </div>
   </div>`;
 }
@@ -923,12 +935,12 @@ function renderRoster(state) {
       </span>
     </button>`;
   }).join("");
-  return `<div class="gencards">${cards}</div><p><button class="btn" data-act="open" data-arg="drill">前往校场布阵</button></p>`;
+  return `<div class="gencards">${cards}</div><p><button class="btn" data-act="open" data-arg="drill">前往演武布阵</button></p>`;
 }
 
 function renderMarket(state) {
   const curve = spark(Array.from({ length: 17 }, (_, i) => grainPrice(state.abs + i * 30)));
-  if ((state.buildings.market || 0) < 1) return `<p>市场在主城 12 级解锁。粮价在 0.50 到 1.90 之间，大约八个时辰走完一轮。</p>${curve}`;
+  if ((state.buildings.market || 0) < 1) return `<p>米市在府城 12 级解锁。粮价在 0.50 到 1.90 之间，大约八个时辰走完一轮。</p>${curve}`;
   const price = grainPrice(state.abs);
   const vol = marketVolume(state.buildings.market, state.techs.huozhi || 0);
   const left = Math.max(0, vol - state.market.used);
@@ -949,7 +961,7 @@ function renderBarracks(state) {
     return `<div class="rowline"><span>${esc(GENERAL[g.id].name)} ${g.troops}/${max}</span><button class="btn" data-act="refill" data-arg="${g.id}">补满${cost ? ` · 粮 ${cost}` : ""}</button></div>`;
   }).join("");
   const ready = Math.max(0, state.volunteerReady - state.abs);
-  return `<p>义兵数量为兵营等级 × 200，冷却 30 分，每日 10 次。主城 16 级前战损会自动补满。今日 ${state.daily.volunteer || 0}/10。${ready ? `冷却 ${ready} 分` : ""}</p>
+  return `<p>义兵数量为军营等级 × 200，冷却 30 分，每日 10 次。府城 16 级前战损会自动补满。今日 ${state.daily.volunteer || 0}/10。${ready ? `冷却 ${ready} 分` : ""}</p>
     <button class="btn" data-act="volunteer">募集义兵</button>${rows}`;
 }
 
@@ -1001,7 +1013,7 @@ function renderCalendar(state) {
   const list = notes.map(([name, text], i) => `<li class="${pub.season === i ? "good" : ""}">${name}：${text}${pub.season === i ? " · 当下" : ""}</li>`).join("");
   return `<p><b>${esc(pub.clockText)} 第${pub.dayNo}日 ${esc(pub.time)}</b></p>
     <ul>${list}</ul>
-    <p>每到整点，主城入账城税银 ${pub.tax}。游戏里的 1 分钟等于现实 1 秒。季节在每日 05:00 更换。05:00 还刷新征收次数、俸禄、建筑与征战疲劳、小秘书军令、日常和属臣上缴。建筑、科技、阵法升级立即完成，时间计入冷却。</p>
+    <p>每到整点，府城入账城税银 ${pub.tax}。游戏里的 1 分钟等于现实 1 秒。季节在每日 05:00 更换。05:00 还刷新征收次数、俸禄、建筑与征战疲劳、小秘书军令、日常和属臣上缴。建筑、科技、阵法升级立即完成，时间计入冷却。</p>
     <p class="muted">下一官职：${pub.nextRank ? `${esc(pub.nextRank.name)}（威望 ${pub.nextRank.prestige}）` : "已至最高"}</p>`;
 }
 
@@ -1009,8 +1021,8 @@ function renderAide(state) {
   const lv = state.secretary || 0;
   const cur = SECRETARY[lv - 1];
   const next = SECRETARY[lv];
-  const rows = SECRETARY.map((row) => `<div class="${row.level === lv ? "good" : "muted"}">${row.level} 级：主城 ${row.main}，自动完成 ${row.tasks} 个日常，每日军令 ${row.orders}${row.gold ? `，升级 ${row.gold} 金` : "，免费"}</div>`).join("");
-  return `<p>主城 30 级免费获得 1 级小秘书。它在每日 05:00 之后可以领取军令，并替你完成对应数量的日常。</p>
+  const rows = SECRETARY.map((row) => `<div class="${row.level === lv ? "good" : "muted"}">${row.level} 级：府城 ${row.main}，自动完成 ${row.tasks} 个日常，每日军令 ${row.orders}${row.gold ? `，升级 ${row.gold} 金` : "，免费"}</div>`).join("");
+  return `<p>府城 30 级免费获得 1 级小秘书。它在每日 05:00 之后可以领取军令，并替你完成对应数量的日常。</p>
     <p>当前 <b>${lv ? `${lv} 级` : "未获得"}</b>。${state.daily.secretary ? "今日军令已领。" : ""}</p>
     ${cur ? `<button type="button" class="btn" data-act="secretary-claim" ${state.daily.secretary ? "disabled" : ""}>领取军令 ${cur.orders}</button>` : ""}
     ${next ? `<button type="button" class="btn ghost" data-act="secretary-up">升到 ${next.level} 级${next.gold ? `（${next.gold} 金）` : ""}</button>` : ""}
@@ -1034,8 +1046,10 @@ function renderConfirm(view) {
 
 function renderChapter(state, view) {
   const faction = view.faction || "huangjin";
+  const meta = FACTIONS.find((f) => f.id === faction);
   const done = factionDone(state, faction);
-  return `<p>${esc(FACTIONS.find((f) => f.id === faction).name)} ${done ? "已经扫平。" : "尚未扫平。"}</p>
+  const locked = meta?.needNation && !state.nation;
+  return `<p>${esc(meta?.name || "")} ${locked ? "要先选定国家。" : done ? "已经扫平。" : "尚未扫平。"}</p>
     ${done && !state.claimedFaction[faction] ? `<button class="btn" data-act="claim-faction" data-arg="${faction}">领取 100% 奖励</button>` : ""}
     <p class="muted">灰旗是普通部队，金边是精英，红边是可招降的主将。问号是尚未开放的后续战役。</p>`;
 }
@@ -1051,7 +1065,7 @@ function renderNode(state, id) {
   const elite = node.kind === "elite" ? `本轮还可打 ${Math.max(0, (node.eliteLimit || 3) - (state.eliteUses[node.id] || 0))} / ${node.eliteLimit || 3} 次。` : "";
   const road = roadBlock(state, node);
   const prep = node.level > state.buildings.main + 1
-    ? `这一战比主城高。六件白装，并把勇或统培养几回，主城 4 到 6 级时六名主将都能打。`
+    ? `这一战比府城高。六件白装，并把勇或统培养几回，府城 4 到 6 级时六名主将都能打。`
     : "";
   return `<div class="atk">
     ${who ? portrait(who.art) : ""}
@@ -1083,7 +1097,7 @@ function renderOffice(state) {
   const next = nextRank(state.res.prestige, state.nation);
   const rows = RANKS.map((r) => `<div class="${r.id === cur.id ? "good" : "muted"}">${esc(r.name)} · 威望 ${r.prestige} · 俸禄 银${r.silver}${r.gold ? ` 金${r.gold}` : ""}${r.dmg ? ` · 伤害 +${Math.round(r.dmg * 100)}% / 减伤 ${Math.round((r.red || 0) * 100)}%` : ""}</div>`).join("");
   return `<p>当前 <b>${esc(cur.name)}</b>，威望 ${formatNum(state.res.prestige)}。${next ? `下一级 ${esc(next.name)} 还差 ${next.prestige - state.res.prestige}。` : "已至品级顶点。"}</p>
-    <p class="muted">${state.nation ? "官职在选定国家后按威望自动升迁。大都督星级才有伤害加减。威望超过 51 万后，每日 05:00 按档扣减。" : "击破董卓并选定国家后，主城才开放官职。"}</p>
+    <p class="muted">${state.nation ? "官职在选定国家后按威望自动升迁。总帅星级才有伤害加减。威望超过 51 万后，每日 05:00 按档扣减。" : "击破董亢并选定国家后，府城才开放官职。"}</p>
     <button class="btn" data-act="salary">领取今日俸禄</button>
     <div class="ranklist">${rows}</div>`;
 }
@@ -1099,10 +1113,10 @@ function spark(values) {
 function renderHelp(id, state) {
   const pub = state ? publicView(state) : null;
   const text = {
-    gold: "金币。用于 24 时训练、强征、加强培养、推高魔力与部分委派。征收有小概率直接获得 10 金，铸币厂会提高这个概率。",
-    silver: "银币。建设、买卖粮食、强化和委派的主要花费。银库决定上限。",
-    orders: "军令。征战、夺田、夺矿和征服各消耗 1 个。每时辰回复 1 个，直到上限。上限为基础 8，再加主城等级与春季加成。升级主城立刻再得 1 个。每天辰时、午时、酉时各有一次免费征战。",
-    food: "粮食。建设、补兵、织布都要用。农田按内置时辰产出，粮仓决定上限。",
+    gold: "金币。用于 24 时训练、强征、加强培养、推高魔力与部分委派。征收有小概率直接获得 10 金，钱监会提高这个概率。",
+    silver: "银币。建设、买卖粮食、强化和委派的主要花费。帑藏决定上限。",
+    orders: "军令。征战、夺田、夺矿和征服各消耗 1 个。每时辰回复 1 个，直到上限。上限为基础 8，再加府城等级与春季加成。升级府城立刻再得 1 个。每天辰时、午时、酉时各有一次免费征战。",
+    food: "粮食。建设、补兵、织布都要用。农田按内置时辰产出，廒仓决定上限。",
     merit: "军功。突飞、科技、阵法和军团都消耗它。打赢比自己等级高的敌军，军功更多；主公等级高出目标，军功会下降。",
     fame: "威望。决定官职、俸禄、属臣数量，以及能多带的将领。投资城池、战胜和部分征收事件会增加威望。",
   };

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { simulate } from "../js/battle.js";
-import { FORMATION, GENERAL, LEVY_EVENTS, LUOYANG_ORDER, NODE, PINGYUAN_ORDER, REGIONS, SKILLS, STARTERS } from "../js/data.js";
+import { FACTIONS, FORMATION, GENERAL, GONGSUN_ORDER, LEVY_EVENTS, LUOYANG_ORDER, MALL, NODE, PINGYUAN_ORDER, REGIONS, SKILLS, STARTERS, TECHS, XIAOSHI_ORDER } from "../js/data.js";
 import {
   CD_CAP, clock, communityDamage, grainPrice, magicRate, meritAfterLevelGap, rushCost, rushXp, troopMax, xpNeed,
 } from "../js/formulas.js";
 import {
-  arm, buy, campaignFight, chooseNation, createGame, cultivate, dismissResult, enhanceItem, enqueueBuild, enqueueTech,
+  arm, buy, buyMall, campaignFight, chooseNation, createGame, cultivate, dismissResult, enhanceItem, enqueueBuild, enqueueTech,
   equip, levy, openTrainer, place, questCopy, recruitGeneral, resolveLevy, revive, roadBlock, rush, tick, train, winterReason,
 } from "../js/state.js";
 
@@ -35,7 +35,7 @@ test("first battle is a short win with a big single-target skill", () => {
   const skills = game.result.events.filter((e) => e.skill === "夺旗");
   assert.ok(skills.length >= 1);
   const playerHits = game.result.events.filter((e) => e.actor === "赵衡" && e.kind === "normal");
-  const enemyHits = game.result.events.filter((e) => e.actor === "黄巾卒" && e.kind === "normal");
+  const enemyHits = game.result.events.filter((e) => e.actor === "帜卒" && e.kind === "normal");
   assert.ok(playerHits.some((e) => e.amount >= 15 && e.amount <= 80), JSON.stringify(playerHits));
   assert.ok(enemyHits.some((e) => e.amount >= 8 && e.amount <= 30), JSON.stringify(enemyHits));
   assert.ok(skills.some((e) => e.amount >= 15), JSON.stringify(skills));
@@ -195,7 +195,7 @@ test("formation must be armed and respects the slot cap", () => {
   assert.equal(place(game, "wuna", 1).ok, true);
   assert.equal(place(game, "qiantao", 4).ok, false);
   assert.equal(game.formation.id, "yulin");
-  assert.equal(FORMATION.yulin.name, "鱼鳞阵");
+  assert.equal(FORMATION.yulin.name, "密围阵");
   assert.equal(FORMATION.changshe.unlock, 5);
 });
 
@@ -270,8 +270,8 @@ function readyForBoss(generalId, main) {
   return game;
 }
 
-test("every starter beats 管亥 around city 4 to 6 with white gear", () => {
-  assert.equal(NODE.py3.name, "管亥");
+test("every starter beats 管磐 around city 4 to 6 with white gear", () => {
+  assert.equal(NODE.py3.name, "管磐");
   assert.equal(NODE.py3.kind, "elite");
   for (const starter of STARTERS) {
     for (const main of [4, 5, 6]) {
@@ -284,12 +284,12 @@ test("every starter beats 管亥 around city 4 to 6 with white gear", () => {
         if (game.result.win) wins += 1;
         dismissResult(game);
       }
-      assert.ok(wins >= 7, `${starter.name} 主城 ${main} 只胜了 ${wins}/8`);
+      assert.ok(wins >= 7, `${starter.name} 府城 ${main} 只胜了 ${wins}/8`);
     }
   }
 });
 
-test("张梁 costs 500 silver and then joins the default formation", () => {
+test("张禾 costs 500 silver and then joins the default formation", () => {
   const game = readyForBoss("zhaolin", 6);
   for (const id of ["py3", "py4", "py5", "py6", "py7", "py8"]) game.cleared[id] = 1;
   const silver = game.res.silver;
@@ -320,12 +320,24 @@ test("quest speech matches the ready flag on load", () => {
   const fresh = revive(JSON.parse(JSON.stringify(loaded)));
   assert.equal(fresh.quest.ready, false);
   assert.equal(questCopy(fresh).title.includes("可交付"), false);
+  const late = createGame();
+  late.buildings.main = 25;
+  for (const node of Object.values(NODE)) {
+    if (node.faction === "huangjin" || node.faction === "dongzhuo") late.cleared[node.id] = 1;
+  }
+  const moved = revive(JSON.parse(JSON.stringify(late)));
+  assert.match(questCopy(moved).title, /选定国家/);
+  assert.equal(questCopy(moved).title.includes("升到 2"), false);
+  assert.equal(chooseNation(moved, "wei").ok, true);
+  assert.equal(moved.region, "beiping");
+  assert.match(questCopy(moved).title, /可交付/);
+  assert.match(questCopy(moved).title, /选定国家/);
 });
 
 test("road block names the previous troop and winter names the lock", () => {
   const game = createGame();
-  assert.match(roadBlock(game, NODE.py9), /邓茂/);
-  assert.match(roadBlock(game, NODE.py2), /前哨1/);
+  assert.match(roadBlock(game, NODE.py9), /邓桐/);
+  assert.match(roadBlock(game, NODE.py2), /斥候1/);
   game.abs = 8 * 60 + 1440 * 3;
   assert.match(winterReason(game, "war"), /不能国战/);
   assert.match(winterReason(game, "rank"), /不能竞技/);
@@ -334,14 +346,14 @@ test("road block names the previous troop and winter names the lock", () => {
 });
 
 test("campaign order, region caps, and merit both ways", () => {
-  assert.deepEqual(PINGYUAN_ORDER.slice(0, 3), ["前哨1", "前哨2", "管亥"]);
-  assert.equal(PINGYUAN_ORDER.at(-3), "张宝");
-  assert.equal(PINGYUAN_ORDER.at(-2), "张良");
-  assert.equal(PINGYUAN_ORDER.at(-1), "张角");
+  assert.deepEqual(PINGYUAN_ORDER.slice(0, 3), ["斥候1", "斥候2", "管磐"]);
+  assert.equal(PINGYUAN_ORDER.at(-3), "张沅");
+  assert.equal(PINGYUAN_ORDER.at(-2), "张策");
+  assert.equal(PINGYUAN_ORDER.at(-1), "张隗");
   assert.equal(PINGYUAN_ORDER.length, 21);
-  assert.equal(LUOYANG_ORDER[0], "前哨1");
-  assert.equal(LUOYANG_ORDER.at(-2), "董卓");
-  assert.equal(LUOYANG_ORDER.at(-1), "董卓军团");
+  assert.equal(LUOYANG_ORDER[0], "斥候1");
+  assert.equal(LUOYANG_ORDER.at(-2), "董亢");
+  assert.equal(LUOYANG_ORDER.at(-1), "董亢大营");
   assert.equal(LUOYANG_ORDER.length, 30);
   assert.equal(REGIONS.find((r) => r.id === "pingyuan").max, 9);
   assert.equal(REGIONS.find((r) => r.id === "luoyang").max, 20);
@@ -354,6 +366,32 @@ test("campaign order, region caps, and merit both ways", () => {
   assert.ok(meritAfterLevelGap(100, 4, 9) > 100);
   assert.ok(meritAfterLevelGap(100, 9, 4) < 100);
   assert.equal(chooseNation(game, "wei").ok, false);
+  assert.deepEqual(GONGSUN_ORDER, ["斥候1", "斥候2", "斥候3", "贾澜", "前队1", "前队2", "前队3", "前队4", "车右", "灰头", "中营1", "中营2", "中营3", "中营4", "杨植", "公孙阔", "公孙揖", "公孙砺", "公孙砺大营"]);
+  assert.equal(XIAOSHI_ORDER.length, 19);
+  assert.equal(XIAOSHI_ORDER[2], "空伍");
+  assert.equal(XIAOSHI_ORDER.at(-3), "蔡纫");
+  assert.equal(XIAOSHI_ORDER.at(-2), "华歧");
+  assert.equal(XIAOSHI_ORDER.at(-1), "列侯大营");
+  assert.equal(FACTIONS.find((f) => f.id === "gongsun").needNation, true);
+  const blocked = createGame();
+  blocked.res.orders = 5;
+  assert.match(campaignFight(blocked, "gs1").error, /选定/);
+  assert.match(chooseNation(createGame(), "shu").error, /凉府/);
+  const picked = createGame();
+  for (const node of Object.values(NODE)) if (node.faction === "dongzhuo") picked.cleared[node.id] = 1;
+  assert.equal(chooseNation(picked, "wei").ok, true);
+  picked.res.orders = 3;
+  picked.cd.campaign = 0;
+  assert.equal(campaignFight(picked, "gs1").ok, true);
+  assert.equal(TECHS.find((t) => t.id === "liedui").need, 20);
+  picked.buildings.main = 20;
+  picked.res.gold = 40;
+  assert.equal(buyMall(picked, "seal").ok, false);
+  picked.buildings.main = 21;
+  assert.equal(buyMall(picked, "seal").ok, true);
+  assert.equal(MALL.find((m) => m.id === "seal").need, 21);
+  assert.equal(GENERAL.gongsunzan.silver, 6000);
+  assert.equal(GENERAL.jiaxu.silver, 5000);
 });
 
 test("a fight still going after 20 rounds is a draw", () => {
@@ -422,9 +460,9 @@ test("starter display names changed while ids and stats stayed", () => {
   assert.equal(GENERAL.liru.skill, "none");
   assert.equal(GENERAL.liru.lead, 46);
   assert.equal(GENERAL.liru.silver, 3000);
-  assert.equal(GENERAL.zhangjiao.name, "张角");
+  assert.equal(GENERAL.zhangjiao.name, "张隗");
   assert.equal(GENERAL.zhangjiao.troop, "游骑");
-  assert.equal(GENERAL.dongzhuo.name, "董卓");
+  assert.equal(GENERAL.dongzhuo.name, "董亢");
   assert.equal(SKILLS.qinzei.name, "夺旗");
   assert.equal(SKILLS.huoji.name, "纵火");
   assert.equal(SKILLS.shimian.name, "设伏");
