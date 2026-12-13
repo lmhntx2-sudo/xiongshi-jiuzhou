@@ -1134,6 +1134,8 @@ function inCampaignLock(state) {
 export function campaignFight(state, nodeId) {
   const node = NODE[nodeId];
   if (!node || node.kind === "locked") return fail("此处尚不可攻");
+  const faction = FACTIONS.find((f) => f.id === node.faction);
+  if (faction?.needNation && !state.nation) return fail("选定魏、蜀、吴之后，才能攻打这一路");
   const road = roadBlock(state, node);
   if (road) return fail(road);
   if ((node.kind === "leader" || node.kind === "boss") && state.cleared[node.id]) return fail("此部已破，不能再战");
@@ -1824,6 +1826,7 @@ export function hunt(state, gid, field) {
 export function buyMall(state, id) {
   const item = MALL.find((m) => m.id === id);
   if (!item) return fail("商城没有这样东西");
+  if (item.need && state.buildings.main < item.need) return fail(`主城 ${item.need} 级后，商城才出售${item.name}`);
   state.daily.mall = state.daily.mall || {};
   const used = state.daily.mall[id] || 0;
   if (used >= item.daily) return fail("今日限购已满，亥时刷新");

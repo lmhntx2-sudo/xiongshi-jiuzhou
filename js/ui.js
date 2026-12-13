@@ -163,6 +163,7 @@ function renderChrome(state, view, pub) {
         <button type="button" class="iron" data-act="help" data-arg="food">${mark("sack")}<b data-live="food">${formatNum(state.res.food)}</b>/${formatNum(pub.foodCap)}</button>
         <button type="button" class="iron" data-act="open" data-arg="roster">${mark("troop")}<b>${troops}</b></button>
         <button type="button" class="iron star" data-act="help" data-arg="merit">${mark("star")}<b data-live="merit">${formatNum(state.res.merit)}</b></button>
+        ${state.buildings.main >= 20 ? `<button type="button" class="iron star" data-act="open" data-arg="office">${mark("fame")}<b data-live="prestige">${formatNum(state.res.prestige)}</b></button>` : ""}
       </div>
       ${cdBars(state)}
       </div>
@@ -254,6 +255,8 @@ function renderCampaign(state, view) {
   }).join("");
   const done = factionDone(state, faction);
   const claimed = state.claimedFaction[faction];
+  const factionMeta = FACTIONS.find((f) => f.id === faction);
+  const nationLock = factionMeta?.needNation && !state.nation;
   const camps = NODES.filter((n) => n.faction === faction).map((n, index) => {
     const c = campDraw(n.kind, index);
     const x = (n.x / 100) * 1000;
@@ -270,6 +273,7 @@ function renderCampaign(state, view) {
     <div class="canvas-ui">
       <div class="freechip">免费征战 ${state.freeCampaign || 0}</div>
       <div class="ftabs">${tabs}</div>
+      ${nationLock ? `<p class="chapter">选定国家后开放</p>` : ""}
       ${done && !claimed ? `<button type="button" class="btn chapter" data-act="open" data-arg="chapter">领取奖励</button>` : ""}
     </div></div>`;
 }
@@ -331,13 +335,20 @@ function renderLordCards(state) {
 
 function renderNation(state) {
   const scores = state.nationScore || { wei: 3, shu: 2, wu: 2 };
+  const ready = factionDone(state, "dongzhuo");
   const bars = NATIONS.map((n) => `<article><b style="color:${n.color}">${n.name}</b> 城 ${scores[n.id] || 0}<br>
     ${state.nation === n.id ? `<span class="good">本国</span>` : `<button class="btn" data-act="nation-war" data-arg="${n.id}">地区战</button>`}
-    ${state.nation ? "" : `<button class="btn ghost" data-act="nation" data-arg="${n.id}">投效</button>`}
+    ${!state.nation && ready ? `<button class="btn ghost" data-act="nation" data-arg="${n.id}">投效${n.name}</button>` : ""}
   </article>`).join("");
   const mine = state.nation ? NATIONS.find((n) => n.id === state.nation).name : "未定";
   const winter = winterReason(state, "war");
+  const choose = state.nation
+    ? ""
+    : ready
+      ? `<p class="good">董卓军团已破。选定魏、蜀或吴，选定之后不能改。北平是魏，建宁是蜀，吴是吴。</p>`
+      : `<p class="muted">击破董卓军团、完成度满了，才能选定国家。</p>`;
   return `<p>本国：${mine}。城池少的两国自动结盟，彼此不能互攻。</p>
+    ${choose}
     ${winter ? `<p class="bad">${esc(winter)}</p>` : `<p class="muted">开春、入夏、入秋都可以地区战。冬季在 05:00 封路，要等下一次交春。</p>`}
     <div class="shop">${bars}</div>`;
 }
@@ -363,8 +374,11 @@ function renderHunt(state, view) {
 
 function renderMall(state) {
   const bought = state.daily.mall || {};
-  return `<p>只用游戏里的金子。不连接任何支付。亥时刷新限购。</p><div class="shop">${MALL.map((item) => `<article><b>${esc(item.name)}</b><br>${item.gold} 金 · 今日 ${bought[item.id] || 0}/${item.daily}
-    <button class="btn" data-act="mall" data-arg="${item.id}">购买</button></article>`).join("")}</div>`;
+  return `<p>只用游戏里的金子。不连接任何支付。亥时刷新限购。</p><div class="shop">${MALL.map((item) => {
+    const locked = item.need && state.buildings.main < item.need;
+    return `<article><b>${esc(item.name)}</b><br>${item.gold} 金 · 今日 ${bought[item.id] || 0}/${item.daily}${locked ? ` · 主城 ${item.need} 级` : ""}
+    <button class="btn" data-act="mall" data-arg="${item.id}" ${locked ? "disabled" : ""}>${locked ? "未开放" : "购买"}</button></article>`;
+  }).join("")}</div>`;
 }
 
 function chatLines(state) {
@@ -1034,8 +1048,10 @@ function renderConfirm(view) {
 
 function renderChapter(state, view) {
   const faction = view.faction || "huangjin";
+  const meta = FACTIONS.find((f) => f.id === faction);
   const done = factionDone(state, faction);
-  return `<p>${esc(FACTIONS.find((f) => f.id === faction).name)} ${done ? "已经扫平。" : "尚未扫平。"}</p>
+  const locked = meta?.needNation && !state.nation;
+  return `<p>${esc(meta?.name || "")} ${locked ? "要先选定国家。" : done ? "已经扫平。" : "尚未扫平。"}</p>
     ${done && !state.claimedFaction[faction] ? `<button class="btn" data-act="claim-faction" data-arg="${faction}">领取 100% 奖励</button>` : ""}
     <p class="muted">灰旗是普通部队，金边是精英，红边是可招降的主将。问号是尚未开放的后续战役。</p>`;
 }

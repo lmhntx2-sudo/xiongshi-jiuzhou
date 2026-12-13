@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { simulate } from "../js/battle.js";
-import { FORMATION, GENERAL, LEVY_EVENTS, LUOYANG_ORDER, NODE, PINGYUAN_ORDER, REGIONS, SKILLS, STARTERS } from "../js/data.js";
+import { FACTIONS, FORMATION, GENERAL, GONGSUN_ORDER, LEVY_EVENTS, LUOYANG_ORDER, MALL, NODE, PINGYUAN_ORDER, REGIONS, SKILLS, STARTERS, TECHS, XIAOSHI_ORDER } from "../js/data.js";
 import {
   CD_CAP, clock, communityDamage, grainPrice, magicRate, meritAfterLevelGap, rushCost, rushXp, troopMax, xpNeed,
 } from "../js/formulas.js";
 import {
-  arm, buy, campaignFight, chooseNation, createGame, cultivate, dismissResult, enhanceItem, enqueueBuild, enqueueTech,
+  arm, buy, buyMall, campaignFight, chooseNation, createGame, cultivate, dismissResult, enhanceItem, enqueueBuild, enqueueTech,
   equip, levy, openTrainer, place, questCopy, recruitGeneral, resolveLevy, revive, roadBlock, rush, tick, train, winterReason,
 } from "../js/state.js";
 
@@ -354,6 +354,32 @@ test("campaign order, region caps, and merit both ways", () => {
   assert.ok(meritAfterLevelGap(100, 4, 9) > 100);
   assert.ok(meritAfterLevelGap(100, 9, 4) < 100);
   assert.equal(chooseNation(game, "wei").ok, false);
+  assert.deepEqual(GONGSUN_ORDER, ["前哨1", "前哨2", "前哨3", "贾范", "先锋1", "先锋2", "先锋3", "先锋4", "轮子", "烟缸", "中军1", "中军2", "中军3", "中军4", "杨祚", "公孙康", "公孙恭", "公孙瓒", "公孙瓒军团"]);
+  assert.equal(XIAOSHI_ORDER.length, 19);
+  assert.equal(XIAOSHI_ORDER[2], "草包");
+  assert.equal(XIAOSHI_ORDER.at(-3), "蔡琰");
+  assert.equal(XIAOSHI_ORDER.at(-2), "华佗");
+  assert.equal(XIAOSHI_ORDER.at(-1), "小势力军团");
+  assert.equal(FACTIONS.find((f) => f.id === "gongsun").needNation, true);
+  const blocked = createGame();
+  blocked.res.orders = 5;
+  assert.match(campaignFight(blocked, "gs1").error, /选定/);
+  assert.match(chooseNation(createGame(), "shu").error, /董卓/);
+  const picked = createGame();
+  for (const node of Object.values(NODE)) if (node.faction === "dongzhuo") picked.cleared[node.id] = 1;
+  assert.equal(chooseNation(picked, "wei").ok, true);
+  picked.res.orders = 3;
+  picked.cd.campaign = 0;
+  assert.equal(campaignFight(picked, "gs1").ok, true);
+  assert.equal(TECHS.find((t) => t.id === "liedui").need, 20);
+  picked.buildings.main = 20;
+  picked.res.gold = 40;
+  assert.equal(buyMall(picked, "seal").ok, false);
+  picked.buildings.main = 21;
+  assert.equal(buyMall(picked, "seal").ok, true);
+  assert.equal(MALL.find((m) => m.id === "seal").need, 21);
+  assert.equal(GENERAL.gongsunzan.silver, 6000);
+  assert.equal(GENERAL.jiaxu.silver, 5000);
 });
 
 test("a fight still going after 20 rounds is a draw", () => {

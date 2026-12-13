@@ -13,4 +13,4 @@ npm start
 
 规则、公式和每项数字都记在 [docs/DESIGN.md](docs/DESIGN.md)。
 
-战役做到平原和洛阳：按公开攻略的顺序打完黄巾和董卓，然后选定国家。后面的地图不铺。规则出处在 [docs/ORIGINAL-RULES.md](docs/ORIGINAL-RULES.md)。
+战役按公开攻略的顺序打平原、洛阳，选定国家后接着打公孙和小势力。再往后的地图没有逐格名单，所以不加。规则出处在 [docs/ORIGINAL-RULES.md](docs/ORIGINAL-RULES.md)。
