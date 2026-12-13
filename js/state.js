@@ -316,7 +316,7 @@ function giveReward(state, reward = {}) {
   const got = [];
   if (reward.silver) {
     const r = gainSilver(state, reward.silver);
-    got.push(`银 ${r.got}${r.capped ? "（银库已满）" : ""}`);
+    got.push(`银 ${r.got}${r.capped ? "（帑藏已满）" : ""}`);
   }
   if (reward.food) { gainFood(state, reward.food); got.push(`粮 ${reward.food}`); }
   if (reward.merit) got.push(`军功 ${gainMerit(state, reward.merit)}`);
@@ -370,8 +370,8 @@ export function buildingView(state, id) {
   const cost = upgradeCost(def, Math.max(0, level));
   const minutes = addedCooldown("build", cost.minutes, state.daily.builds || 0);
   let block = "";
-  if (locked) block = `主城 ${def.unlock} 级解锁`;
-  else if (capped) block = "不可超过主城";
+  if (locked) block = `府城 ${def.unlock} 级解锁`;
+  else if (capped) block = "不可超过府城";
   else if (regionCap) block = `${region.name}上限 ${region.max} 级，请先迁移`;
   else if (bankFull(state, "build")) block = "建筑冷却已满，请等待或花费金币消除";
   else if (state.res.silver < cost.silver) block = "银币不足";
@@ -389,7 +389,7 @@ function applyBuild(state, id, to) {
     }
     if (state.buildings.main >= 30 && !state.secretary) {
       state.secretary = 1;
-      news(state, "主城 30 级，获得 1 级小秘书");
+      news(state, "府城 30 级，获得 1 级小秘书");
     }
   }
   if (id === "market") state.market.used = 0;
@@ -414,9 +414,9 @@ export function enqueueTech(state, id) {
   if (!tech || state.techs[id] === undefined) return fail("没有这项科技");
   const level = state.techs[id] || 0;
   const office = tech.group === "civ" ? (state.buildings.shangshu || 0) : (state.buildings.strategy || 0);
-  if ((tech.need || 0) > (state.buildings.strategy || 0)) return fail(`军机处 ${tech.need} 级后研习`);
-  if (tech.group === "mil" && (state.buildings.strategy || 0) < 1) return fail("军机处未开启");
-  if (level >= office) return fail(`不能超过${tech.group === "civ" ? "尚书台" : "军机处"}等级`);
+  if ((tech.need || 0) > (state.buildings.strategy || 0)) return fail(`幕府 ${tech.need} 级后研习`);
+  if (tech.group === "mil" && (state.buildings.strategy || 0) < 1) return fail("幕府未开启");
+  if (level >= office) return fail(`不能超过${tech.group === "civ" ? "台阁" : "幕府"}等级`);
   if (bankFull(state, "tech")) return fail("科技冷却已满，请等待或花费金币消除");
   const cost = techCost(tech, level);
   const minutes = addedCooldown("tech", cost.minutes, state.daily.techs || 0);
@@ -433,8 +433,8 @@ export function enqueueForm(state, id) {
   if (!def) return fail("没有这个阵法");
   const level = state.forms[id] || 0;
   const strategy = state.buildings.strategy || 0;
-  if (strategy < def.unlock) return fail(`军机处 ${def.unlock} 级后研习`);
-  if (level >= strategy) return fail("已达军机处等级");
+  if (strategy < def.unlock) return fail(`幕府 ${def.unlock} 级后研习`);
+  if (level >= strategy) return fail("已达幕府等级");
   if (level >= 10) return fail("阵法已满级");
   if (bankFull(state, "tech")) return fail("科技冷却已满，请等待或花费金币消除");
   const cost = techCost({ merit: 14, silver: 80, minutes: 8 }, level);
@@ -513,7 +513,7 @@ function applyLevy(state, silver, gold, mul) {
   const got = gainSilver(state, packed);
   if (gold) state.res.gold += gold;
   const bits = [`征收银币 ${got.got}`];
-  if (got.capped) bits.push("银库已满");
+  if (got.capped) bits.push("帑藏已满");
   if (gold) bits.push(`额外获得 ${gold} 金`);
   news(state, bits.join("，"));
   refreshQuest(state);
@@ -593,7 +593,7 @@ function consumeTrainers(state) {
 export function openTrainer(state, id, pay = "soul") {
   const row = TRAINER[id];
   if (!row) return fail("没有这位训练师");
-  if ((state.buildings.main || 1) < row.need) return fail(`主城 ${row.need} 级后可请${row.name}`);
+  if ((state.buildings.main || 1) < row.need) return fail(`府城 ${row.need} 级后可请${row.name}`);
   if ((state.trainers?.[id] || 0) > 0) return fail(`${row.name}还有 ${state.trainers[id]} 次没用完`);
   state.trainers = state.trainers || {};
   if (pay === "gold") {
@@ -603,12 +603,12 @@ export function openTrainer(state, id, pay = "soul") {
     let cost = row.soul;
     const xing = state.trainers.zhangxingcai || 0;
     if (id !== "zhangxingcai" && xing > 0) cost = Math.max(1, Math.floor(cost * 0.9));
-    if ((state.res.soul || 0) < cost) return fail(`需要 ${cost} 武魂`);
+    if ((state.res.soul || 0) < cost) return fail(`需要 ${cost} 将魄`);
     state.res.soul -= cost;
     if (id !== "zhangxingcai" && xing > 0) state.trainers.zhangxingcai = xing - 1;
   }
   state.trainers[id] = row.uses;
-  news(state, `${row.name}入驻校场，可用 ${row.uses} 次`);
+  news(state, `${row.name}入驻演武，可用 ${row.uses} 次`);
   return ok({ text: `${row.name}已开启`, uses: row.uses });
 }
 
@@ -676,7 +676,7 @@ export function rush(state, gid) {
   state.stats.trains += 1;
   const xp = first.xp + (extra?.xp || 0);
   const ups = grantXp(state, g, 0);
-  news(state, `${GENERAL[g.id].name} 突飞猛进，经验 +${xp}，武魂 +${first.soul + (extra?.soul || 0)}${ups ? `，升至 ${g.level} 级` : ""}`);
+  news(state, `${GENERAL[g.id].name} 突飞猛进，经验 +${xp}，将魄 +${first.soul + (extra?.soul || 0)}${ups ? `，升至 ${g.level} 级` : ""}`);
   refreshQuest(state);
   return ok({ xp: first.xp, ups: first.ups, soul: first.soul + (extra?.soul || 0), extra: extra?.xp || 0 });
 }
@@ -727,7 +727,7 @@ export function pickForm(state, id) {
   const def = FORMATION[id];
   if (!def) return fail("没有这个阵法");
   const strategy = state.buildings.strategy || 0;
-  if (strategy < def.unlock) return fail(`军机处 ${def.unlock} 级后开放`);
+  if (strategy < def.unlock) return fail(`幕府 ${def.unlock} 级后开放`);
   if ((state.forms[id] || 0) < 1) return fail("此阵尚未研习");
   state.formation.id = id;
   state.formation.armed = false;
@@ -763,7 +763,7 @@ export function arm(state) {
 
 export function buy(state, tplId) {
   const tpl = ITEM[tplId];
-  if (!tpl) return fail("商店没有这样东西");
+  if (!tpl) return fail("市肆没有这样东西");
   const featured = featuredNow(state);
   if (!tpl.shop && featured?.id !== tpl.id) return fail("今日不售此物");
   if (state.res.silver < tpl.price) return fail("银币不足");
@@ -851,7 +851,7 @@ export function boostMagic(state) {
 export function delegate(state, kind, tier) {
   if (state.delegate) return fail("已有委派在途");
   const shopOk = state.buildings.main >= 30 && ((state.buildings.shop || 0) >= 21 || (state.buildings.market || 0) >= 21);
-  if (!shopOk) return fail("主城 30 级，且商店或市场达到 21 级后开放委派");
+  if (!shopOk) return fail("府城 30 级，且市肆或米市达到 21 级后开放委派");
   if (kind !== "horse" && kind !== "cloak") return fail("只能委派马商或披风商");
   const tierN = [1, 2, 3].includes(tier) ? tier : 1;
   const cost = tierN === 1 ? { silver: 1500 } : tierN === 2 ? { silver: 4000 } : { gold: 8 };
@@ -865,7 +865,7 @@ export function delegate(state, kind, tier) {
 export function enchantItem(state, uid, jade) {
   const item = itemOf(state, uid);
   if (!item) return fail("没有这件装备");
-  if ((state.buildings.smith || 0) < 100) return fail("铁匠铺需达到 100 级");
+  if ((state.buildings.smith || 0) < 100) return fail("冶坊需达到 100 级");
   const rate = magicRate(state.abs, state.magicBoostUntil);
   if (rate < 0.9) return fail("魔力不足 90%，此时不可魔化");
   const spend = [1, 3, 6].includes(jade) ? jade : 1;
@@ -1006,7 +1006,7 @@ function seatRecruit(state, gid) {
   const taken = new Set(Object.keys(slots).map((key) => Number(key)));
   const name = gName(gid);
   if (Object.keys(slots).length >= cap) {
-    news(state, `${name} 归降。默认阵已满，可到校场替换`);
+    news(state, `${name} 归降。默认阵已满，可到演武替换`);
     return;
   }
   const pos = SEAT_ORDER.find((p) => !taken.has(p));
@@ -1059,7 +1059,7 @@ export function winterReason(state, kind) {
   const when = `${c.year}年冬 ${String(c.hh).padStart(2, "0")}:${String(c.mm).padStart(2, "0")}，下一次交春在 05:00`;
   const lines = {
     war: `${when}。冬季不能国战，大军不出塞。`,
-    rank: `${when}。冬季不能竞技，校场封冻。`,
+    rank: `${when}。冬季不能竞技，演武封冻。`,
     lord: `${when}。冬季不能攻打地区城池，寒冬封路。`,
     farm: `${when}。冬季不能夺田，农田已经停产。`,
     mine: `${when}。冬季不能新占银矿，已占的矿只按八成出银。`,
@@ -1076,7 +1076,7 @@ export function questCopy(state) {
 }
 
 function squad(state) {
-  if (!state.formation.armed) return { error: "请先在校场布阵，并设为默认" };
+  if (!state.formation.armed) return { error: "请先在演武布阵，并设为默认" };
   const units = [];
   for (const [pos, gid] of Object.entries(state.formation.slots)) {
     const g = findGeneral(state, gid);
@@ -1084,7 +1084,7 @@ function squad(state) {
     if (state.buildings.main >= LOSS_LEVEL && g.troops <= 0) continue;
     units.push(makePlayerUnit(state, g, Number(pos)));
   }
-  if (!units.length) return { error: "上阵武将没有兵力，请到兵营补充" };
+  if (!units.length) return { error: "上阵武将没有兵力，请到军营补充" };
   return { units };
 }
 
@@ -1241,7 +1241,7 @@ export function conquerMine(state, id) {
   if (locked) return fail(locked);
   const mine = MINES.find((m) => m.id === id);
   if (!mine) return fail("没有这座矿");
-  if (state.buildings.main < mine.needMain) return fail(`主城 ${mine.needMain} 级可争夺`);
+  if (state.buildings.main < mine.needMain) return fail(`府城 ${mine.needMain} 级可争夺`);
   if (state.region !== mine.region) return fail("不在该矿所在地区");
   if (state.mines[id]) return fail("已占此矿");
   const fought = simpleBattle(state, mine.name, mine.enemy, mine.level, "world");
@@ -1268,7 +1268,7 @@ export function conquerFarm(state, id) {
   if (locked) return fail(locked);
   const farm = NPC_FARMS.find((f) => f.id === id);
   if (!farm) return fail("没有这块田");
-  if (state.buildings.main < farm.needMain) return fail(`主城 ${farm.needMain} 级可争夺`);
+  if (state.buildings.main < farm.needMain) return fail(`府城 ${farm.needMain} 级可争夺`);
   if (state.npcFarms[id]) return fail("已占此田");
   const fought = simpleBattle(state, farm.name, farm.enemy, farm.level, "world");
   if (!fought.ok) return fought;
@@ -1299,7 +1299,7 @@ export function dropFarm(state, id) {
 export function takePlot(state, id) {
   const plot = PLOTS.find((p) => p.id === id);
   if (!plot) return fail("没有这块田");
-  if (state.buildings.main < plot.need) return fail(`主城 ${plot.need} 级可开垦`);
+  if (state.buildings.main < plot.need) return fail(`府城 ${plot.need} 级可开垦`);
   if (state.plots[id]) return fail("已在耕种");
   state.plots[id] = true;
   bump(state, "farm");
@@ -1407,7 +1407,7 @@ export function claimSalary(state) {
 }
 
 export function tradeFood(state, dir, qty, black = false) {
-  if ((state.buildings.market || 0) < 1) return fail("市场未开");
+  if ((state.buildings.market || 0) < 1) return fail("米市未开");
   const n = Math.floor(Number(qty));
   if (!Number.isFinite(n) || n <= 0) return fail("数量无效");
   const price = grainPrice(state.abs);
@@ -1418,7 +1418,7 @@ export function tradeFood(state, dir, qty, black = false) {
     if (!black && state.market.used + n > vol) return fail(`交易量不足，今日剩余 ${Math.max(0, vol - state.market.used)}`);
     if (state.res.silver < cost) return fail("银币不足");
     const room = foodCap(state.buildings.main, state.buildings.granary) - state.res.food;
-    if (room < n) return fail("粮仓装不下");
+    if (room < n) return fail("廒仓装不下");
     state.res.silver -= cost;
     state.res.food += n;
     if (!black) state.market.used += n;
@@ -1452,7 +1452,7 @@ export function relocate(state, regionId) {
   if (dest.id === state.region) return fail("已在此地");
   if (dest.need && !factionDone(state, dest.need)) return fail("去路未开");
   if (dest.nation && state.nation !== dest.nation) return fail(state.nation ? "这是别国的城" : "先选定国家");
-  if (state.buildings.main < dest.min) return fail(`主城达到 ${dest.min} 级后可迁入`);
+  if (state.buildings.main < dest.min) return fail(`府城达到 ${dest.min} 级后可迁入`);
   if (state.buildings.main > dest.max) return fail("等级已超过该地上限");
   const idx = REGIONS.findIndex((r) => r.id === dest.id);
   const cost = 800 * (idx + 1);
@@ -1517,7 +1517,7 @@ export function harvestCorps(state) {
 
 export function volunteers(state) {
   const barracks = state.buildings.barracks || 0;
-  if (barracks < 1) return fail("兵营未开");
+  if (barracks < 1) return fail("军营未开");
   if ((state.daily.volunteer || 0) >= 10) return fail("今日义兵次数已尽");
   if (state.abs < state.volunteerReady) return fail(`义兵冷却中，还需 ${state.volunteerReady - state.abs} 分`);
   const pool = barracks * 200;
@@ -1542,7 +1542,7 @@ export function volunteers(state) {
 export function refillTroops(state, gid) {
   const g = findGeneral(state, gid);
   if (!g) return fail("没有这位武将");
-  if ((state.buildings.barracks || 0) < 1 && state.buildings.main >= LOSS_LEVEL) return fail("需要兵营");
+  if ((state.buildings.barracks || 0) < 1 && state.buildings.main >= LOSS_LEVEL) return fail("需要军营");
   const max = maxTroops(state, g);
   const miss = max - g.troops;
   if (miss <= 0) return fail("兵力已满");
@@ -1556,7 +1556,7 @@ export function refillTroops(state, gid) {
 
 export function sendCaravan(state, cityId) {
   const post = state.buildings.post || 0;
-  if (post < 1) return fail("驿站未开");
+  if (post < 1) return fail("传舍未开");
   const city = CARAVAN_CITIES.find((c) => c.id === cityId);
   if (!city) return fail("没有这个城");
   if (state.daily.caravan[cityId]) return fail("今日已与该城通商");
@@ -1570,7 +1570,7 @@ export function sendCaravan(state, cityId) {
 
 export function startWeave(state) {
   const level = state.buildings.textile || 0;
-  if (level < 1) return fail("纺织局未开");
+  if (level < 1) return fail("织室未开");
   if (state.weave) return fail("正在织布");
   if ((state.daily.weave || 0) >= level) return fail("今日纺织次数已尽");
   if (state.res.food < 100) return fail("需要粮食 100");
@@ -1578,7 +1578,7 @@ export function startWeave(state) {
   state.daily.weave += 1;
   const payout = 400 + level * 150;
   state.weave = { until: state.abs + 40, payout };
-  news(state, "纺织局开工");
+  news(state, "织室开工");
   return ok();
 }
 
@@ -1634,7 +1634,7 @@ function advance(state, notes) {
   if (c.mm === 0) gainSilver(state, cityTax(state.buildings.main));
   if (c.clockMin === 0) {
     state.market.used = 0;
-    notes.push("市场交易量已刷新");
+    notes.push("米市交易量已刷新");
   }
   const mark = `${c.hh}:${String(c.mm).padStart(2, "0")}`;
   if (["08:30", "12:30", "19:00"].includes(mark) && !state.daily.freeGiven[mark]) {
@@ -1735,7 +1735,7 @@ export function listLords(state) {
 export function chooseNation(state, id) {
   if (!NATIONS.some((n) => n.id === id)) return fail("没有这个国家");
   if (state.nation) return fail("国家一旦选定，不能更改");
-  if (!factionDone(state, "dongzhuo")) return fail("须先击破董卓势力，才能选定国家");
+  if (!factionDone(state, "dongzhuo")) return fail("须先击破凉府，才能选定国家");
   state.nation = id;
   const name = NATIONS.find((n) => n.id === id).name;
   const home = { wei: "beiping", shu: "jianning", wu: "wu" }[id];
@@ -1861,7 +1861,7 @@ export function hunt(state, gid, field) {
 export function buyMall(state, id) {
   const item = MALL.find((m) => m.id === id);
   if (!item) return fail("商城没有这样东西");
-  if (item.need && state.buildings.main < item.need) return fail(`主城 ${item.need} 级后，商城才出售${item.name}`);
+  if (item.need && state.buildings.main < item.need) return fail(`府城 ${item.need} 级后，商城才出售${item.name}`);
   state.daily.mall = state.daily.mall || {};
   const used = state.daily.mall[id] || 0;
   if (used >= item.daily) return fail("今日限购已满，亥时刷新");
@@ -1971,7 +1971,7 @@ export function currentQuest(state) {
 
 export function claimSecretary(state) {
   const spec = SECRETARY[(state.secretary || 0) - 1];
-  if (!spec) return fail("主城 30 级获得 1 级小秘书");
+  if (!spec) return fail("府城 30 级获得 1 级小秘书");
   if (state.daily.secretary) return fail("今日的免费军令已经领过");
   state.daily.secretary = true;
   state.res.orders += spec.orders;
@@ -1982,7 +1982,7 @@ export function claimSecretary(state) {
 export function upgradeSecretary(state) {
   const next = SECRETARY[state.secretary || 0];
   if (!next) return fail("小秘书已满级");
-  if (state.buildings.main < next.main) return fail(`主城 ${next.main} 级可升到 ${next.level} 级`);
+  if (state.buildings.main < next.main) return fail(`府城 ${next.main} 级可升到 ${next.level} 级`);
   if (next.gold && state.res.gold < next.gold) return fail(`需要 ${next.gold} 金`);
   if (next.gold) state.res.gold -= next.gold;
   state.secretary = next.level;
@@ -1995,8 +1995,8 @@ export function describeForm(state, id) {
   if (!def) return fail("没有这个阵法");
   const level = state.forms[id] || 0;
   const strategy = state.buildings.strategy || 0;
-  if (strategy < def.unlock) return fail(`军机处 ${def.unlock} 级后研习`);
-  if (level >= strategy) return fail("已达军机处等级");
+  if (strategy < def.unlock) return fail(`幕府 ${def.unlock} 级后研习`);
+  if (level >= strategy) return fail("已达幕府等级");
   if (level >= 10) return fail("阵法已满级");
   const cost = techCost({ merit: 14, silver: 80, minutes: 8 }, level);
   const minutes = addedCooldown("tech", cost.minutes, state.daily.techs || 0);
@@ -2011,9 +2011,9 @@ export function describeTech(state, id) {
   if (!tech || state.techs[id] === undefined) return fail("没有这项科技");
   const level = state.techs[id] || 0;
   const cap = tech.group === "civ" ? (state.buildings.shangshu || 0) : (state.buildings.strategy || 0);
-  if ((tech.need || 0) > (state.buildings.strategy || 0)) return fail(`军机处 ${tech.need} 级后研习`);
-  if (tech.group === "mil" && (state.buildings.strategy || 0) < 1) return fail("军机处未开启");
-  if (level >= cap) return fail(`不能超过${tech.group === "civ" ? "尚书台" : "军机处"}等级`);
+  if ((tech.need || 0) > (state.buildings.strategy || 0)) return fail(`幕府 ${tech.need} 级后研习`);
+  if (tech.group === "mil" && (state.buildings.strategy || 0) < 1) return fail("幕府未开启");
+  if (level >= cap) return fail(`不能超过${tech.group === "civ" ? "台阁" : "幕府"}等级`);
   const cost = techCost(tech, level);
   const minutes = addedCooldown("tech", cost.minutes, state.daily.techs || 0);
   return ok({
@@ -2055,7 +2055,7 @@ export function reminders(state) {
   lines.push({ act: "open-drill", text: `训练 ${training}/${TRAIN_SLOTS}` });
   const rushReady = !bankFull(state, "rush") && state.res.merit >= rushCost(state.buildings.drill || 1);
   if (rushReady) lines.push({ act: "open-drill", text: "突飞猛进可用" });
-  if ((state.buildings.strategy || 0) > 0) lines.push({ act: "open-tech", text: "军机处已开" });
+  if ((state.buildings.strategy || 0) > 0) lines.push({ act: "open-tech", text: "幕府已开" });
   const q = currentQuest(state);
   if (q) lines.push({ act: "open-quest", text: `任务：${state.quest.ready ? "可交付 · " : ""}${q.title}` });
   return lines;

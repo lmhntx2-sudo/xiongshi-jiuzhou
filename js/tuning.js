@@ -15,7 +15,7 @@ export const CD_CAP = {
 
 /**
  * Building/tech "time" in the old cost curve is reused as cooldown added,
- * then multiplied by this. Calibrated so a 15→16 主城 with no fatigue is
+ * then multiplied by this. Calibrated so a 15→16 府城 with no fatigue is
  * about 40 minutes, and high fatigue reaches about 2 hours (FAQ anecdote).
  * ESTIMATE.
  */
@@ -149,18 +149,18 @@ export const SECRETARY = [
 ];
 
 /**
- * 大都督 star prestige gates are not published as a table.
+ * 总帅 star prestige gates are not published as a table.
  * ESTIMATE: +10,000 prestige per star after the 500,000 title.
  */
 export const DUDU_STAR_STEP = 10000;
 
-/** Sourced: each rush grants 10–20 武魂, unrelated to level. */
+/** Sourced: each rush grants 10–20 将魄, unrelated to level. */
 export const SOUL_MIN = 10;
 export const SOUL_MAX = 20;
 
 /**
  * Trainer effect sizes the guides describe only as 小幅 / 大幅.
- * ESTIMATE except where a post gives a number (马云禄 10%, 关凤 20%, 左慈约 3 倍, 张春华约 5%).
+ * ESTIMATE except where a post gives a number (马缨 10%, 关苓 20%, 左瞑约 3 倍, 张嬛约 5%).
  */
 export const TRAINER_XP = { small: 0.1, large: 0.25 };
 export const TRAINER_CRIT_CHANCE = { small: 0.15, large: 0.35 };
