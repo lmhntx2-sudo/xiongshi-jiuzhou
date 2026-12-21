@@ -69,6 +69,32 @@ test("A level 16 party can pay for real losses all the way to both capitals", ()
   assert.equal(s.stats.wins,127);
 });
 
+test("Portrait commands mirror existing stages and replay state without changing a save",()=>{
+  const s=preview("shu",false);
+  const view={mode:"play",preview:true,trial:true,screen:"campaign",faction:"hanzhong"};
+  const title = render(s,{...view,mode:"title",trialSave:s,earlierSave:s});
+  assert.match(title,/data-act="earlier"/);
+  assert.equal((title.match(/data-act="trial"/g)||[]).length,2);
+  const map=render(s,view).split('aria-label="指挥"')[1];
+  assert.match(map,/data-act="node" data-arg="hz1"/);
+  assert.equal((map.match(/data-act="field-officer"/g)||[]).length,3);
+  play(s).act("campaignFight","hz1");
+  const before=structuredClone(s);
+  const battle={...view,screen:"battle",play:{i:0,paused:false,speed:2,done:false}};
+  const active=render(s,battle).split('aria-label="指挥"')[1];
+  assert.match(active,/data-battle-lines/);
+  assert.equal((active.match(/data-hpfor=/g)||[]).length,3);
+  battle.play.i=s.result.events.length;
+  battle.play.done=true;
+  const finished=render(s,battle).split('aria-label="指挥"')[1];
+  assert.match(finished,/data-act="next-battle"/);
+  assert.deepEqual(s,before);
+  s.result.replay=true;
+  const replay=render(s,battle);
+  assert.doesNotMatch(replay,/data-act="next-battle"/);
+  assert.match(replay,/返回战报/);
+});
+
 test("Visibility, speed changes and skipping never settle playback twice", () => {
   const nodes = new Map(), frames = new Map(), listeners = new Set();
   let counter = 0, done = 0;

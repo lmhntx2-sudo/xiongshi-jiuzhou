@@ -19,12 +19,16 @@ export function afterHit(hp, max, e) {
 
 // Replays only project the immutable battle record onto the view. Game state
 // was settled once, at the time of the order. Nothing here grants rewards.
-export function startBattle(root, result, play, onDone) {
+export function startBattle(root, result, play, onDone, pocket) {
   const $ = selector => root.querySelector(selector);
   const effects = $(".effects");
   const skill = $(".skillfloat");
   const log = $(".battlelog");
   const chip = $(".roundchip");
+  const gauges = new Map(Array.from(pocket?.querySelectorAll("[data-hpfor]") || [],el=>[el.dataset.hpfor,el]));
+  const phoneLog = pocket?.querySelector("[data-battle-lines]");
+  const phonePause = pocket?.querySelector("[data-act=pause]");
+  const phoneSpeed = pocket?.querySelector("[data-act=speed]");
   const progress = $(".battle-progress i");
   const totals = [$(".vsplate.ally i"), $(".vsplate.foe i")];
   const beats = beatsFor(result.events);
@@ -129,6 +133,11 @@ export function startBattle(root, result, play, onDone) {
         remaining[dst.side] += diff;
         dst.tally.textContent = dst.hp;
         dst.bar.style.transform = scale(dst.hp/dst.maxHp);
+        const gauge = gauges.get(e.targetId);
+        if (gauge) {
+          gauge.querySelector("em").textContent = dst.hp;
+          gauge.querySelector("i b").style.transform = scale(dst.hp/dst.maxHp);
+        }
         totals[dst.side].style.transform = scale(remaining[dst.side]/total[dst.side]);
         if (!dst.hp) dst.el.classList.add("down");
       }
@@ -164,6 +173,7 @@ export function startBattle(root, result, play, onDone) {
     progress.style.transform = scale(play.i/result.events.length);
     const lines = result.events.slice(Math.max(0,play.i-2),play.i);
     log.textContent = lines.map(e=>e.text).join("\n");
+    if (phoneLog) phoneLog.textContent = chip.textContent+"\n"+log.textContent;
   }
 
   function frame(now) {
@@ -194,6 +204,8 @@ export function startBattle(root, result, play, onDone) {
     const stopped = play.paused || document.hidden;
     $(".speeds [data-act=pause]").textContent = play.paused ? "继续" : "暂停";
     $(".speeds [data-act=speed]").textContent = `${play.speed}×`;
+    if (phonePause) phonePause.textContent = play.paused ? "继续" : "暂停";
+    if (phoneSpeed) phoneSpeed.textContent = `${play.speed}×`;
     for (const a of live) {
       if (a.playState === "finished") continue;
       if (a.playbackRate !== play.speed) a.playbackRate = play.speed;

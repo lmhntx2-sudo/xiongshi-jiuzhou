@@ -56,14 +56,88 @@ export function render(state, view) {
   if (view.mode !== "play" || !state) return renderTitle(state, view);
   const pub = publicView(state);
   return `<div class="board">
-    <main class="stage">${renderStage(state, view, pub)}</main>
-    ${renderChrome(state, view, pub)}
+    <div class="game-field">
+      <main class="stage">${renderStage(state, view, pub)}</main>
+      ${renderChrome(state, view, pub)}
+    </div>
+    <div class="phone-bar"><b>雄狮九州</b>${view.screen==="battle"?"":'<button data-act="title">返回标题</button>'}</div>
+    <aside class="pocket" aria-label="指挥">${fieldOrders(state,view)}</aside>
     ${renderModal(state, view)}
     ${renderConfirm(view)}
     ${view.toast ? (view.toastAct
       ? `<button type="button" class="toast toastbtn" data-act="${esc(view.toastAct)}">${esc(view.toast)}</button>`
       : `<div class="toast">${esc(view.toast)}</div>`) : ""}
   </div>`;
+}
+
+function fieldRoster(state, battle, done) {
+  const seats=Object.values(state.formation.slots);
+  const troops=battle ? (done ? applyPlayback(battle,battle.events?.length || 0).left : battle.left || []) :
+    seats.map(id=>state.generals.find(g=>g.id===id)).filter(Boolean).map(g=>({
+      id:g.id, hp:g.troops, maxHp:maxTroops(state,g), level:g.level,
+    }));
+  if (!troops.length) return "";
+  return `<section class="field-roster"><h3>${battle ? (done ? "战后兵力" : "我军兵力") : "出阵武将"}</h3>${troops.map(u=>{
+    const def=GENERAL[u.id];
+    const cls=battle?"div":"button";
+    return `<${cls} class="field-officer" ${battle ? `data-hpfor="${esc(u.uid || u.id)}"` : `type="button" data-act="field-officer" data-arg="${esc(u.id)}"`}>
+      ${portrait(def?.art,"portrait tiny")}<span>${esc(def?.name || u.name || "部队")}<small>${battle ? esc(def?.troop || "") : `${u.level} 级`}</small></span>
+      <span class="strength"><em>${u.hp}</em> / ${u.maxHp}<i><b style="transform:scaleX(${Math.max(0,Math.min(1,u.hp/Math.max(1,u.maxHp)))})"></b></i></span>
+    </${cls}>`;
+  }).join("")}</section>`;
+}
+
+// The compact control panel shares actions with the landscape map. It never
+// resolves battles or spends resources on its own.
+function fieldOrders(state,view) {
+  const button = (action,label,arg="",primary=false) =>
+    `<button type="button" data-act="${action}" data-arg="${esc(arg)}" class="${primary?"primary":""}">${esc(label)}</button>`;
+  const top = (title,sub="") => `<div class="pocket-title"><span>${esc(sub)}</span><h2>${esc(title)}</h2></div>`;
+  const row = (...links)=>`<div class="pocket-actions">${links.join("")}</div>`;
+  if (view.screen==="battle" && state.result) {
+    const r=state.result;
+    const heading = r.title?.split(" VS ").at(-1) || "战场";
+    if (!view.play?.done) return top(heading,r.replay?"战报回放":"交战中") +
+      `<p class="pocket-log" data-battle-lines>两军对峙</p>` +
+      row(button("pause","暂停"),button("speed",(view.play?.speed||1)+"×"),button("skip","跳过","",true)) + fieldRoster(state,r,false);
+    const node=NODES.find(n=>n.id===r.nodeId);
+    const end=node && factionDone(state,node.faction);
+    const next=node && !r.replay && (!r.win || (!end && !r.repeat) || (end && !state.claimedFaction[node.faction]));
+    const offer=r.offer && state.offers?.[r.offer] && !r.replay ? GENERAL[r.offer] : null;
+    return top(r.win?"胜利":r.draw?"平局":"败北",heading+" · "+r.rounds+" 回合") +
+      `<p>${esc((r.rewards||[]).join("　") || (node && !r.win ? frontAdvice(node,state) : "战斗结束"))}</p>` +
+      (offer ? row(button("recruit",`招募${offer.name} · 银 ${offer.silver || 0}`,r.offer)):"") +
+      row(button("leave-battle",r.replay?"返回战报":"返回"),next?button("next-battle",!r.win?"再战":end?"领取平定奖励":"下一关","",true):"") + fieldRoster(state,r,true);
+  }
+  const quest = currentQuest(state);
+  let body = "";
+  if (view.screen==="campaign") {
+    const id=view.faction;
+    const f=FACTIONS.find(f=>f.id===id);
+    const paths=CHAPTERS[id] || [];
+    const next=paths.find(n=>!state.cleared[n.id]);
+    const block=campaignGate(state,id);
+    const count=paths.filter(n=>state.cleared[n.id]).length;
+    const heading = block ? "尚未开放" : next?.name || "全境平定";
+    const note = block || (next ? frontAdvice(next,state) || "点进军查看敌军，确认准备就绪后再攻击。"
+      : state.claimedFaction[id] ? "平定奖励已领取。可选择另一条战线。" : "前往战役图志，领取平定奖励。");
+    const action = block || !next
+      ? button("open",!next&&!state.claimedFaction[id]?"领取奖励":"战役图志","chapter",true)
+      : button("node","进军 · "+next.name,next.id,true);
+    body = top(heading,`${f?.name || "征战"}　${count} / ${paths.length}`) + `<p>${esc(note)}</p>` +
+      row(action,button("open-form","布阵"),view.trial?button("rest","休整一日"):"") +
+      `<nav class="pocket-routes" aria-label="切换战役">${FACTIONS.map(item=>`<button data-act="faction" data-arg="${item.id}" aria-pressed="${item.id===id}">${esc(item.name)}</button>`).join("")}</nav>`;
+  } else if (view.screen==="city") {
+    const speech=questCopy(state);
+    body=top(quest?speech.title:"城内政务",`${state.lord}　府城 ${state.buildings.main} 级`) +
+      `<p>${esc(quest?speech.line:"军政齐备，前往征战或查阅战报。")}</p>` +
+      row(quest?button(state.quest.ready?"claim-main":"quest-go",state.quest.ready?"交付任务":"前往","",true):button("open","战报","secretary"),button("build","府城","main"),button("open","建筑","buildings")) +
+      row(button("open-drill","演武"),button("open","科技","tech"),button("open","军营","barracks"));
+  } else {
+    body=top(view.screen==="farm"?"田亩":"天下",state.lord) +
+      row(button("open","米市","market"),button("open","军团","corps"),button("open","战报与存档","secretary"));
+  }
+  return body + row(button("screen","主城","city"),view.screen==="campaign" ? button("open","任务","quest") : button("screen","征战","campaign"),button("open","市肆","shop"),button("screen","世界","world"),button("open","更多","more")) + fieldRoster(state);
 }
 
 function renderTitle(state, view) {

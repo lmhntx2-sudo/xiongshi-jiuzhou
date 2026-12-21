@@ -124,7 +124,7 @@ function enter(save, front, earlier = false) {
 function title() {
   state = loadSlot(KEY);
   view.mode = "title";
-  view.trial = view.earlier = view.creating = false;
+  view.trial = view.earlier = view.creating = view.turned = false;
   view.modal = view.play = view.confirm = null;
   view.trialSave = sample ? loadSlot(TRIAL_KEY) : null;
   view.earlierSave = sample ? loadSlot(EARLIER_KEY) : null;
@@ -141,7 +141,24 @@ let checkpoint = 0;
 function fitCanvas() {
   const board = app.querySelector(".board");
   if (!board) return;
-  const s = Math.min(app.clientWidth / 1000, app.clientHeight / 600);
+  const w=app.clientWidth, h=app.clientHeight;
+  const narrow=w<=h && w<=920;
+  const layout = !narrow ? "wide" : view.mode!=="play" ? "cover" : view.turned ? "turned" : "pocket";
+  app.dataset.layout=layout;
+  const turn=document.getElementById("turn");
+  if (turn) turn.textContent=layout==="turned"?"恢复竖屏":"旋转画面";
+  if (layout==="pocket" || layout==="cover") {
+    app.style.setProperty("--fit",String(w/1000));
+    app.style.setProperty("--field",`${w*.6}px`);
+    board.style.transform="none";
+    return;
+  }
+  if (layout==="turned") {
+    const s=Math.min((h-48)/1000,w/600);
+    board.style.transform=`translate(-50%,-50%) rotate(90deg) scale(${s})`;
+    return;
+  }
+  const s = Math.min(w / 1000, h / 600);
   board.style.transform = `translate(-50%, -50%) scale(${s})`;
 }
 
@@ -222,7 +239,7 @@ function draw() {
     panelKey = panel;
   }
   if (view.screen === "battle" && view.play && !view.play.done && state.result && !director) {
-    director = startBattle(app.querySelector(".battlefield"), state.result, view.play, finishBattle);
+    director = startBattle(app.querySelector(".battlefield"), state.result, view.play, finishBattle, app.querySelector(".pocket"));
   }
 }
 
@@ -361,6 +378,7 @@ function act(name, arg, arg2, arg3) {
   else if (name === "archive") view.archive = arg;
   else if (name === "quest-go") goToTask();
   else if (name === "open-drill") { view.tab = "train"; open("drill"); }
+  else if (name === "field-officer") { view.tab = "equip"; view.gid = arg; open("drill"); }
   else if (name === "open-tech") open("tech");
   else if (name === "open-quest") open("quest");
   else if (name === "open-form") {
@@ -609,6 +627,10 @@ app.addEventListener("keydown", (event)=>{
   else if (view.play && !view.play.done) act("pause");
 });
 
+document.getElementById("turn")?.addEventListener("click",()=>{
+  view.turned = !view.turned;
+  fitCanvas();
+});
 draw();
 window.addEventListener("resize",fitCanvas);
 window.addEventListener("pagehide",flush);
