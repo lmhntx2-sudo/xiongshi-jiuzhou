@@ -1,3 +1,4 @@
+import { FRONTIERS, FRONTIER_UNITS, SPOILS, HZ, HN } from "./frontiers.js";
 import { hashStr } from "./rng.js";
 import {
   LEVY_UNSPECIFIED, TRAINER_CRIT_CHANCE, TRAINER_CRIT_MULT, TRAINER_DOUBLE_RUSH,
@@ -49,6 +50,7 @@ for (const slot of Object.keys(GEAR_BASE)) {
   });
 }
 ITEMS.push(
+  ...SPOILS,
   { id: "wujin_sword", name: "夜铁剑", slot: "weapon", quality: "white", base: 22, price: 640, shop: false },
   { id: "chixia_sword", name: "曙锋", slot: "weapon", quality: "blue", base: 28, price: 1400, shop: false },
   { id: "wuyun_horse", name: "霜蹄", slot: "horse", quality: "blue", base: 24, price: 1600, shop: false },
@@ -57,7 +59,7 @@ ITEMS.push(
 export const ITEM = Object.fromEntries(ITEMS.map((it) => [it.id, it]));
 
 export function featuredItem(dayIndex) {
-  const pool = ITEMS.filter((it) => it.quality !== "white");
+  const pool = ITEMS.filter((it) => !it.trophy && it.quality !== "white");
   return pool[((dayIndex % pool.length) + pool.length) % pool.length];
 }
 
@@ -280,6 +282,7 @@ PRESTIGE_ROWS.forEach(([nation, name, prestige, skill, klass], index) => {
   }));
 });
 
+GENERALS.push(...FRONTIER_UNITS.map(g));
 export const GENERAL = Object.fromEntries(GENERALS.map((row) => [row.id, row]));
 export const STARTERS = GENERALS.filter((row) => row.starter);
 
@@ -365,6 +368,7 @@ export const FACTIONS = [
   { id: "dongzhuo", name: "董亢", region: "洛阳" },
   { id: "gongsun", name: "辽东", region: "幽州", needNation: true },
   { id: "xiaoshi", name: "列侯", region: "中原", needNation: true },
+  ...FRONTIERS,
 ];
 
 function spot(index, cols = 6) {
@@ -493,7 +497,7 @@ const XIAOSHI = [
 
 function chain(faction, rows) {
   return rows.map((row, index) => {
-    const [id, name, kind, level, enemies, extra] = row;
+    const [id, name, kind, level, enemies, extra, intel] = row;
     const prev = index === 0 ? (faction === "dongzhuo" ? ["py21"] : []) : [rows[index - 1][0]];
     return node({
       id,
@@ -503,6 +507,7 @@ function chain(faction, rows) {
       level,
       enemies,
       req: prev,
+      intel,
       reward: rewardFor(level, extra || {}),
     }, index);
   });
@@ -513,7 +518,10 @@ export const NODES = [
   ...chain("dongzhuo", LUOYANG),
   ...chain("gongsun", GONGSUN),
   ...chain("xiaoshi", XIAOSHI),
+  ...chain("hanzhong", HZ),
+  ...chain("huainan", HN),
 ];
+export const CHAPTERS = Object.fromEntries(FACTIONS.map(f => [f.id, NODES.filter(n => n.faction === f.id && n.kind !== "locked")]));
 export const NODE = Object.fromEntries(NODES.map((n) => [n.id, n]));
 
 export const PINGYUAN_ORDER = PINGYUAN.map((row) => row[1]);
@@ -526,6 +534,7 @@ export const FACTION_REWARDS = {
   dongzhuo: { silver: 2000, merit: 240, prestige: 360, gear: "chixia_sword" },
   gongsun: { silver: 2400, merit: 280, prestige: 420, gear: "wuyun_horse" },
   xiaoshi: { silver: 2400, merit: 280, prestige: 420, gear: "jiaotu_cloak" },
+  ...Object.fromEntries(FRONTIERS.map(f => [f.id, { silver: 3600, merit: 420, prestige: 600, gear: f.gear }])),
 };
 
 export const PLOTS = [
@@ -649,7 +658,11 @@ export const MAIN_QUESTS = [
   { id: "nation", stage: 4, title: "选定国家", hint: "董亢大营破了之后，在国战里投效魏、蜀或吴。选定之后不能改，并迁入该国 30 级城。", reward: { silver: 600, merit: 80, prestige: 120 } },
   { id: "gongsun", stage: 5, title: "初战四方", hint: "选定国家后，征战里任选辽东或列侯，击败第一队斥候。", reward: { merit: 80, silver: 500 } },
   { id: "oneFront", stage: 5, title: "破敌大营", hint: "打通辽东或列侯的十九关，在征战地图领取平定奖励。", reward: { merit: 120, silver: 600 } },
-  { id: "bothFronts", stage: 5, title: "平定两路", hint: "扫平辽东与列侯，收服两路名将。", reward: { merit: 180, silver: 800 } },
+  { id: "bothFronts", stage: 5, title: "平定两路", hint: "扫平辽东与列侯，开通汉中和淮南。", reward: { merit: 180, silver: 800 } },
+  { id: "advanceSouth", stage: 6, title: "越岭渡淮", hint: "任选汉中或淮南，从褒口或淮津进军。推荐三名武将，分路迎敌。", reward: { food: 900, merit: 140 } },
+  { id: "capturePass", stage: 6, title: "收服奇兵", hint: "攻克汉中或淮南的第八关，解锁杨槿或乔音。", reward: { silver: 1500, merit: 260 } },
+  { id: "takeCapital", stage: 6, title: "兵临城下", hint: "攻破南郑大营或寿春大营，回征战地图领取平定奖励。", reward: { food: 1500, merit: 360 } },
+  { id: "uniteSouth", stage: 6, title: "山河归心", hint: "平定汉中和淮南，打通秦岭与淮水两路。", reward: { gold: 12, silver: 3000, merit: 480 } },
 ];
 
 function levyLabel(name, effect) {
@@ -804,6 +817,7 @@ export function colOf(pos) {
 }
 
 export function portraitSrc(art) {
+  if (art === "zhangcen" || art === "yuanjing") return "assets/art/campaign/fronts.webp";
   return `assets/portraits/portrait-${art}.jpg`;
 }
 

@@ -15,6 +15,7 @@ function clone(u) {
     maxHp: u.maxHp,
     morale: u.morale || 0,
     iron: 0,
+    ironsLeft: u.traits?.ironLimit ?? Infinity,
     confuse: 0,
     backwater: false,
   };
@@ -50,6 +51,7 @@ function moraleUnit(u) {
 
 function addMorale(u, n) {
   if (!moraleUnit(u) || u.role === "mechanic") return;
+  if (u.ironsLeft === 0) return;
   u.morale += n;
 }
 
@@ -122,22 +124,12 @@ function hitNormal(att, def, rng, log, { fromSkill = false } = {}) {
     return null;
   }
   if (!crit && rng() < blockChance(def)) {
-    const blocked = def.klass === "archer" || att.klass === "archer";
     log.push(line({ kind: "block", src: att, dst: def, text: `${att.name} 的攻击被 ${def.name} 抵挡` }));
-    if (blocked && att.klass !== "archer" && def.klass === "archer") {
-      return null;
-    }
-    if (def.klass === "archer" || (def.traits?.block && att.klass === "archer")) {
-      return null;
-    }
-    // 弓兵被抵挡不受伤害。其他兵种抵挡仍会受伤，但双方不加士气。
-    if (def.klass === "archer") return null;
     return null;
   }
   let mul = fromSkill ? 0.85 : 1;
   if (att.role === "mechanic" || att.klass === "mechanic") mul *= MECHANIC_NORMAL;
-  const dmg = deal(att, def, "normal", mul, rng, crit);
-  hurt(def, dmg);
+  const dmg = hurt(def, deal(att, def, "normal", mul, rng, crit));
   log.push(line({
     kind: crit ? "crit" : "normal",
     src: att,
@@ -148,8 +140,7 @@ function hitNormal(att, def, rng, log, { fromSkill = false } = {}) {
   addMorale(att, MORALE_GAIN);
   addMorale(def, MORALE_GAIN);
   if (def.hp > 0 && (def.form?.counter || 0) > 0 && rng() < def.form.counter) {
-    const back = deal(def, att, "normal", 0.45, rng, false);
-    hurt(att, back);
+    const back = hurt(att, deal(def, att, "normal", 0.45, rng, false));
     log.push(line({ kind: "counter", src: def, dst: att, amount: back, text: `${def.name} 反击 ${att.name}，损兵 ${back}` }));
   }
   return { dmg, crit };
@@ -158,14 +149,12 @@ function hitNormal(att, def, rng, log, { fromSkill = false } = {}) {
 function penetrate(att, def, enemies, log, rng) {
   const rear = behind(def, enemies);
   if (!rear) return;
-  const dmg = deal(att, rear, "normal", MECHANIC_PIERCE, rng, false);
-  hurt(rear, dmg);
+  const dmg = hurt(rear, deal(att, rear, "normal", MECHANIC_PIERCE, rng, false));
   log.push(line({ kind: "normal", src: att, dst: rear, amount: dmg, text: `${att.name} 的箭矢穿透，${rear.name} 损兵 ${dmg}` }));
 }
 
 function strike(att, def, kind, mul, rng, log, skillName, { morale = false, crit = false } = {}) {
-  const dmg = deal(att, def, kind, mul, rng, crit && kind !== "scheme");
-  hurt(def, dmg);
+  const dmg = hurt(def, deal(att, def, kind, mul, rng, crit && kind !== "scheme"));
   log.push(line({
     kind: kind === "scheme" ? "scheme" : "skill",
     src: att,
@@ -219,14 +208,15 @@ function cast(att, allies, enemies, rng, log) {
     for (let i = 0; i < n; i++) one(t, spec.coef);
   } else if (spec.pattern === "roar") {
     const victims = foe.filter((e) => e.morale > 0);
-    if (!victims.length) log.push(line({ actor: att.name, skill: name, text: `${att.name} 发动「${name}」，场上无人可吼` }));
+    if (!victims.length) log.push(line({ src: att, skill: name, text: `${att.name} 发动「${name}」，场上无人可吼` }));
     for (const t of victims) {
       one(t, spec.coef);
       t.morale = Math.max(0, t.morale - 30);
     }
   } else if (spec.pattern === "iron") {
     att.iron = 2;
-    log.push(line({ kind: "buff", actor: att.name, skill: name, text: `${att.name} 发动「${name}」，短时铁壁` }));
+    if (Number.isFinite(att.ironsLeft)) att.ironsLeft -= 1;
+    log.push(line({ kind: "buff", src: att, skill: name, text: `${att.name} 发动「${name}」，短时铁壁` }));
   } else if (spec.pattern === "row") {
     const t = primary();
     if (!t) return;
@@ -238,7 +228,7 @@ function cast(att, allies, enemies, rng, log) {
         const chance = clamp(0.35 + (att.intel - e.intel) / 200, 0.15, 0.75);
         if (rng() < chance) {
           e.confuse += 1;
-          log.push(line({ actor: att.name, target: e.name, text: `${e.name} 陷入混乱` }));
+          log.push(line({ src: att, dst: e, text: `${e.name} 陷入混乱` }));
         }
       }
     }
@@ -263,7 +253,7 @@ function cast(att, allies, enemies, rng, log) {
     for (const e of foe.filter((e) => rowOf(e.pos) === rowOf(t.pos))) {
       const chance = clamp(0.55 + (att.intel - e.intel) / 150, 0.25, 0.92);
       if (rng() > chance) {
-        log.push(line({ kind: "miss", actor: att.name, target: e.name, skill: name, text: `${att.name} 的${name}被 ${e.name} 看破` }));
+        log.push(line({ kind: "miss", src: att, dst: e, skill: name, text: `${att.name} 的${name}被 ${e.name} 看破` }));
         continue;
       }
       strike(att, e, "scheme", spec.coef, rng, log, name, { morale: false, crit: false });
@@ -271,21 +261,21 @@ function cast(att, allies, enemies, rng, log) {
   } else if (spec.pattern === "buff") {
     const ally = living(allies).filter((a) => a !== att && moraleUnit(a)).sort((a, b) => b.courage - a.courage)[0];
     if (!ally) {
-      log.push(line({ actor: att.name, text: `${att.name} 起舞，阵中无人可${name}` }));
+      log.push(line({ src: att, text: `${att.name} 起舞，阵中无人可${name}` }));
       return;
     }
     const chance = clamp(0.55 + att.intel / 400, 0.4, 0.9);
     if (rng() < chance) {
       ally.morale = Math.max(ally.morale, MORALE_CAST);
-      log.push(line({ kind: "buff", actor: att.name, target: ally.name, skill: name, text: `${att.name} ${name} ${ally.name}` }));
+      log.push(line({ kind: "buff", src: att, dst: ally, skill: name, text: `${att.name} ${name} ${ally.name}` }));
     } else {
       ally.morale += 15;
-      log.push(line({ actor: att.name, target: ally.name, text: `${att.name} ${name}失败，${ally.name} 士气 +15` }));
+      log.push(line({ src: att, dst: ally, text: `${att.name} ${name}失败，${ally.name} 士气 +15` }));
     }
   } else if (spec.pattern === "drum") {
     for (const a of living(allies)) if (moraleUnit(a)) a.morale += 34;
     for (const e of foe) if (moraleUnit(e)) e.morale = Math.max(0, e.morale - 5);
-    log.push(line({ kind: "buff", actor: att.name, skill: name, text: `${att.name} 击鼓，友军战法部队士气 +34，敌军 -5` }));
+    log.push(line({ kind: "buff", src: att, skill: name, text: `${att.name} 击鼓，友军战法部队士气 +34，敌军 -5` }));
   } else if (spec.pattern === "heal") {
     const ally = living(allies).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     if (!ally) return;
@@ -313,18 +303,19 @@ function act(unit, allies, enemies, rng, log) {
   if (unit.hp <= 0) return;
   if (unit.confuse > 0) {
     unit.confuse -= 1;
-    log.push(line({ actor: unit.name, text: `${unit.name} 陷入混乱，错失出手` }));
+    log.push(line({ src: unit, text: `${unit.name} 陷入混乱，错失出手` }));
     return;
   }
   const support = unit.role === "support" || unit.role === "drum" || unit.role === "medic";
-  // NPCs fight on when their escort falls. Field medicine has a finite
-  // supply and is never wasted on an uninjured army. Player skills are unchanged.
+  // With no surviving beneficiary a support unit must still be able to
+  // finish the duel. Healers can only spend medicine on injured allies.
   const canTreat = unit.role === "medic" && unit.healsLeft !== 0 && allies.some(a => a.hp > 0 && a.hp < a.maxHp);
-  if (unit.npc && support && (!allies.some(a => a !== unit && a.hp > 0) || (unit.role === "medic" && !canTreat))) {
+  const hasAlly = allies.some(a => a !== unit && a.hp > 0 && (unit.role !== "support" || moraleUnit(a)));
+  if (support && (!hasAlly || (unit.role === "medic" && !canTreat))) {
     normalAttack(unit, enemies, rng, log);
     return;
   }
-  const ready = unit.morale >= MORALE_CAST || unit.backwater;
+  const ready = (unit.morale >= MORALE_CAST || unit.backwater) && unit.ironsLeft !== 0;
   if (support || (ready && unit.skill && unit.skill !== "none" && SKILL[unit.skill])) {
     cast(unit, allies, enemies, rng, log);
     return;
@@ -337,6 +328,14 @@ export function simulate(attackers, defenders, seed) {
   const A = attackers.map(clone);
   const B = defenders.map(clone);
   const log = [];
+  // Keep one identifier per turn for simultaneous multi-target impacts.
+  let turn = 0;
+  function perform(actor, allies, foes) {
+    const start = log.length;
+    act(actor, allies, foes, rng, log);
+    turn += 1;
+    for (let i = start; i < log.length; i++) log[i].turn = turn;
+  }
   let rounds = 0;
   const wiped = () => living(A).length === 0 || living(B).length === 0;
 
@@ -347,9 +346,9 @@ export function simulate(attackers, defenders, seed) {
       if (wiped()) break;
       const a = A.find((u) => u.pos === pos);
       const d = B.find((u) => u.pos === pos);
-      if (a) act(a, A, B, rng, log);
+      if (a) perform(a, A, B);
       if (wiped()) break;
-      if (d) act(d, B, A, rng, log);
+      if (d) perform(d, B, A);
     }
     for (const u of [...A, ...B]) if (u.iron > 0) u.iron -= 1;
   }

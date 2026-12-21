@@ -1,6 +1,7 @@
-import { GENERAL, NODES } from "./data.js";
-import { REAL_MS_PER_GAME_MIN } from "./formulas.js";
-import { render, patch, readField } from "./ui.js";
+import { FACTIONS, NODES, ITEM, NATIONS, REGIONS } from "./data.js";
+import { CD_CLEAR_PER_GOLD, REAL_MS_PER_GAME_MIN } from "./formulas.js";
+import { startBattle } from "./motion.js";
+import { render, renderModal, patch, readField } from "./ui.js";
 import {
   abandonMine, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
   claimDaily, claimFaction, claimMain, claimSalary, claimSecretary, clearCooldown, conquerFarm, conquerMine, corpsWar, createGame,
@@ -9,14 +10,15 @@ import {
   equip, foundCorps, harvestCorps, investCity, levy, openTrainer, pickForm, place, raiseCorps,
   raiseCorpsTech, rebirth, refillTroops, releaseVassal, relocate, resolveLevy, revive,
   recruitGeneral, rush, sell, sendCaravan, startWeave, stopTrain, subdueVassal, takePlot, tick, tradeFood,
-  train,   unequip, upgradeSecretary, volunteers,
+  train, supplyArmy, campaignGate, factionDone, currentQuest, unequip, upgradeSecretary, volunteers,
 } from "./state.js";
 
-// The self-contained review build supplies one post-洛阳 save. Both new
+// The self-contained review build supplies one post-列侯 save. Both new
 // campaigns share that army. A fresh game and the live save are independent.
 const sample = document.getElementById("campaign-sample")?.textContent;
 const KEY = sample ? "xiongshi-jiuzhou-preview-v2" : "xiongshi-jiuzhou-v2";
-const TRIAL_KEY = KEY + "-campaign";
+const TRIAL_KEY = KEY + "-south-v1";
+const EARLIER_KEY = KEY + "-campaign";
 const app = document.querySelector("#app");
 let resetNotice = "";
 const session = new Map();
@@ -58,15 +60,21 @@ const view = {
   lordName: "长风",
   preview: Boolean(sample),
   trialSave: sample ? loadSlot(TRIAL_KEY) : null,
+  earlierSave: sample ? loadSlot(EARLIER_KEY) : null,
   resetNotice,
 };
 
 let seenAbs = state?.abs ?? 0;
 
+function activeSlot() {
+  return view.earlier ? EARLIER_KEY : view.trial ? TRIAL_KEY : KEY;
+}
+
 function persist() {
   if (!state) return;
-  const key = view.trial ? TRIAL_KEY : KEY;
-  const raw = JSON.stringify(state);
+  const key = activeSlot();
+  const raw = JSON.stringify({ ...state, result:null });
+  checkpoint = state.abs;
   session.set(key, raw);
   try {
     localStorage.setItem(key, raw);
@@ -75,17 +83,38 @@ function persist() {
   }
 }
 
-function enter(save, front) {
+function preferredFront(s) {
+  const cleared = id => factionDone(s,id);
+  const prior = FACTIONS.find(f=>f.id === s.lastFront);
+  if (prior && !cleared(prior.id) && !campaignGate(s,prior.id)) return prior.id;
+  if (!cleared("huangjin")) return "huangjin";
+  if (!cleared("dongzhuo") || !s.nation) return "dongzhuo";
+  return FACTIONS.find(f=>f.needNation && !cleared(f.id) && !campaignGate(s,f.id))?.id || prior?.id || "gongsun";
+}
+
+function closeSheet() {
+  if (view.returnNode && view.screen === "campaign") open("node",view.returnNode);
+  else view.modal = null;
+  view.returnNode = null;
+  view.highlightArm = false;
+}
+
+function enter(save, front, earlier = false) {
   state = save;
+  view.earlier = earlier;
   view.trial = Boolean(front);
   view.mode = "play";
   view.creating = false;
   view.screen = front ? "campaign" : "city";
-  view.faction = front || "huangjin";
+  view.faction = front || preferredFront(state);
+  view.worldTab = "war";
+  view.returnNode = null;
   view.gid = state.mainGeneral;
   view.tab = "train";
   view.tools = view.hideAdvisor = view.highlightArm = false;
   view.modal = view.play = view.confirm = view.item = view.placeGid = null;
+  if (state.pending) open("levy");
+  state.lastReal = Date.now();
   seenAbs = state.abs;
   say("");
   persist();
@@ -95,56 +124,189 @@ function enter(save, front) {
 function title() {
   state = loadSlot(KEY);
   view.mode = "title";
-  view.trial = view.creating = false;
+  view.trial = view.earlier = view.creating = false;
   view.modal = view.play = view.confirm = null;
   view.trialSave = sample ? loadSlot(TRIAL_KEY) : null;
+  view.earlierSave = sample ? loadSlot(EARLIER_KEY) : null;
   say("");
   draw();
 }
 
+const resolveArt = markup => markup;
+const template = document.createElement("template");
+let screenKey = "", panelKey = "", director = null;
+const tickingPanels = new Set(["calendar","node","build","buildings","barracks","drill","tech","market","enhance","corps","shop","quest"]);
+let checkpoint = 0;
+
 function fitCanvas() {
-  const board = document.querySelector(".board");
+  const board = app.querySelector(".board");
   if (!board) return;
-  const s = Math.min(window.innerWidth / 1000, window.innerHeight / 600);
+  const s = Math.min(app.clientWidth / 1000, app.clientHeight / 600);
   board.style.transform = `translate(-50%, -50%) scale(${s})`;
 }
 
-function draw() {
-  const box = document.querySelector(".sheet .body");
-  const scroll = box?.scrollTop || 0;
-  const active = document.activeElement;
-  const typing = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
-  const name = typing ? active.name : "";
-  const caret = typing ? active.selectionStart : 0;
-  app.innerHTML = render(state, view);
-  fitCanvas();
-  const next = document.querySelector(".sheet .body");
-  if (next) next.scrollTop = scroll;
-  if (name) {
-    const field = document.querySelector(`[name="${name}"]`);
-    if (field) {
-      field.focus();
-      try { field.setSelectionRange(caret, caret); } catch { /* number inputs */ }
-    }
+// Compare an inert template to the mounted panel. Keep scroll, focus,
+// editing and in-flight taps on unchanged nodes.
+function updateNode(current, next) {
+  if (current.nodeType !== next.nodeType || current.nodeName !== next.nodeName) {
+    current.replaceWith(next);
+    return;
+  }
+  if (current.nodeType !== 1) {
+    if (current.nodeValue !== next.nodeValue) current.nodeValue = next.nodeValue;
+    return;
+  }
+  if (current.isEqualNode(next)) return;
+  if (current.dataset.act !== next.dataset.act || current.dataset.arg !== next.dataset.arg ||
+      current.getAttribute("name") !== next.getAttribute("name")) {
+    current.replaceWith(next);
+    return;
+  }
+  for (const attr of [...current.attributes]) {
+    if (attr.name === "style" && current.classList.contains("board")) continue;
+    if (!next.hasAttribute(attr.name)) current.removeAttribute(attr.name);
+  }
+  for (const attr of next.attributes) {
+    if (current.getAttribute(attr.name) !== attr.value) current.setAttribute(attr.name,attr.value);
+  }
+  if (current.matches("input,textarea")) return;
+  const incoming = [...next.childNodes];
+  let child = current.firstChild;
+  for (const node of incoming) {
+    if (!child) { current.append(node); continue; }
+    const after = child.nextSibling;
+    updateNode(child,node);
+    child = after;
+  }
+  while (child) {
+    const after = child.nextSibling;
+    child.remove();
+    child = after;
   }
 }
 
+function finishBattle() {
+  if (!view.play || !state.result) return;
+  director?.dispose();
+  director = null;
+  view.play.i = state.result.events.length;
+  view.play.done = true;
+  draw();
+}
+
+function beginBattle() {
+  view.back = view.screen;
+  view.modal = null;
+  view.returnNode = null;
+  view.screen = "battle";
+  view.play = { i:0, paused:false, speed:view.speed || 1, done:false };
+}
+
+function draw() {
+  const key = [view.mode,view.creating,view.screen,view.faction,view.worldTab,view.play?.done].join("/");
+  const panel = [view.modal?.name,view.modal?.id,view.tab,view.archive].join("/");
+  const markup = resolveArt(render(state,view));
+  if (key !== screenKey || !app.firstElementChild) {
+    director?.dispose();
+    director = null;
+    app.innerHTML = markup;
+    screenKey = key;
+    fitCanvas();
+  } else {
+    template.innerHTML = markup;
+    updateNode(app.firstElementChild,template.content.firstElementChild);
+  }
+  if (panelKey !== panel) {
+    const box = app.querySelector(".board > .veil .body");
+    if (box) box.scrollTop = 0;
+    panelKey = panel;
+  }
+  if (view.screen === "battle" && view.play && !view.play.done && state.result && !director) {
+    director = startBattle(app.querySelector(".battlefield"), state.result, view.play, finishBattle);
+  }
+}
+
+function refreshPanel() {
+  if (!tickingPanels.has(view.modal?.name) || view.confirm) return;
+  const openSheet = app.querySelector(".board > .veil");
+  if (openSheet) {
+    template.innerHTML = resolveArt(renderModal(state,view));
+    if (template.content.firstElementChild) updateNode(openSheet,template.content.firstElementChild);
+  }
+}
+
+let toastTimer;
 function say(text, act = "") {
+  clearTimeout(toastTimer);
   view.toast = text || "";
   view.toastAct = text && act ? act : "";
+  if (view.toast) toastTimer = setTimeout(()=>{
+    view.toast = view.toastAct = "";
+    app.querySelector(".board > .toast")?.remove();
+  }, act ? 5500 : 2700);
+}
+
+function confirmation(name,arg,arg2) {
+  if (name==="nation") {
+    const country = NATIONS.find(n=>n.id===arg);
+    if (country) return {title:`投效${country.name}国`,detail:"选定国家后不能更改，迁城时将放弃旧城的矿与客田。"};
+  }
+  if (name==="move") {
+    const i = REGIONS.findIndex(r=>r.id===arg);
+    if (i>=0) return {title:`迁往${REGIONS[i].name}`,detail:`需 ${800*(i+1)} 银。迁城将放弃旧城的矿与客田。`};
+  }
+  if (name==="sell" && state.items[arg]) {
+    const item = state.items[arg];
+    const tpl = ITEM[item.tpl];
+    const price = Math.floor(tpl.price*.45*(1+item.enhance*.05));
+    return {title:`出售${tpl.name}`,detail:`可得 ${price} 银。售出后无法取回这件装备。`};
+  }
+  if (name==="train" && arg2==="long") return {title:"长时间训练",detail:"花费 5 金，训练 24 分钟。中止不会退还金币。"};
+  if (name==="do-force" && !state.pending) return {title:"强征",detail:"花费 2 金，民忠降低 5 点。"};
+  return null;
 }
 
 function open(name, id) {
   view.modal = { name, id: id || null };
 }
 
-function act(name, arg, arg2, arg3, button) {
+function goToTask() {
+  const q = currentQuest(state)?.id;
+  view.modal = view.returnNode = null;
+  if (!q || state.quest.ready) return open("quest");
+  if (q === "hq" || q === "levy3" || (q === "drill" && state.buildings.main < 3)) {
+    return state.pending ? open("levy") : open("build","main");
+  }
+  if (q === "buy") { view.shopId = "weapon_white"; return open("shop"); }
+  if (["eq","tr","drill"].includes(q) || (q==="recruit" && state.offers?.zhangliang)) {
+    view.gid = state.mainGeneral;
+    view.tab = q==="eq" ? "equip" : q==="recruit" ? "recruit" : "train";
+    return open("drill");
+  }
+  if ((q==="jingxiang" && factionDone(state,"huangjin")) || (q==="nation" && factionDone(state,"dongzhuo"))) {
+    view.screen = "world";
+    view.worldTab = q==="nation" ? "war" : "region";
+    return;
+  }
+  const routes = ["gongsun","oneFront","bothFronts"].includes(q) ? ["gongsun","xiaoshi"]
+    : ["advanceSouth","capturePass","takeCapital","uniteSouth"].includes(q) ? ["hanzhong","huainan"]
+    : q==="nation" ? ["dongzhuo"] : ["huangjin"];
+  const available = routes.filter(id=>!factionDone(state,id));
+  view.faction = available.includes(view.faction) ? view.faction : available[0] || routes[0];
+  view.screen = "campaign";
+}
+
+function act(name, arg, arg2, arg3) {
   let res = null;
   if (name === "pick") { view.pick = arg; draw(); return; }
   if (name === "new-lord") { view.creating = true; draw(); return; }
   if (name === "title") { if (view.mode === "play") persist(); title(); return; }
-  if (name === "trial" && sample && ["gongsun", "xiaoshi"].includes(arg)) {
+  if (name === "trial" && sample && ["hanzhong", "huainan"].includes(arg)) {
     enter(view.trialSave || revive(JSON.parse(sample)), arg);
+    return;
+  }
+  if (name === "earlier" && sample && view.earlierSave) {
+    enter(view.earlierSave, preferredFront(view.earlierSave), true);
     return;
   }
   if (name === "begin") {
@@ -158,7 +320,6 @@ function act(name, arg, arg2, arg3, button) {
 
   if (name === "confirm-no") {
     view.confirm = null;
-    persist();
     draw();
     return;
   }
@@ -166,15 +327,40 @@ function act(name, arg, arg2, arg3, button) {
     const pending = view.confirm;
     view.confirm = null;
     view.skipConfirm = true;
-    act(pending.name, pending.arg, pending.arg2, pending.arg3);
-    view.skipConfirm = false;
+    try { act(pending.name, pending.arg, pending.arg2, pending.arg3); }
+    finally { view.skipConfirm = false; }
     return;
   }
 
-  if (name !== "bench") say("");
-  if (name === "close") view.modal = null;
-  else if (name === "open") open(arg);
-  else if (name === "open-drill") open("drill");
+  if (view.confirm) return;
+  if (view.screen === "battle" && view.play && !view.play.done) {
+    if (name === "skip") finishBattle();
+    else if (name === "pause" || name === "speed") {
+      if (name === "pause") view.play.paused = !view.play.paused;
+      else view.speed = view.play.speed = (view.play.speed % 3) + 1;
+      director?.sync();
+    }
+    return;
+  }
+  say("");
+  if (view.modal?.name === "node" && ["open","open-form","build"].includes(name)) view.returnNode = view.modal.id;
+  if (!view.skipConfirm) {
+    const prompt = confirmation(name,arg,arg2);
+    if (prompt) {
+      view.confirm = { ...prompt,name,arg,arg2,arg3 };
+      draw();
+      return;
+    }
+  }
+  if (name === "close") closeSheet();
+  else if (name === "open") {
+    if (arg === "secretary") view.archive = "reports";
+    if (arg === "drill" && view.tab === "form" && !state.formation.armed) view.highlightArm = true;
+    open(arg);
+  }
+  else if (name === "archive") view.archive = arg;
+  else if (name === "quest-go") goToTask();
+  else if (name === "open-drill") { view.tab = "train"; open("drill"); }
   else if (name === "open-tech") open("tech");
   else if (name === "open-quest") open("quest");
   else if (name === "open-form") {
@@ -186,11 +372,20 @@ function act(name, arg, arg2, arg3, button) {
   }
   else if (name === "secretary-claim") res = claimSecretary(state);
   else if (name === "secretary-up") res = upgradeSecretary(state);
-  else if (name === "clear-cd") res = clearCooldown(state, arg);
+  else if (name === "clear-cd") {
+    const left = state.cd[arg] || 0;
+    if (view.skipConfirm || !left) res = clearCooldown(state,arg);
+    else {
+      const price = Math.ceil(left / CD_CLEAR_PER_GOLD);
+      view.confirm = {name,arg,title:"消除冷却",detail:"最多花费 " + price + " 金，按确认时剩余的冷却时间结算。当前有 " + state.res.gold + " 金。"};
+    }
+  }
+  else if (name === "supply") res = supplyArmy(state);
   else if (name === "recruit") res = recruitGeneral(state, arg);
-  else if (name === "levy-open") open("build", "main");
+  else if (name === "levy-open") state.pending ? open("levy") : open("build","main");
   else if (name === "screen") {
     view.screen = arg;
+    view.returnNode = null;
     view.modal = null;
     view.tools = false;
     if (arg2) view.worldTab = arg2;
@@ -203,13 +398,14 @@ function act(name, arg, arg2, arg3, button) {
     else view.hideAdvisor = true;
   }
   else if (name === "help") open("help", arg);
-  else if (name === "faction") view.faction = arg;
+  else if (name === "faction") { view.faction = arg; view.modal = view.returnNode = null; }
   else if (name === "rest" && sample && view.trial && !state.result) {
     if (!view.skipConfirm) {
       view.confirm = { name, title: "休整一日", detail: "试玩专用。游戏内推进一天，军令、训练和资源按正常规则结算。" };
     } else {
       tick(state, state.lastReal + 1440 * REAL_MS_PER_GAME_MIN);
       state.lastReal = Date.now();
+      seenAbs = state.abs;
       say("休整完毕，现有军令 " + state.res.orders);
     }
   }
@@ -224,15 +420,16 @@ function act(name, arg, arg2, arg3, button) {
     if (!view.skipConfirm) {
       const preview = describeTech(state, arg);
       if (!preview.ok) res = preview;
-      else { view.confirm = { ...preview, name, arg, arg2, arg3 }; persist(); draw(); return; }
+      else { view.confirm = { ...preview, name, arg, arg2, arg3 }; draw(); return; }
     } else res = enqueueTech(state, arg);
   } else if (name === "research-form") {
     if (!view.skipConfirm) {
       const formPreview = describeForm(state, arg);
       if (!formPreview.ok) res = formPreview;
-      else { view.confirm = { ...formPreview, name, arg, arg2, arg3 }; persist(); draw(); return; }
+      else { view.confirm = { ...formPreview, name, arg, arg2, arg3 }; draw(); return; }
     } else res = enqueueForm(state, arg);
   }
+  else if ((name === "do-levy" || name === "do-force") && state.pending) open("levy");
   else if (name === "do-levy") {
     res = levy(state, "normal");
     if (res?.event) open("levy");
@@ -251,16 +448,14 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "rebirth") res = rebirth(state, arg);
   else if (name === "equip") res = equip(state, arg, arg2);
   else if (name === "form") res = pickForm(state, arg);
-  else if (name === "bench") {
-    const placed = Object.values(state.formation.slots).includes(arg);
-    if (placed) res = place(state, arg, 0);
-    else { view.placeGid = arg; say(`下一次点格子，放入${GENERAL[arg]?.name || "这名将领"}`); }
-  } else if (name === "slot") {
-    if (!view.placeGid) say("先点一名将领");
-    else res = place(state, view.placeGid, Number(arg));
-  } else if (name === "arm") {
+  else if (name === "bench") res = place(state,arg,0);
+  else if (name === "slot") res = place(state,view.gid || state.mainGeneral,Number(arg));
+  else if (name === "arm") {
     res = arm(state);
-    if (res?.ok) view.highlightArm = false;
+    if (res?.ok) {
+      view.highlightArm = false;
+      if (view.returnNode) closeSheet();
+    }
   }
   else if (name === "buy") res = buy(state, arg);
   else if (name === "sell") res = sell(state, arg);
@@ -269,20 +464,20 @@ function act(name, arg, arg2, arg3, button) {
     if (!view.skipConfirm) {
       const preview = describeEnhance(state, arg);
       if (!preview.ok) res = preview;
-      else { view.confirm = { ...preview, name, arg, arg2, arg3 }; persist(); draw(); return; }
+      else { view.confirm = { ...preview, name, arg, arg2, arg3 }; draw(); return; }
     } else res = enhanceItem(state, arg);
   }
   else if (name === "magic") res = boostMagic(state);
   else if (name === "enchant") res = enchantItem(state, arg, Number(arg2));
   else if (name === "delegate") res = delegate(state, arg, Number(arg2 || 1));
   else if (name === "trade") {
-    const qty = Number(readField(app, "qty") || 0);
+    const qty = Number(view.skipConfirm ? arg2 : readField(app, "qty") || 0);
     const dir = arg === "sell" ? "sell" : "buy";
     if (!view.skipConfirm) {
       const preview = describeTrade(state, dir, qty, arg === "black");
       if (!preview.ok) res = preview;
-      else { view.confirm = { ...preview, name, arg, arg2, arg3 }; persist(); draw(); return; }
-    } else res = tradeFood(state, dir, qty, arg === "black");
+      else { view.confirm = { ...preview, name, arg, arg2:qty, arg3:state.abs }; draw(); return; }
+    } else res = tradeFood(state, dir, qty, arg === "black",arg3);
   } else if (name === "refill") res = refillTroops(state, arg);
   else if (name === "volunteer") res = volunteers(state);
   else if (name === "caravan") res = sendCaravan(state, arg);
@@ -292,7 +487,7 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "invest") res = investCity(state);
   else if (name === "truce") res = setTruce(state);
   else if (name === "attack-lord") res = attackLord(state, arg);
-  else if (name === "nation") res = chooseNation(state, arg);
+  else if (name === "nation") { res = chooseNation(state, arg); if (res.ok) view.faction = preferredFront(state); }
   else if (name === "nation-war") res = nationWar(state, arg);
   else if (name === "hunt") res = hunt(state, arg, arg2);
   else if (name === "mall") res = buyMall(state, arg);
@@ -307,7 +502,10 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "take-plot") res = takePlot(state, arg);
   else if (name === "drop-plot") res = dropFarm(state, arg);
   else if (name === "npc-farm") res = conquerFarm(state, arg);
-  else if (name === "claim-main") res = claimMain(state);
+  else if (name === "claim-main") {
+    res = claimMain(state);
+    if (res.ok) res.text = "已交付 · " + res.got.join("，");
+  }
   else if (name === "claim-daily") res = claimDaily(state, arg);
   else if (name === "claim-faction") {
     res = claimFaction(state, arg);
@@ -320,57 +518,45 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "open-general") { view.gid = arg; open("drill"); }
   else if (name === "fight") {
     res = campaignFight(state, arg);
-    if (res?.ok) {
-      view.back = view.screen;
-      view.modal = null;
-      view.screen = "battle";
-      view.play = { i: 0, acc: 0, paused: false, speed: 1, done: false };
-    }
-  } else if (name === "pause") {
-    if (view.play) view.play.paused = !view.play.paused;
-  } else if (name === "speed") {
-    if (view.play) view.play.speed = view.play.speed === 1 ? 2 : view.play.speed === 2 ? 3 : 1;
-  } else if (name === "skip") {
-    if (view.play && state.result) {
-      view.play.i = state.result.events.length;
-      view.play.done = true;
-    }
+    if (res.ok) beginBattle();
   } else if (name === "replay") {
     const snap = state.reports[Number(arg)]?.snapshot;
     if (!snap?.events?.length) say("这份战报没有可回放的过程");
     else {
-      state.result = JSON.parse(JSON.stringify(snap));
-      view.back = "city";
-      view.screen = "battle";
-      view.modal = null;
-      view.play = { i: 0, acc: 0, paused: false, speed: 1, done: false };
+      state.result = { ...snap, replay:true };
+      beginBattle();
     }
   } else if (name === "leave-battle" || name === "next-battle") {
     const last = state.result;
     dismissResult(state);
     view.play = null;
     view.screen = view.back || "city";
-    if (name === "next-battle" && last?.nodeId && !last.replay) {
+    if (last?.replay) open("secretary");
+    else if (name === "next-battle" && last?.nodeId) {
       const next = last.win ? NODES.find(n => n.req.includes(last.nodeId) && n.faction === view.faction) : null;
       if (!last.win || next) open("node", next?.id || last.nodeId);
       else open("chapter");
     }
   } else if (name === "export") {
     const area = document.querySelector("[name=savejson]");
-    if (area) area.value = JSON.stringify(state);
-    say("存档已填入文本框");
+    if (area) { area.value = JSON.stringify({ ...state, result:null }); area.focus(); area.select(); }
+    say("存档已选中，请复制保存");
+    draw();
     return;
   } else if (name === "import") {
     try {
-      state = revive(JSON.parse(readField(app, "savejson")));
-      persist();
+      const loaded = revive(JSON.parse(readField(app, "savejson")));
+      dismissResult(loaded);
+      render(loaded,{ ...view,screen:"city",modal:null,gid:loaded.mainGeneral });
+      if (!window.confirm("导入会覆盖当前进度。确认载入这份存档？")) return;
+      enter(loaded,view.trial ? preferredFront(loaded) : null,view.earlier);
       say("存档已导入");
     } catch {
       say("这份存档读不了");
     }
   } else if (name === "reset") {
     if (!window.confirm("确认清除当前存档并返回标题？")) return;
-    const key = view.trial ? TRIAL_KEY : KEY;
+    const key = activeSlot();
     session.delete(key);
     try { localStorage.removeItem(key); } catch { /* memory-only browser */ }
     title();
@@ -379,26 +565,19 @@ function act(name, arg, arg2, arg3, button) {
 
   if (res?.error) say(res.error, res.error.includes("设为默认") ? "open-form" : "");
   else if (res?.text) say(res.text);
-  else if (res?.ok && view.toast && name !== "bench") {
-    view.toast = "";
-    view.toastAct = "";
+  if (res?.ok && state.result && view.screen !== "battle") beginBattle();
+  if (res?.ok || (name === "rest" && view.skipConfirm)) persist();
+  if (name === "say" && res?.ok) {
+    const chat = app.querySelector("[name=chat]");
+    if (chat) chat.value = "";
   }
-  if (name === "mine" || name === "subdue" || name === "npc-farm" || name === "attack-lord" || name === "nation-war" || name === "corps-war") {
-    if (res?.ok && state.result) {
-      view.back = view.screen;
-      view.screen = "battle";
-      view.play = { i: 0, acc: 0, paused: false, speed: 1, done: false };
-      view.modal = null;
-    }
-  }
-  persist();
   draw();
 }
 
 app.addEventListener("click", (event) => {
   const button = event.target.closest("[data-act]");
-  if (!button || !app.contains(button)) return;
-  act(button.dataset.act, button.dataset.arg || "", button.dataset.arg2 || "", button.dataset.arg3 || "", button);
+  if (!button || button.disabled || !app.contains(button)) return;
+  act(button.dataset.act, button.dataset.arg || "", button.dataset.arg2 || "", button.dataset.arg3 || "");
 });
 
 app.addEventListener("input", (event) => {
@@ -406,29 +585,33 @@ app.addEventListener("input", (event) => {
 });
 
 function frame() {
-  if (view.mode !== "play" || !state) return;
+  if (view.mode !== "play" || !state || document.hidden) return;
   const { notes } = tick(state, Date.now());
-  let structural = notes.length > 0;
-  if (view.screen === "battle" && view.play && !view.play.paused && !view.play.done && state.result) {
-    view.play.acc += 250 * (view.play.speed || 1);
-    if (view.play.acc >= 680) {
-      view.play.acc = 0;
-      view.play.i += 1;
-      if (view.play.i >= state.result.events.length) view.play.done = true;
-      structural = true;
-    }
-  }
-  const clockMoved = state.abs !== seenAbs;
+  if (state.abs === seenAbs) return;
   seenAbs = state.abs;
-  if (structural || (clockMoved && view.modal)) {
-    persist();
-    draw();
-  } else if (clockMoved) {
-    persist();
-    patch(app, state);
+  if (notes.length || seenAbs - checkpoint >= 12) persist();
+  if (view.screen === "battle") return;
+  if (notes.length || (view.screen === "world" && !view.modal && view.worldTab !== "chat" && seenAbs%10===0)) draw();
+  else {
+    patch(app,state);
+    refreshPanel();
   }
 }
 
+function flush() {
+  if (view.mode === "play" && state) persist();
+}
+
+app.addEventListener("keydown", (event)=>{
+  if (event.key !== "Escape" || event.isComposing) return;
+  if (view.confirm) act("confirm-no");
+  else if (view.modal) act("close");
+  else if (view.play && !view.play.done) act("pause");
+});
+
 draw();
-window.addEventListener("resize", fitCanvas);
-setInterval(frame, 250);
+window.addEventListener("resize",fitCanvas);
+window.addEventListener("pagehide",flush);
+document.addEventListener("visibilitychange", () => document.hidden ? flush() : frame());
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitCanvas).observe(app);
+setInterval(frame,250);

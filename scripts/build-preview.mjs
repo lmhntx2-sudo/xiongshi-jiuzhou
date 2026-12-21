@@ -5,7 +5,7 @@ import { join, dirname, extname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Script } from 'node:vm';
 import assert from 'node:assert/strict';
-import { prepareFront } from '../tests/fixtures/campaign.mjs';
+import { prepareSouth, play } from '../tests/fixtures/campaign.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
@@ -53,9 +53,9 @@ function emit(file) {
       return '';
     });
   if (file === 'js/main.js') {
-    const draw = 'app.innerHTML = render(state, view);';
+    const draw = 'const resolveArt = markup => markup;';
     assert.ok(code.includes(draw), 'Review the HTML asset mapping after changing draw()');
-    code = code.replace(draw, 'app.innerHTML = artwork(render(state, view));');
+    code = code.replace(draw, 'const resolveArt = artwork;');
   }
   assert.doesNotMatch(code, /^(import|export)\s/m);
   bundle.push('modules[' + JSON.stringify(file) + '] = (() => {\n' + code +
@@ -93,7 +93,9 @@ const boot = [
   '})();',
 ].join('\n');
 new Script(boot);
-const s = prepareFront();
+const s = prepareSouth();
+play(s).act("place", "zhangliang", 3);
+play(s).act("arm");
 s.lastReal = 0; // revive() supplies the actual starting time on each device.
 s.reports = [];
 s.news = [];
@@ -124,7 +126,7 @@ if (process.argv.includes('--static')) {
     mkdirSync(dirname(to), { recursive: true });
     copyFileSync(join(root, path), to);
   }
-  const page = read('index.html').replace('  <script type="module"', () =>
+  const page = read('index.html').replace('assets/art/city-base.webp','assets/art/campaign/fronts.webp').replace('  <script type="module"', () =>
     '  <script type="application/json" id="campaign-sample">' + json(s) + '</script>\n  <script type="module"');
   assert.ok(page.includes('id="campaign-sample"'));
   writeFileSync(join(folder, 'index.html'), page);

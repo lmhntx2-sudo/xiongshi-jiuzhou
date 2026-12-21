@@ -334,6 +334,7 @@ export function communityDamage({
   const lost = 1 - ((att.hp ?? att.maxHp ?? 1) / Math.max(1, att.maxHp || 1));
   const remnant = skipRemnant ? 1 : (1 - lost / 2);
   let dmg = base * attr * counter * coef * skillMul * morale * Math.max(0.2, formStatus) * remnant;
+  dmg *= 1 + (att.form?.[kind] || 0);
   dmg *= att.outgoing || 1;
   dmg *= def.takenMul ?? 1;
   dmg *= swing;

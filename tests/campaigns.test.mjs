@@ -73,7 +73,7 @@ for (const [nation, order] of [['wei', ['gs', 'xs']], ['shu', ['xs', 'gs']], ['w
     }
     assert.equal(s.stats.wins, 89);
     assert.equal(s.stats.battles, 89);
-    assert.ok(!game.currentQuest(s));
+    assert.equal(game.currentQuest(s)?.id, "advanceSouth");
     for (const id of Object.values(unlocks)) {
       play(s).act('recruitGeneral', id);
       assert.ok(!game.recruitGeneral(s, id).ok);
