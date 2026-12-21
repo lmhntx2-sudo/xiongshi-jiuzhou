@@ -1,0 +1,132 @@
+// Build one offline HTML file without a bundler, remote assets or a server.
+// The trial save is earned by exercising the same game actions as a normal player.
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync } from 'node:fs';
+import { join, dirname, extname, posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Script } from 'node:vm';
+import assert from 'node:assert/strict';
+import { prepareFront } from '../tests/fixtures/campaign.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const read = path => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
+const preview = join(root, 'preview', 'Xiongshi-Jiuzhou.html');
+const mime = { '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+const art = {};
+
+function collect(folder) {
+  for (const entry of readdirSync(join(root, folder), { withFileTypes: true })) {
+    const file = posix.join(folder, entry.name);
+    if (entry.isDirectory()) collect(file);
+    else if (entry.isFile() && mime[extname(file)]) {
+      art[file] = [mime[extname(file)], readFileSync(join(root, file)).toString('base64')];
+    }
+  }
+}
+collect('assets');
+
+// This project only uses named imports, declarations and export lists.
+// Keep file scopes private and reject other module syntax instead of guessing.
+const emitted = new Set();
+const bundle = [];
+function fields(list, exporting) {
+  return list.split(',').map(name => name.trim()).filter(Boolean).map(field => {
+    const [a, b] = field.split(/\s+as\s+/);
+    return !b ? a : exporting ? b + ': ' + a : a + ': ' + b;
+  }).join(', ');
+}
+function emit(file) {
+  if (emitted.has(file)) return;
+  emitted.add(file);
+  const names = [];
+  let code = read(file)
+    .replace(/^import\s*\{([^}]*)\}\s*from\s*["'](.+?)["'];/gm, (_, list, path) => {
+      const source = posix.join(posix.dirname(file), path);
+      emit(source);
+      return 'const { ' + fields(list, false) + ' } = modules[' + JSON.stringify(source) + '];';
+    })
+    .replace(/^export (const|function) (\w+)/gm, (_, kind, name) => {
+      names.push(name);
+      return kind + ' ' + name;
+    })
+    .replace(/^export\s*\{([^}]*)\};/gm, (_, list) => {
+      names.push(fields(list, true));
+      return '';
+    });
+  if (file === 'js/main.js') {
+    const draw = 'app.innerHTML = render(state, view);';
+    assert.ok(code.includes(draw), 'Review the HTML asset mapping after changing draw()');
+    code = code.replace(draw, 'app.innerHTML = artwork(render(state, view));');
+  }
+  assert.doesNotMatch(code, /^(import|export)\s/m);
+  bundle.push('modules[' + JSON.stringify(file) + '] = (() => {\n' + code +
+    '\nreturn { ' + names.join(', ') + ' };\n})();');
+}
+emit('js/main.js');
+
+// In the browser, decode assets only once, when they first appear on screen.
+// The HTML is self-contained even if the browser blocks local file requests.
+function assets(images) {
+  const cache = new Map();
+  function url(file) {
+    if (!images[file]) throw new Error('Missing artwork ' + file);
+    if (!cache.has(file)) {
+      const [type, data] = images[file];
+      const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+      cache.set(file, URL.createObjectURL(new Blob([bytes], { type })));
+    }
+    return cache.get(file);
+  }
+  return text => text.replace(/(src="|url\(["']?)(?:\.\.\/)?(assets\/[\w./-]+\.(?:webp|jpg|svg))(?=["')])/g,
+    (_, prefix, file) => prefix + url(file));
+}
+
+const css = read('css/game.css');
+for (const [, file] of css.matchAll(/\.\.\/(assets\/[\w./-]+\.(?:webp|jpg|svg))/g)) {
+  assert.ok(art[file], 'Missing CSS asset ' + file);
+}
+const boot = [
+  '(() => { "use strict";',
+  'const modules = Object.create(null);',
+  'const artwork = (' + assets.toString() + ')(JSON.parse(document.getElementById("art-bank").textContent));',
+  'document.getElementById("game-css").textContent = artwork(' + JSON.stringify(css) + ');',
+  ...bundle,
+  '})();',
+].join('\n');
+new Script(boot);
+const s = prepareFront();
+s.lastReal = 0; // revive() supplies the actual starting time on each device.
+s.reports = [];
+s.news = [];
+s.lord = '长风';
+s.chat = [];
+const json = object => JSON.stringify(object).replaceAll('<', '\\u003c');
+const html = read('index.html')
+  .replace(/  <link rel="preload".*\n/, '')
+  .replace('href="assets/favicon.svg"', () => 'href="data:image/svg+xml;base64,' + art['assets/favicon.svg'][1] + '"')
+  .replace('<link rel="stylesheet" href="css/game.css">', '<style id="game-css"></style>')
+  .replace('<script type="module" src="js/main.js"></script>', () => [
+    '<script id="campaign-sample" type="application/json">' + json(s) + '</script>',
+    '<script id="art-bank" type="application/json">' + json(art) + '</script>',
+    '<script>\n' + boot.replace(/<\/script/gi, '<\\/script') + '\n</script>',
+  ].join('\n  '));
+assert.ok(html.includes('id="campaign-sample"') && html.includes('<title>雄狮九州</title>'));
+assert.doesNotMatch(html, /<script[^>]+src=|<link rel="stylesheet"/);
+mkdirSync(dirname(preview), { recursive: true });
+writeFileSync(preview, html);
+console.log('Built', preview, emitted.size, 'modules,', Object.keys(art).length, 'images,', Buffer.byteLength(html), 'bytes.');
+
+// For hosted mobile play, keep the original modules and lazy image requests.
+// Use the exact same JSON checkpoint as the standalone build.
+if (process.argv.includes('--static')) {
+  const folder = join(root, 'preview', 'web');
+  for (const path of [...emitted, 'css/game.css', ...Object.keys(art)]) {
+    const to = join(folder, path);
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(join(root, path), to);
+  }
+  const page = read('index.html').replace('  <script type="module"', () =>
+    '  <script type="application/json" id="campaign-sample">' + json(s) + '</script>\n  <script type="module"');
+  assert.ok(page.includes('id="campaign-sample"'));
+  writeFileSync(join(folder, 'index.html'), page);
+  console.log('Static preview', folder);
+}
