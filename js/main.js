@@ -1,4 +1,5 @@
-import { GENERAL } from "./data.js";
+import { GENERAL, NODES } from "./data.js";
+import { REAL_MS_PER_GAME_MIN } from "./formulas.js";
 import { render, patch, readField } from "./ui.js";
 import {
   abandonMine, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
@@ -11,23 +12,33 @@ import {
   train,   unequip, upgradeSecretary, volunteers,
 } from "./state.js";
 
-const KEY = "xiongshi-jiuzhou-v2";
-const LEGACY_KEY = "xiongshi-jiuzhou-v1";
+// The self-contained review build supplies one post-洛阳 save. Both new
+// campaigns share that army. A fresh game and the live save are independent.
+const sample = document.getElementById("campaign-sample")?.textContent;
+const KEY = sample ? "xiongshi-jiuzhou-preview-v2" : "xiongshi-jiuzhou-v2";
+const TRIAL_KEY = KEY + "-campaign";
 const app = document.querySelector("#app");
-
-let state = null;
 let resetNotice = "";
-try {
-  const raw = localStorage.getItem(KEY);
-  if (raw) state = revive(JSON.parse(raw));
-} catch {
-  state = null;
-  resetNotice = "旧存档与现行规则不符，已重置。请重新开局。";
+const session = new Map();
+
+function loadSlot(key) {
+  try {
+    const raw = session.get(key) || localStorage.getItem(key);
+    if (!raw) return null;
+    const saved = revive(JSON.parse(raw));
+    // Battle costs and awards are already committed before the replay starts.
+    // Returning through the title must not leave the next fight blocked.
+    if (saved.result) dismissResult(saved);
+    return saved;
+  } catch (error) {
+    resetNotice = error.code === "reset" || error instanceof SyntaxError
+      ? "存档无法读取。可以重新开局。"
+      : "浏览器限制了存档，进度只在本次打开时保留。";
+    return null;
+  }
 }
-if (!state && localStorage.getItem(LEGACY_KEY)) {
-  resetNotice = "旧存档与现行规则不符，已重置。请重新开局。";
-  localStorage.removeItem(LEGACY_KEY);
-}
+
+let state = loadSlot(KEY);
 
 const view = {
   mode: "title",
@@ -44,14 +55,51 @@ const view = {
   toastAct: "",
   confirm: null,
   highlightArm: false,
-  lordName: "测君",
+  lordName: "长风",
+  preview: Boolean(sample),
+  trialSave: sample ? loadSlot(TRIAL_KEY) : null,
   resetNotice,
 };
 
 let seenAbs = state?.abs ?? 0;
 
 function persist() {
-  if (state) localStorage.setItem(KEY, JSON.stringify(state));
+  if (!state) return;
+  const key = view.trial ? TRIAL_KEY : KEY;
+  const raw = JSON.stringify(state);
+  session.set(key, raw);
+  try {
+    localStorage.setItem(key, raw);
+  } catch {
+    view.resetNotice = "进度只在本次打开时保留。";
+  }
+}
+
+function enter(save, front) {
+  state = save;
+  view.trial = Boolean(front);
+  view.mode = "play";
+  view.creating = false;
+  view.screen = front ? "campaign" : "city";
+  view.faction = front || "huangjin";
+  view.gid = state.mainGeneral;
+  view.tab = "train";
+  view.tools = view.hideAdvisor = view.highlightArm = false;
+  view.modal = view.play = view.confirm = view.item = view.placeGid = null;
+  seenAbs = state.abs;
+  say("");
+  persist();
+  draw();
+}
+
+function title() {
+  state = loadSlot(KEY);
+  view.mode = "title";
+  view.trial = view.creating = false;
+  view.modal = view.play = view.confirm = null;
+  view.trialSave = sample ? loadSlot(TRIAL_KEY) : null;
+  say("");
+  draw();
 }
 
 function fitCanvas() {
@@ -92,25 +140,20 @@ function open(name, id) {
 
 function act(name, arg, arg2, arg3, button) {
   let res = null;
-  if (name === "pick") { view.pick = arg; view.toast = ""; draw(); return; }
+  if (name === "pick") { view.pick = arg; draw(); return; }
+  if (name === "new-lord") { view.creating = true; draw(); return; }
+  if (name === "title") { if (view.mode === "play") persist(); title(); return; }
+  if (name === "trial" && sample && ["gongsun", "xiaoshi"].includes(arg)) {
+    enter(view.trialSave || revive(JSON.parse(sample)), arg);
+    return;
+  }
   if (name === "begin") {
-    const lord = readField(app, "lord") || view.lordName || "测君";
-    state = createGame({ name: lord, generalId: view.pick || "zhaolin" });
-    view.mode = "play";
-    view.screen = "city";
-    view.modal = null;
-    view.gid = state.mainGeneral;
-    persist();
-    draw();
+    if (state && !window.confirm("新开局将覆盖原有的开局存档。确定继续？")) return;
+    const lord = readField(app, "lord").trim() || "无名";
+    enter(createGame({ name: lord, generalId: view.pick || "zhaolin" }));
     return;
   }
-  if (name === "continue") {
-    if (!state) return;
-    view.mode = "play";
-    view.gid = state.mainGeneral;
-    draw();
-    return;
-  }
+  if (name === "continue" && state) { enter(state); return; }
   if (!state || view.mode !== "play") return;
 
   if (name === "confirm-no") {
@@ -128,6 +171,7 @@ function act(name, arg, arg2, arg3, button) {
     return;
   }
 
+  if (name !== "bench") say("");
   if (name === "close") view.modal = null;
   else if (name === "open") open(arg);
   else if (name === "open-drill") open("drill");
@@ -160,6 +204,15 @@ function act(name, arg, arg2, arg3, button) {
   }
   else if (name === "help") open("help", arg);
   else if (name === "faction") view.faction = arg;
+  else if (name === "rest" && sample && view.trial && !state.result) {
+    if (!view.skipConfirm) {
+      view.confirm = { name, title: "休整一日", detail: "试玩专用。游戏内推进一天，军令、训练和资源按正常规则结算。" };
+    } else {
+      tick(state, state.lastReal + 1440 * REAL_MS_PER_GAME_MIN);
+      state.lastReal = Date.now();
+      say("休整完毕，现有军令 " + state.res.orders);
+    }
+  }
   else if (name === "node") open("node", arg);
   else if (name === "build") open(arg === "drill" ? "drill" : "build", arg);
   else if (name === "tab") view.tab = arg;
@@ -256,7 +309,10 @@ function act(name, arg, arg2, arg3, button) {
   else if (name === "npc-farm") res = conquerFarm(state, arg);
   else if (name === "claim-main") res = claimMain(state);
   else if (name === "claim-daily") res = claimDaily(state, arg);
-  else if (name === "claim-faction") res = claimFaction(state, arg);
+  else if (name === "claim-faction") {
+    res = claimFaction(state, arg);
+    if (res.ok) { view.modal = null; res.text = res.got.join("，"); }
+  }
   else if (name === "found-corps") res = foundCorps(state);
   else if (name === "corps-up") res = raiseCorps(state);
   else if (name === "corps-tech") res = raiseCorpsTech(state, arg);
@@ -289,10 +345,16 @@ function act(name, arg, arg2, arg3, button) {
       view.modal = null;
       view.play = { i: 0, acc: 0, paused: false, speed: 1, done: false };
     }
-  } else if (name === "leave-battle") {
+  } else if (name === "leave-battle" || name === "next-battle") {
+    const last = state.result;
     dismissResult(state);
     view.play = null;
     view.screen = view.back || "city";
+    if (name === "next-battle" && last?.nodeId && !last.replay) {
+      const next = last.win ? NODES.find(n => n.req.includes(last.nodeId) && n.faction === view.faction) : null;
+      if (!last.win || next) open("node", next?.id || last.nodeId);
+      else open("chapter");
+    }
   } else if (name === "export") {
     const area = document.querySelector("[name=savejson]");
     if (area) area.value = JSON.stringify(state);
@@ -307,10 +369,12 @@ function act(name, arg, arg2, arg3, button) {
       say("这份存档读不了");
     }
   } else if (name === "reset") {
-    localStorage.removeItem(KEY);
-    state = null;
-    view.mode = "title";
-    view.modal = null;
+    if (!window.confirm("确认清除当前存档并返回标题？")) return;
+    const key = view.trial ? TRIAL_KEY : KEY;
+    session.delete(key);
+    try { localStorage.removeItem(key); } catch { /* memory-only browser */ }
+    title();
+    return;
   } else if (name === "unequip") res = unequip(state, arg, arg2);
 
   if (res?.error) say(res.error, res.error.includes("设为默认") ? "open-form" : "");

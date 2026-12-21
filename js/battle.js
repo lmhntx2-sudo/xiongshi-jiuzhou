@@ -292,6 +292,7 @@ function cast(att, allies, enemies, rng, log) {
     const heal = Math.floor(40 + att.level * 6 + (att.gear?.book || 0) * 0.8 + (att.star || 0) * 4);
     const got = Math.min(ally.maxHp - ally.hp, heal);
     ally.hp += got;
+    if (got > 0 && att.healsLeft != null) att.healsLeft -= 1;
     log.push(line({ kind: "heal", src: att, dst: ally, amount: got, skill: name, text: `${att.name} 治疗 ${ally.name}，恢复 ${got}` }));
   }
 
@@ -316,6 +317,13 @@ function act(unit, allies, enemies, rng, log) {
     return;
   }
   const support = unit.role === "support" || unit.role === "drum" || unit.role === "medic";
+  // NPCs fight on when their escort falls. Field medicine has a finite
+  // supply and is never wasted on an uninjured army. Player skills are unchanged.
+  const canTreat = unit.role === "medic" && unit.healsLeft !== 0 && allies.some(a => a.hp > 0 && a.hp < a.maxHp);
+  if (unit.npc && support && (!allies.some(a => a !== unit && a.hp > 0) || (unit.role === "medic" && !canTreat))) {
+    normalAttack(unit, enemies, rng, log);
+    return;
+  }
   const ready = unit.morale >= MORALE_CAST || unit.backwater;
   if (support || (ready && unit.skill && unit.skill !== "none" && SKILL[unit.skill])) {
     cast(unit, allies, enemies, rng, log);
