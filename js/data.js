@@ -445,27 +445,28 @@ const LUOYANG = [
   ["ly30", "董亢大营", "legion", 20, [{ who: "dongjun", level: 20, pos: 2, hp: 320 }, { who: "dong_bing", level: 18, pos: 1, hp: 220 }, { who: "dong_bing", level: 18, pos: 3, hp: 220 }]],
 ];
 
-// Levels and hit points on these two maps are estimates. The guide gives order and names, not numbers.
+// The two parallel fronts open after 洛阳. Let players learn each formation
+// before the full three-unit camp, using a Lv.12 pair as the entry baseline.
 const GONGSUN = [
   ["gs1", "斥候1", "normal", 21, [{ who: "youzhou_bing", level: 21, pos: 2, hp: 280 }]],
   ["gs2", "斥候2", "normal", 21, [{ who: "youzhou_bing", level: 21, pos: 2, hp: 290 }]],
   ["gs3", "斥候3", "normal", 21, [{ who: "youzhou_bing", level: 21, pos: 5, hp: 290 }]],
-  ["gs4", "贾澜", "elite", 22, [{ who: "jiafan", level: 22, pos: 2, hp: 360 }], { gear: "weapon_blue" }],
+  ["gs4", "贾澜", "elite", 22, [{ who: "jiafan", level: 22, pos: 2, hp: 390 }], { gear: "weapon_blue" }],
   ["gs5", "前队1", "normal", 22, [{ who: "youzhou_bing", level: 22, pos: 2, hp: 300 }]],
   ["gs6", "前队2", "normal", 22, [{ who: "youzhou_bing", level: 22, pos: 1, hp: 280 }]],
-  ["gs7", "前队3", "normal", 23, [{ who: "youzhou_bing", level: 23, pos: 2, hp: 300 }]],
-  ["gs8", "前队4", "normal", 23, [{ who: "youzhou_bing", level: 23, pos: 3, hp: 300 }]],
-  ["gs9", "车右", "elite", 24, [{ who: "lunzi", level: 24, pos: 1, hp: 380 }]],
-  ["gs10", "灰头", "elite", 24, [{ who: "yangang", level: 24, pos: 2, hp: 380 }]],
-  ["gs11", "中营1", "normal", 25, [{ who: "youzhou_bing", level: 25, pos: 2, hp: 320 }]],
-  ["gs12", "中营2", "normal", 25, [{ who: "youzhou_bing", level: 25, pos: 5, hp: 320 }]],
-  ["gs13", "中营3", "normal", 25, [{ who: "youzhou_bing", level: 25, pos: 1, hp: 300 }]],
-  ["gs14", "中营4", "normal", 26, [{ who: "youzhou_bing", level: 26, pos: 3, hp: 310 }]],
-  ["gs15", "杨植", "elite", 26, [{ who: "yangzuo", level: 26, pos: 2, hp: 420 }]],
-  ["gs16", "公孙阔", "elite", 27, [{ who: "gongsunkang", level: 27, pos: 1, hp: 440 }]],
-  ["gs17", "公孙揖", "elite", 28, [{ who: "gongsungong", level: 28, pos: 2, hp: 440 }]],
-  ["gs18", "公孙砺", "leader", 29, [{ who: "gongsunzan", level: 29, pos: 2, hp: 520 }], { recruit: "gongsunzan" }],
-  ["gs19", "公孙砺大营", "legion", 30, [{ who: "gongsun_jun", level: 30, pos: 2, hp: 400 }, { who: "youzhou_bing", level: 26, pos: 1, hp: 280 }, { who: "youzhou_bing", level: 26, pos: 3, hp: 280 }]],
+  ["gs7", "前队3", "normal", 23, [{ who: "youzhou_bing", level: 23, pos: 2, hp: 235 }, { who: "youzhou_bing", level: 21, pos: 1, hp: 170 }]],
+  ["gs8", "前队4", "normal", 23, [{ who: "youzhou_bing", level: 23, pos: 3, hp: 225 }, { who: "youzhou_bing", level: 22, pos: 6, hp: 200 }]],
+  ["gs9", "车右", "elite", 24, [{ who: "lunzi", level: 24, pos: 1, hp: 310 }, { who: "youzhou_bing", level: 22, pos: 2, hp: 190 }]],
+  ["gs10", "灰头", "elite", 24, [{ who: "yangang", level: 24, pos: 2, hp: 320 }, { who: "youzhou_bing", level: 22, pos: 3, hp: 190 }]],
+  ["gs11", "中营1", "normal", 25, [{ who: "youzhou_bing", level: 25, pos: 2, hp: 275 }, { who: "youzhou_bing", level: 23, pos: 5, hp: 250 }]],
+  ["gs12", "中营2", "normal", 25, [{ who: "youzhou_bing", level: 25, pos: 1, hp: 270 }, { who: "youzhou_bing", level: 24, pos: 3, hp: 280 }]],
+  ["gs13", "中营3", "normal", 25, [{ who: "youzhou_bing", level: 25, pos: 1, hp: 205 }, { who: "youzhou_bing", level: 23, pos: 2, hp: 200 }, { who: "youzhou_bing", level: 23, pos: 3, hp: 185 }]],
+  ["gs14", "中营4", "normal", 26, [{ who: "youzhou_bing", level: 26, pos: 3, hp: 260 }, { who: "youzhou_bing", level: 23, pos: 5, hp: 175 }, { who: "youzhou_bing", level: 23, pos: 6, hp: 175 }]],
+  ["gs15", "杨植", "elite", 26, [{ who: "yangzuo", level: 26, pos: 2, hp: 340 }, { who: "youzhou_bing", level: 24, pos: 3, hp: 205 }]],
+  ["gs16", "公孙阔", "elite", 27, [{ who: "gongsunkang", level: 27, pos: 1, hp: 375 }, { who: "youzhou_bing", level: 24, pos: 2, hp: 245 }]],
+  ["gs17", "公孙揖", "elite", 28, [{ who: "gongsungong", level: 28, pos: 2, hp: 310 }, { who: "youzhou_bing", level: 25, pos: 1, hp: 270 }]],
+  ["gs18", "公孙砺", "leader", 29, [{ who: "gongsunzan", level: 29, pos: 2, hp: 420 }], { recruit: "gongsunzan" }],
+  ["gs19", "公孙砺大营", "legion", 30, [{ who: "gongsun_jun", level: 30, pos: 2, hp: 335 }, { who: "youzhou_bing", level: 25, pos: 1, hp: 235 }, { who: "youzhou_bing", level: 25, pos: 3, hp: 235 }]],
 ];
 
 const XIAOSHI = [
@@ -473,21 +474,21 @@ const XIAOSHI = [
   ["xs2", "斥候2", "normal", 21, [{ who: "zhuhou_bing", level: 21, pos: 5, hp: 280 }]],
   ["xs3", "空伍", "elite", 22, [{ who: "caobao", level: 22, pos: 2, hp: 300 }]],
   ["xs4", "陈澜", "elite", 22, [{ who: "chenyuanlong", level: 22, pos: 2, hp: 360 }]],
-  ["xs5", "鄂霆", "elite", 23, [{ who: "ehuan", level: 23, pos: 1, hp: 380 }]],
-  ["xs6", "孔沏", "elite", 23, [{ who: "kongrong", level: 23, pos: 5, hp: 360 }]],
-  ["xs7", "刘岫", "elite", 24, [{ who: "liudai", level: 24, pos: 2, hp: 370 }]],
-  ["xs8", "贾沉", "leader", 24, [{ who: "jiaxu", level: 24, pos: 5, hp: 400 }], { recruit: "jiaxu" }],
-  ["xs9", "中营1", "normal", 25, [{ who: "zhuhou_bing", level: 25, pos: 2, hp: 310 }]],
-  ["xs10", "中营2", "normal", 25, [{ who: "zhuhou_bing", level: 25, pos: 5, hp: 310 }]],
-  ["xs11", "潘翀", "elite", 26, [{ who: "panfeng", level: 26, pos: 2, hp: 440 }]],
-  ["xs12", "陶益", "elite", 26, [{ who: "taoqian", level: 26, pos: 5, hp: 400 }]],
-  ["xs13", "王绎", "elite", 27, [{ who: "wangyun", level: 27, pos: 5, hp: 380 }]],
-  ["xs14", "武穆", "elite", 27, [{ who: "wuanguo", level: 27, pos: 2, hp: 460 }]],
-  ["xs15", "胡辕", "elite", 28, [{ who: "hucheer", level: 28, pos: 1, hp: 440 }]],
-  ["xs16", "管筮", "elite", 28, [{ who: "guanlu", level: 28, pos: 5, hp: 400 }]],
-  ["xs17", "蔡纫", "leader", 29, [{ who: "caiyan", level: 29, pos: 5, hp: 360 }], { recruit: "caiyan" }],
-  ["xs18", "华歧", "leader", 29, [{ who: "huatuo", level: 29, pos: 8, hp: 420 }], { recruit: "huatuo" }],
-  ["xs19", "列侯大营", "legion", 30, [{ who: "xiaoshi_jun", level: 30, pos: 2, hp: 380 }, { who: "zhuhou_bing", level: 26, pos: 1, hp: 260 }, { who: "zhuhou_bing", level: 26, pos: 3, hp: 260 }]],
+  ["xs5", "鄂霆", "elite", 23, [{ who: "ehuan", level: 23, pos: 1, hp: 325 }]],
+  ["xs6", "孔沏", "elite", 23, [{ who: "kongrong", level: 23, pos: 5, hp: 300 }, { who: "zhuhou_bing", level: 21, pos: 2, hp: 170 }]],
+  ["xs7", "刘岫", "elite", 24, [{ who: "liudai", level: 24, pos: 2, hp: 330 }, { who: "zhuhou_bing", level: 22, pos: 3, hp: 190 }]],
+  ["xs8", "贾沉", "leader", 24, [{ who: "jiaxu", level: 24, pos: 5, hp: 325 }, { who: "zhuhou_bing", level: 23, pos: 2, hp: 190 }], { recruit: "jiaxu" }],
+  ["xs9", "中营1", "normal", 25, [{ who: "zhuhou_bing", level: 25, pos: 2, hp: 255 }, { who: "zhuhou_bing", level: 24, pos: 3, hp: 240 }]],
+  ["xs10", "中营2", "normal", 25, [{ who: "zhuhou_bing", level: 25, pos: 5, hp: 260 }, { who: "zhuhou_bing", level: 24, pos: 2, hp: 260 }]],
+  ["xs11", "潘翀", "elite", 26, [{ who: "panfeng", level: 26, pos: 2, hp: 345 }, { who: "zhuhou_bing", level: 24, pos: 3, hp: 200 }]],
+  ["xs12", "陶益", "elite", 26, [{ who: "taoqian", level: 26, pos: 5, hp: 325 }, { who: "zhuhou_bing", level: 24, pos: 2, hp: 215 }]],
+  ["xs13", "王绎", "elite", 27, [{ who: "wangyun", level: 27, pos: 5, hp: 320 }, { who: "zhuhou_bing", level: 25, pos: 1, hp: 240 }]],
+  ["xs14", "武穆", "elite", 27, [{ who: "wuanguo", level: 27, pos: 2, hp: 365 }, { who: "zhuhou_bing", level: 25, pos: 3, hp: 210 }]],
+  ["xs15", "胡辕", "elite", 28, [{ who: "hucheer", level: 28, pos: 1, hp: 375 }, { who: "zhuhou_bing", level: 25, pos: 2, hp: 220 }]],
+  ["xs16", "管筮", "elite", 28, [{ who: "guanlu", level: 28, pos: 5, hp: 330 }, { who: "zhuhou_bing", level: 25, pos: 2, hp: 255 }]],
+  ["xs17", "蔡纫", "leader", 29, [{ who: "caiyan", level: 29, pos: 5, hp: 260 }, { who: "panfeng", level: 26, pos: 2, hp: 365 }], { recruit: "caiyan" }],
+  ["xs18", "华歧", "leader", 29, [{ who: "huatuo", level: 29, pos: 8, hp: 280, heals: 2 }, { who: "zhuhou_bing", level: 26, pos: 2, hp: 270 }], { recruit: "huatuo" }],
+  ["xs19", "列侯大营", "legion", 30, [{ who: "xiaoshi_jun", level: 30, pos: 2, hp: 345 }, { who: "zhuhou_bing", level: 26, pos: 1, hp: 240 }, { who: "zhuhou_bing", level: 26, pos: 3, hp: 240 }]],
 ];
 
 function chain(faction, rows) {
@@ -646,7 +647,9 @@ export const MAIN_QUESTS = [
   { id: "recruit", stage: 2, title: "招募一名武将", hint: "击败张禾后，以 500 银招募。", reward: { merit: 50, prestige: 40 } },
   { id: "jingxiang", stage: 3, title: "迁都洛阳", hint: "扫平黄帜，包括张隗，再迁往洛阳。", reward: { silver: 800, merit: 100, prestige: 200, gear: "cloak_blue" } },
   { id: "nation", stage: 4, title: "选定国家", hint: "董亢大营破了之后，在国战里投效魏、蜀或吴。选定之后不能改，并迁入该国 30 级城。", reward: { silver: 600, merit: 80, prestige: 120 } },
-  { id: "gongsun", stage: 5, title: "攻入辽东", hint: "选定国家后，征战里打开辽东，击败斥候1。", reward: { merit: 80, silver: 500 } },
+  { id: "gongsun", stage: 5, title: "初战四方", hint: "选定国家后，征战里任选辽东或列侯，击败第一队斥候。", reward: { merit: 80, silver: 500 } },
+  { id: "oneFront", stage: 5, title: "破敌大营", hint: "打通辽东或列侯的十九关，在征战地图领取平定奖励。", reward: { merit: 120, silver: 600 } },
+  { id: "bothFronts", stage: 5, title: "平定两路", hint: "扫平辽东与列侯，收服两路名将。", reward: { merit: 180, silver: 800 } },
 ];
 
 function levyLabel(name, effect) {

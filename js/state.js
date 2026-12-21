@@ -278,7 +278,9 @@ function questDone(state, id) {
     recruit: () => state.generals.length >= 2,
     jingxiang: () => factionDone(state, "huangjin") && state.region !== "pingyuan",
     nation: () => !!state.nation,
-    gongsun: () => !!state.cleared.gs1,
+    gongsun: () => !!(state.cleared.gs1 || state.cleared.xs1),
+    oneFront: () => factionDone(state, "gongsun") || factionDone(state, "xiaoshi"),
+    bothFronts: () => factionDone(state, "gongsun") && factionDone(state, "xiaoshi"),
   };
   return !!(tests[id] && tests[id]());
 }
@@ -965,12 +967,14 @@ function makePlayerUnit(state, g, pos) {
   };
 }
 
-function makeNpc(who, level, pos, hp) {
+function makeNpc(who, level, pos, hp, heals) {
   const d = GENERAL[who];
   const max = hp || troopMax({ level });
   const form = blankMods();
   return {
     uid: `${who}@${pos}`,
+    npc: true,
+    healsLeft: heals,
     id: d.id,
     name: d.name,
     art: d.art,
@@ -1094,7 +1098,7 @@ function applyCasualties(state, ended) {
     if (!unit) continue;
     const max = maxTroops(state, g);
     if (state.buildings.main < LOSS_LEVEL) g.troops = max;
-    else g.troops = Math.max(0, Math.round(max * (unit.hp / unit.maxHp)));
+    else g.troops = Math.max(0, Math.min(max, unit.hp));
   }
 }
 
@@ -1122,7 +1126,7 @@ function fightUnits(state, enemies, title, tag) {
     else state.res.orders += 1;
   }
   applyCasualties(state, sim.A);
-  const face = (u) => ({ id: u.id, name: u.name, art: u.art, pos: u.pos, hp: u.maxHp, maxHp: u.maxHp, klass: u.klass });
+  const face = (u) => ({ uid: u.uid, id: u.id, name: u.name, art: u.art, pos: u.pos, hp: u.maxHp, maxHp: u.maxHp, klass: u.klass });
   const left = side.units.map(face);
   const right = enemies.map(face);
   state.reports.unshift({
@@ -1156,26 +1160,38 @@ function inCampaignLock(state) {
   return CAMPAIGN_LOCK_WINDOWS.some(([start, end]) => minute >= start && minute < end);
 }
 
-export function campaignFight(state, nodeId) {
+export function campaignBlock(state, nodeId) {
   const node = NODE[nodeId];
-  if (!node || node.kind === "locked") return fail("此处尚不可攻");
+  if (!node || node.kind === "locked") return "此处尚不可攻";
   const faction = FACTIONS.find((f) => f.id === node.faction);
-  if (faction?.needNation && !state.nation) return fail("选定魏、蜀、吴之后，才能攻打这一路");
+  if (faction?.needNation && !state.nation) return "选定魏、蜀、吴之后，才能攻打这一路";
   const road = roadBlock(state, node);
-  if (road) return fail(road);
-  if ((node.kind === "leader" || node.kind === "boss") && state.cleared[node.id]) return fail("此部已破，不能再战");
-  if (node.kind === "elite" && (state.eliteUses[node.id] || 0) >= (node.eliteLimit || 1)) {
-    return fail("本轮精英可攻击次数已尽，等待下一次刷新");
+  if (road) return road;
+  if ((node.kind === "leader" || node.kind === "boss") && state.cleared[node.id]) return "此部已破，不能再战";
+  if (node.kind === "elite" && (!faction?.needNation || state.cleared[node.id]) && (state.eliteUses[node.id] || 0) >= (node.eliteLimit || 1)) {
+    return "本轮精英可攻击次数已尽，等待下一次刷新";
   }
-  if (bankFull(state, "campaign")) return fail("征战冷却已满，请等待或花费金币消除");
-  if (inCampaignLock(state) && cdLeft(state, "campaign") > 0) return fail("精英刷新前后，有征战冷却时不能连续出征");
-  const enemies = node.enemies.map((e) => makeNpc(e.who, e.level, e.pos, e.hp));
+  if (bankFull(state, "campaign")) return "征战冷却已满，请等待或花费金币消除";
+  if (inCampaignLock(state) && cdLeft(state, "campaign") > 0) return "精英刷新前后，有征战冷却时不能连续出征";
+  return "";
+}
+
+export function campaignFight(state, nodeId) {
+  const blocked = campaignBlock(state, nodeId);
+  if (blocked) return fail(blocked);
+  const node = NODE[nodeId];
+  const faction = FACTIONS.find(f => f.id === node.faction);
+  const enemies = node.enemies.map((e) => makeNpc(e.who, e.level, e.pos, e.hp, e.heals));
   const fought = fightUnits(state, enemies, node.name, "campaign");
   if (!fought.ok) return fought;
   state.cd.campaign = cdLeft(state, "campaign") + addedCooldown("campaign", 0, state.daily.campaigns || 0);
   state.daily.campaigns = (state.daily.campaigns || 0) + 1;
-  if (node.kind === "elite") state.eliteUses[node.id] = (state.eliteUses[node.id] || 0) + 1;
   const first = !state.cleared[node.id];
+  // Preserve the existing farming limit. A failed first clear on a new front
+  // still costs cooldown and troops, but does not lock the player out.
+  if (node.kind === "elite" && !(faction?.needNation && first && !fought.win)) {
+    state.eliteUses[node.id] = faction?.needNation && first ? 1 : (state.eliteUses[node.id] || 0) + 1;
+  }
   const reward = {};
   if (fought.win) {
     const scale = first ? 1 : 0.4;

@@ -1,5 +1,5 @@
 import {
-  AI_LORDS, BUILDINGS, CARAVAN_CITIES, CHAT_SEED, FACTIONS, FORMATIONS, GENERAL, GENERALS, ITEM, ITEMS, MALL, NATIONS,
+  AI_LORDS, BUILDINGS, CARAVAN_CITIES, CHAT_SEED, FACTIONS, FACTION_REWARDS, FORMATIONS, GENERAL, GENERALS, ITEM, ITEMS, MALL, NATIONS,
   LEVY_EVENTS, MAIN_QUESTS, MINES, NODES, NPC_FARMS, PLOTS, QUALITY, RANKS, REGIONS,
   SKILLS, SLOTS, TRAINERS, VASSALS, nextRank, portraitSrc, rankOf, rowOf,
 } from "./data.js";
@@ -10,8 +10,8 @@ import {
 } from "./formulas.js";
 import { SECRETARY } from "./tuning.js";
 import {
-  buildingView, currentQuest, factionDone, featuredNow, gearOf, itemOf, levyPreview,
-  listLords, maxTroops, publicView, questCopy, reminders, roadBlock, winterReason,
+  buildingView, campaignBlock, currentQuest, factionDone, featuredNow, gearOf, itemOf, levyPreview,
+  listLords, maxTroops, publicView, questCopy, reminders, winterReason,
 } from "./state.js";
 import { districtSvg, farmSvg, gearMark, keep, worldSvg } from "./iso.js";
 import { ART } from "./artmeta.js";
@@ -66,24 +66,48 @@ export function render(state, view) {
 
 function renderTitle(state, view) {
   const picked = view.pick || "zhaolin";
-  const cards = GENERALS.filter((g) => g.starter).map((g) => `
-    <button type="button" class="card ${g.id === picked ? "on" : ""}" data-act="pick" data-arg="${g.id}">
+  const hero = GENERAL[picked];
+  const seal = `<div class="game-name"><h1>雄狮九州</h1>${view.preview ? '<span>试玩</span>' : ""}</div>`;
+  const resume = state ? `<button class="metal-ok" data-act="continue">继续 · ${esc(state.lord)}</button>` : "";
+  const notice = view.resetNotice ? `<p class="save-note">${esc(view.resetNotice)}</p>` : "";
+  if (view.preview && !view.creating) {
+    const fronts = FACTIONS.filter(f => f.needNation).map(f => {
+      const stages = NODES.filter(n => n.faction === f.id);
+      const won = stages.filter(n => view.trialSave?.cleared[n.id]).length;
+      const guide = f.id === "gongsun" ? "破骑阵 · 取霜蹄" : "破医阵 · 取兔褐";
+      return `<button class="front-gate ${f.id}" data-act="trial" data-arg="${f.id}">
+        <span class="gate-rank">${f.region}　·　${won ? won + " / " + stages.length : "十九关"}</span>
+        <strong>${f.name}</strong><span class="gate-hint">${guide}</span>
+        <span class="march">${won === stages.length ? "回营" : won ? "续战" : "出征"}<i></i></span>
+      </button>`;
+    }).join("");
+    return `<div class="board titleboard gates">
+      ${portrait("gongsunzan", "gate-hero left")}${portrait("jiaxu", "gate-hero right")}
+      <div class="horizon"></div>${seal}
+      <div class="front-pair">${fronts}</div>
+      <div class="gate-foot">
+        <p>${view.trialSave ? "战役进度已保存" : "赵衡、张禾已整军"}　·　两路共用战役存档</p>
+        <button class="metal-ok" data-act="new-lord">从平原开局</button> ${resume}
+      </div>${notice}
+    </div>`;
+  }
+  const cards = GENERALS.filter(g => g.starter).map(g => `
+    <button type="button" class="card ${g.id === picked ? "on" : ""}" aria-pressed="${g.id === picked}" data-act="pick" data-arg="${g.id}">
       ${portrait(g.art, "portrait sm")}
       <span><b>${esc(g.name)}</b><br><span class="muted">${esc(g.troop)}</span></span>
     </button>`).join("");
-  return `<div class="board titleboard"><div class="create">
-    <p class="create-title">立足乱世的英雄，请先给自己取个响亮的名字</p>
+  return `<div class="board titleboard create">${seal}
     <section class="plaque">
-      <p>英雄，请输入您的大名</p>
-      <input name="lord" type="text" maxlength="8" value="${esc(view.lordName || "测君")}" />
+      <label>主公名号 <input name="lord" type="text" maxlength="8" value="${esc(view.lordName || "长风")}" /></label>
       <div class="starters">${cards}</div>
+      <p class="hero-stats"><b>${hero.name}</b>　统 ${hero.lead}　勇 ${hero.courage}　智 ${hero.intel}　·　${hero.brief}</p>
       <div class="create-actions">
-        <button type="button" class="metal-ok" data-act="begin">确定</button>
-        ${state ? `<button type="button" class="metal-ok ghost" data-act="continue">继续</button>` : ""}
-      ${view.resetNotice ? `<p class="bad">${esc(view.resetNotice)}</p>` : ""}
+        ${view.preview ? '<button type="button" class="metal-ok" data-act="title">选择战役</button>' : ""}
+        ${resume}
+        <button type="button" class="metal-ok begin" data-act="begin">开局</button>
       </div>
-    </section>
-  </div></div>`;
+    </section>${notice}
+  </div>`;
 }
 
 function mark(kind) {
@@ -124,9 +148,8 @@ function cdBars(state) {
 }
 
 function renderChrome(state, view, pub) {
-  const fighting = view.screen === "battle";
+  if (view.screen === "battle") return "";
   const cap = pub.orderCap || 8;
-  const pct = Math.max(4, Math.min(100, Math.round((state.res.orders / cap) * 100)));
   const troops = state.generals.reduce((sum, g) => sum + (g.troops || 0), 0);
   const region = REGIONS.find((r) => r.id === state.region)?.name || "平原";
   const speech = questCopy(state);
@@ -141,7 +164,7 @@ function renderChrome(state, view, pub) {
       <button type="button" data-act="open" data-arg="secretary">秘书</button>
       <button type="button" data-act="open" data-arg="corps">军团</button>
     </div>` : "";
-  const advisor = !fighting && view.screen === "city" && !view.hideAdvisor && !view.modal && !view.tools ? `<div class="advisor">
+  const advisor = view.screen === "city" && !view.hideAdvisor && !view.modal && !view.tools ? `<div class="advisor">
       <div class="advisor-ring">${portrait("lord", "portrait")}</div>
       <div class="advisor-plaque"><p>${esc(advice)}</p></div>
       <button type="button" class="plate-next" data-act="open" data-arg="quest">${state.quest.ready ? "交付" : "下一步"}</button>
@@ -151,13 +174,15 @@ function renderChrome(state, view, pub) {
       <button type="button" class="thumb" data-act="build" data-arg="main"><img src="${ART}/city/bld_zhucheng.webp" alt=""></button>
       <div class="lordline">
         <b>${esc(state.lord)}</b><span>${state.buildings.main}</span>
-        <button type="button" class="clockchip" data-act="open" data-arg="calendar">${esc(pub.seasonName)} 第${pub.dayNo}日<br>${esc(pub.time)}</button>
+        <button type="button" class="clockchip" data-act="open" data-arg="calendar">${esc(pub.seasonName)} 第${pub.dayNo}日<br>${live("clock", pub.time)}</button>
       </div>
       <div class="hudcol">
       <div class="strips">
-        <button type="button" class="iron gold" data-act="help" data-arg="gold">${mark("coin")}<b data-live="gold">${formatNum(state.res.gold)}</b>${mark("ingot")}</button>
+        <button type="button" class="iron gold" data-act="help" data-arg="gold">${mark("coin")}<b data-live="gold">${formatNum(state.res.gold)}</b></button>
+        <button type="button" class="iron" data-act="help" data-arg="silver">${mark("ingot")}<b data-live="silver">${formatNum(state.res.silver)}</b></button>
         <button type="button" class="iron signet" data-act="open" data-arg="aide">${mark("gift")}<b>秘书</b></button>
-        <button type="button" class="iron meter" data-act="screen" data-arg="world" data-arg2="mall">${mark("pagoda")}<i style="width:${pct}%"></i><em data-act="screen" data-arg="world" data-arg2="mall">＋</em></button>
+        <button type="button" class="iron" data-act="help" data-arg="orders">军令 ${live("orders", state.res.orders)}/${cap}</button>
+        <button type="button" class="iron" data-act="screen" data-arg="world" data-arg2="mall">${mark("pagoda")}商铺</button>
         <button type="button" class="iron" data-act="help" data-arg="food">${mark("sack")}<b data-live="food">${formatNum(state.res.food)}</b>/${formatNum(pub.foodCap)}</button>
         <button type="button" class="iron" data-act="open" data-arg="roster">${mark("troop")}<b>${troops}</b></button>
         <button type="button" class="iron star" data-act="help" data-arg="merit">${mark("star")}<b data-live="merit">${formatNum(state.res.merit)}</b></button>
@@ -166,8 +191,10 @@ function renderChrome(state, view, pub) {
       ${cdBars(state)}
       </div>
     </header>
-    <button type="button" class="stage-x" data-act="stage-x" aria-label="关闭">×</button>
-    ${fighting ? "" : `<footer class="ironfoot">
+    ${view.preview
+      ? '<button type="button" class="return-title" data-act="title">返回标题</button>'
+      : '<button type="button" class="stage-x" data-act="stage-x" aria-label="关闭">×</button>'}
+    <footer class="ironfoot">
       <div class="chatbar">
         <button type="button" data-act="tools" aria-label="展开">⌃</button>
         <input name="chat" type="text" maxlength="40" placeholder="" />
@@ -184,7 +211,7 @@ function renderChrome(state, view, pub) {
         <button type="button" class="util" data-act="screen" data-arg="world" data-arg2="war" title="世界">${mark("globe")}</button>
         <button type="button" class="minimap" data-act="screen" data-arg="city" title="${esc(region)}"><span>${esc(region)}</span></button>
       </div>
-    </footer>`}
+    </footer>
     ${advisor}`;
 }
 
@@ -244,35 +271,56 @@ function renderCity(state) {
     <div class="canvas-ui"><aside class="reminders">${rems}</aside></div></div>`;
 }
 
+// A continuous march across three rows on the two nineteen-stage fronts.
+function frontSpot(i) {
+  if (i < 6) return [85 + 166 * i, 154 + [8, -10, 6, 0, -12, 10][i]];
+  if (i < 13) return [915 - 138 * (i - 6), 280 + [0, 11, -7, 8, -7, 10, -3][i - 6]];
+  return [85 + 166 * (i - 13), 405 + [-3, 8, -8, 6, -2, 7][i - 13]];
+}
+
 function renderCampaign(state, view) {
   const faction = view.faction || "huangjin";
-  const tabs = FACTIONS.map((f) => {
-    const all = NODES.filter((n) => n.faction === f.id && n.kind !== "locked");
-    const got = all.filter((n) => state.cleared[n.id]).length;
-    return `<button type="button" class="btn ${f.id === faction ? "" : "ghost"}" data-act="faction" data-arg="${f.id}">${esc(f.name)} ${got}/${all.length}</button>`;
+  const tabs = FACTIONS.map(f => {
+    const all = NODES.filter(n => n.faction === f.id && n.kind !== "locked");
+    const got = all.filter(n => state.cleared[n.id]).length;
+    const selected = f.id === faction;
+    return `<button type="button" class="btn ${selected ? "" : "ghost"}" aria-pressed="${selected}" data-act="faction" data-arg="${f.id}">${esc(f.name)} ${got}/${all.length}</button>`;
   }).join("");
   const done = factionDone(state, faction);
   const claimed = state.claimedFaction[faction];
-  const factionMeta = FACTIONS.find((f) => f.id === faction);
-  const nationLock = factionMeta?.needNation && !state.nation;
-  const camps = NODES.filter((n) => n.faction === faction).map((n, index) => {
+  const front = FACTIONS.find(f => f.id === faction)?.needNation;
+  const nationLock = front && !state.nation;
+  const nodes = NODES.filter(n => n.faction === faction);
+  const next = nodes.find(n => n.kind !== "locked" && !state.cleared[n.id]);
+  const points = nodes.map((n, i) => front ? frontSpot(i) : [n.x * 10, n.y * 5.62]);
+  const road = front ? `<svg class="march-road" viewBox="0 0 1000 562" aria-hidden="true">
+    <polyline points="${points.join(" ")}"/><polyline points="${points.join(" ")}"/>
+  </svg>` : "";
+  const camps = nodes.map((n, index) => {
     const c = campDraw(n.kind, index);
-    const x = (n.x / 100) * 1000;
-    const y = (n.y / 100) * 562;
-    const locked = n.kind === "locked" || n.req.some((id) => !state.cleared[id]);
-    const doneNode = state.cleared[n.id];
-    const label = n.kind === "locked" ? "???" : `${n.name}${doneNode ? " ✓" : ""}${n.level ? ` ${n.level}级` : ""}`;
-    return `<button type="button" class="campbtn ${doneNode ? "done" : ""} ${locked ? "locked" : ""}" style="left:${x - c.ax}px;top:${y - c.ay}px;width:${c.w}px;height:${c.h}px;z-index:${Math.round(y)}" data-act="node" data-arg="${n.id}" ${n.kind === "locked" ? "disabled" : ""} title="${esc(label)}"><img src="${c.src}" alt="" decoding="async"><span class="lvtag" data-act="node" data-arg="${n.id}">${esc(label)}</span></button>`;
+    const [x, y] = points[index];
+    const locked = nationLock || n.kind === "locked" || n.req.some(id => !state.cleared[id]);
+    const doneNode = Boolean(state.cleared[n.id]);
+    const current = n === next && !locked;
+    const label = n.kind === "locked" ? "???" : `${n.name}${doneNode ? " ✓" : ""}${n.level ? " " + n.level + "级" : ""}`;
+    const tag = front ? `<em>${doneNode ? "✓" : index + 1}</em>${esc(n.name)}` : esc(label);
+    return `<button type="button" class="campbtn ${doneNode ? "done" : ""} ${locked ? "locked" : ""} ${current ? "current" : ""}"
+      style="left:${x - c.ax}px;top:${y - c.ay}px;width:${c.w}px;height:${c.h}px;z-index:${Math.round(y)}"
+      data-act="node" data-arg="${n.id}" ${n.kind === "locked" ? "disabled" : ""} title="${esc(label)}"
+      aria-label="第${index + 1}关 ${esc(label)}${current ? " 可出征" : ""}" ${current ? 'aria-current="step"' : ""}>
+      <img src="${c.src}" alt="" decoding="async"><span class="lvtag">${tag}</span></button>`;
   }).join("");
-  return `<div class="canvas flash">
+  return `<div class="canvas flash campaign-map ${front ? "new-front" : ""}">
     <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="562" style="width:1000px;height:562px;background-image:url(${ART}/campaign/bg_countryside.webp)">
-      ${camps}
+      ${road}${camps}
     </div></div>
     <div class="canvas-ui">
       <div class="freechip">免费征战 ${state.freeCampaign || 0}</div>
       <div class="ftabs">${tabs}</div>
-      ${nationLock ? `<p class="chapter">选定国家后开放</p>` : ""}
-      ${done && !claimed ? `<button type="button" class="btn chapter" data-act="open" data-arg="chapter">领取奖励</button>` : ""}
+      ${view.trial ? '<button class="btn ghost rest" data-act="rest">休整一日</button>' : ""}
+      ${nationLock ? '<button class="btn chapter" data-act="open" data-arg="chapter">选国后开放</button>' : ""}
+      ${done && !claimed ? '<button type="button" class="btn chapter" data-act="open" data-arg="chapter">领取奖励</button>' : ""}
+      ${front && next && !nationLock ? `<button class="btn advance" data-act="node" data-arg="${next.id}">进军 · ${esc(next.name)} ›</button>` : ""}
     </div></div>`;
 }
 
@@ -415,13 +463,13 @@ function renderFarm(state) {
     <div class="shop">${plots}${npc}</div></div></section></div>`;
 }
 
-function applyPlayback(result, index) {
+export function applyPlayback(result, index) {
   const left = (result.left || []).map((u) => ({ ...u }));
-  const right = (result.right || []).map((u) => ({ ...u }));
+  const right = (result.right || []).map((u) => ({ ...u, uid: u.uid || `${u.id}@${u.pos}` }));
   const byId = Object.fromEntries([...left, ...right].map((u) => [u.uid || u.id, u]));
   const events = result.events || [];
   const shown = events.slice(0, index);
-  let last = null;
+  const last = shown.at(-1) || null;
   for (const ev of shown) {
     if (!ev.amount || !ev.targetId) continue;
     const t = byId[ev.targetId];
@@ -429,7 +477,6 @@ function applyPlayback(result, index) {
     if (ev.kind === "heal") t.hp = Math.min(t.maxHp, t.hp + ev.amount);
     else if (ev.kind === "miss" || ev.kind === "block" || ev.kind === "buff" || ev.kind === "info") continue;
     else t.hp = Math.max(0, t.hp - ev.amount);
-    last = ev;
   }
   return { left, right, shown, last };
 }
@@ -450,50 +497,23 @@ function troopSprite(klass) {
   return `<svg class="sprite" viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`;
 }
 
-const WEDGE = [7, 4, 1, 8, 2];
-const KIND_CHAR = { cavalry: "骑", spearman: "枪", archer: "弓", huangjin: "黄", infantry: "步" };
-
-function sideStacks(units) {
-  const list = units || [];
-  const out = [];
-  const used = new Set();
-  for (const u of list) {
-    if (out.length >= 5) break;
-    let pos = Number(u.pos);
-    if (!WEDGE.includes(pos) || used.has(pos)) pos = WEDGE.find((slot) => !used.has(slot));
-    if (pos == null) break;
-    used.add(pos);
-    out.push({ u, pos, escort: false });
-  }
-  const lead = list.find((u) => u.hp > 0) || list[0];
-  if (lead) {
-    for (const pos of WEDGE) {
-      if (out.length >= 5) break;
-      if (used.has(pos)) continue;
-      used.add(pos);
-      out.push({ u: lead, pos, escort: true });
-    }
-  }
-  return out;
-}
-
 function armyHtml(units, last, mirror) {
-  return sideStacks(units).map(({ u, pos, escort }) => {
-    const spot = FORM[pos] || FORM[5];
+  return units.map(u => {
+    const spot = FORM[u.pos] || FORM[5];
     const footX = mirror ? 1000 - spot[0] : spot[0];
     const footY = spot[1];
     const id = u.uid || u.id;
-    const attacking = !escort && last && last.actorId && last.actorId === id;
+    const attacking = last && last.actorId && last.actorId === id;
     const kind = stackKind(u);
     const draw = stackDraw(kind, attacking ? "attack" : "idle", mirror ? "l" : "r");
     const flag = flagDraw(mirror ? "red" : "blue", mirror);
-    const ch = escort ? (KIND_CHAR[kind] || "兵") : (u.name || "兵").slice(0, 1);
-    const hit = !escort && last && last.targetId === id;
+    const ch = (u.name || "兵").slice(0, 1);
+    const hit = last && last.targetId === id;
     const boom = hit && last.amount ? `<b class="float ${last.kind === "skill" || last.kind === "scheme" ? "skill" : ""}">${last.kind === "heal" ? "+" : "-"}${last.amount}</b>` : "";
     const fx = hit && last.amount && last.kind !== "heal" && last.kind !== "miss"
       ? `<img class="fx" src="${ART}/battle/${last.kind === "skill" || last.kind === "scheme" ? "fx_fire_cone" : "fx_slash_arc"}.webp" alt="">`
       : "";
-    return `<div class="unitstack ${mirror ? "foe" : ""} ${escort ? "escort" : ""} ${attacking ? "atk" : ""} ${!escort && u.hp <= 0 ? "down" : ""}" style="left:${footX - draw.w / 2}px;top:${footY - draw.h}px;width:${draw.w}px;height:${draw.h}px;z-index:${Math.round(footY)}">
+    return `<div class="unitstack ${mirror ? "foe" : ""} ${attacking ? "atk" : ""} ${u.hp <= 0 ? "down" : ""}" style="left:${footX - draw.w / 2}px;top:${footY - draw.h}px;width:${draw.w}px;height:${draw.h}px;z-index:${Math.round(footY)}">
       <span class="bflag" style="width:${flag.w}px;height:${flag.h}px"><img src="${flag.src}" alt=""><b>${esc(ch)}</b></span>
       <img class="troop" src="${draw.src}" alt="">${fx}${boom}
     </div>`;
@@ -505,11 +525,14 @@ function renderBattle(state, view) {
   if (!result) return `<div class="scene battle"></div>`;
   const play = view.play || { i: result.events?.length || 0, done: true };
   const frame = applyPlayback(result, play.i || 0);
-  const log = frame.shown.slice(-8).map((e) => `<div>${esc(e.text)}</div>`).join("");
+  const log = frame.shown.slice(-3).map((e) => `<div>${esc(e.text)}</div>`).join("");
   const done = play.done || (play.i || 0) >= (result.events?.length || 0);
   const reward = (result.rewards || []).join("，");
   const round = frame.shown.length ? (frame.shown[frame.shown.length - 1].round || 1) : 1;
   const skill = frame.last?.skill;
+  const node = result.nodeId && NODES.find(n => n.id === result.nodeId);
+  const chapterDone = node && factionDone(state, node.faction);
+  const goNext = node && !result.replay && (!result.win || (!chapterDone && !result.repeat) || (chapterDone && !state.claimedFaction[node.faction]));
   const foe = String(result.title || "").replace(`${state.lord} VS `, "");
   const sidePct = (list) => {
     const max = (list || []).reduce((s, u) => s + (u.maxHp || 0), 0) || 1;
@@ -539,8 +562,12 @@ function renderBattle(state, view) {
     ${done ? `<div class="veil"><section class="sheet frame"><header><h2>${result.draw ? "平局" : result.win ? "胜利" : "败北"}</h2></header><div class="body">
       <p>${result.draw ? "二十回合已尽，两军未分胜负，判为平局。" : result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
       <p>${esc(reward || (result.win ? "没有额外缴获。" : "府城 35 级前，战败或平局不消耗军令。"))}</p>
-      ${result.offer ? `<p class="good">${esc(GENERAL[result.offer].name)} 可以招募，需要 ${GENERAL[result.offer].silver || 0} 银。</p><button type="button" class="btn" data-act="recruit" data-arg="${result.offer}">招募</button>` : ""}
-      <button type="button" class="btn" data-act="leave-battle">返回</button>
+      ${result.offer && state.offers?.[result.offer] && !result.replay ? `<p class="good">${esc(GENERAL[result.offer].name)} 可以招募，需要 ${GENERAL[result.offer].silver || 0} 银。</p><button type="button" class="btn" data-act="recruit" data-arg="${result.offer}">招募</button>` : ""}
+      ${!result.win && node ? `<p class="muted">${esc(frontAdvice(node))}</p>` : ""}
+      <div class="rowline">
+        <button type="button" class="btn ghost" data-act="leave-battle">返回</button>
+        ${goNext ? `<button type="button" class="btn" data-act="next-battle">${!result.win ? "再战" : chapterDone ? "领取平定奖励" : "下一关"}</button>` : ""}
+      </div>
     </div></section></div>` : ""}`;
 }
 
@@ -595,7 +622,7 @@ function renderModal(state, view) {
   if (name === "aide") return sheet("小秘书", renderAide(state));
   if (name === "news") return sheet("近况", state.news.map((n) => `<div>${esc(n.t)} ${esc(n.text)}</div>`).join("") || "尚无记录");
   if (name === "chapter") return sheet("战役", renderChapter(state, view));
-  if (name === "node") return sheet("出战", renderNode(state, modal.id));
+  if (name === "node") return sheet("出战", renderNode(state, modal.id, view));
   if (name === "help") return sheet("说明", renderHelp(modal.id, state));
   if (name === "office") return sheet("升官", renderOffice(state));
   if (name === "levy") return sheet("征收", renderLevy(state));
@@ -1046,38 +1073,68 @@ function renderConfirm(view) {
 
 function renderChapter(state, view) {
   const faction = view.faction || "huangjin";
-  const meta = FACTIONS.find((f) => f.id === faction);
+  const meta = FACTIONS.find(f => f.id === faction);
   const done = factionDone(state, faction);
   const locked = meta?.needNation && !state.nation;
-  return `<p>${esc(meta?.name || "")} ${locked ? "要先选定国家。" : done ? "已经扫平。" : "尚未扫平。"}</p>
-    ${done && !state.claimedFaction[faction] ? `<button class="btn" data-act="claim-faction" data-arg="${faction}">领取 100% 奖励</button>` : ""}
-    <p class="muted">灰旗是普通部队，金边是精英，红边是可招降的主将。问号是尚未开放的后续战役。</p>`;
+  const gift = FACTION_REWARDS[faction];
+  const count = NODES.filter(n => n.faction === faction && state.cleared[n.id]).length;
+  const total = NODES.filter(n => n.faction === faction && n.kind !== "locked").length;
+  const guide = faction === "gongsun" ? "幽州兵从两翼合围。先练好两将，再招张隗分担伤害。公孙砺擅长冲阵，出战前调整阵位。"
+    : faction === "xiaoshi" ? "贾沉用计，蔡纫鼓舞，华歧治伤。攻破护卫后，敌方援将会改用普通攻击。"
+    : "沿路击破各营。击败可招降的主将后，前往部队招募。";
+  return `<p><b>${esc(meta?.name)} · ${count} / ${total}</b>　${locked ? "先扫平董亢，再到世界投效一国。" : done ? "全境已平定。" : guide}</p>
+    ${gift ? `<p class="good">平定奖励　${ITEM[gift.gear]?.name || ""}　银 ${gift.silver}　军功 ${gift.merit}　威望 ${gift.prestige}</p>` : ""}
+    ${done && !state.claimedFaction[faction] ? `<button class="btn" data-act="claim-faction" data-arg="${faction}">领取平定奖励</button>` : ""}
+    ${state.claimedFaction[faction] ? '<p class="muted">平定奖励已领取。</p>' : ""}
+    ${locked && factionDone(state, "dongzhuo") ? '<button class="btn" data-act="screen" data-arg="world" data-arg2="war">选择国家</button>' : ""}`;
 }
 
-function renderNode(state, id) {
-  const node = NODES.find((n) => n.id === id);
+function frontAdvice(node) {
+  const tactics = {
+    gs15: "杨植持矛克骑。把步兵调往中路前排，让骑兵从侧翼进攻。",
+    gs17: "公孙揖的敛阵能抵挡兵刃。上阵计策将，或带第三队分担伤害。",
+    gs18: "公孙砺的冲阵可击中多队。避开密集阵位，派步兵迎击长矟。",
+    xs5: "鄂霆擅破骑兵。用张禾在前排迎敌，护住骑兵主将。",
+    xs8: "贾沉有护卫。击败他后，可在部队中招募这名计策将。",
+    xs17: "蔡纫会鼓舞潘翀。集中进攻中路，先破前排，截断鼓舞。",
+    xs18: "华歧最多能治疗两次。击破护卫后，他会放弃治疗，亲自出战。",
+  };
+  if (node.kind === "legion" && node.level === 30) return "大营三路齐出。建议上阵三名12级武将，或两将练到14级并换上前两章的奖励武器。";
+  if (tactics[node.id]) return tactics[node.id];
+  if (node.level >= 21) return "建议两将练到12级，再装备黄帜与董亢的平定奖励。遇到夹击可增派第三名武将。";
+  return node.level > state.buildings.main + 1 ? "先练将，装备兵器与护甲。击败张禾后可招他入阵。" : "";
+}
+
+function renderNode(state, id, view) {
+  const node = NODES.find(n => n.id === id);
   if (!node) return "没有这场战斗";
-  const locked = node.req.some((r) => !state.cleared[r]);
-  const lead = node.enemies?.[0];
-  const who = lead ? GENERAL[lead.who] : null;
-  const kind = node.kind === "leader" ? "主将" : node.kind === "elite" ? "精英" : "普通";
-  const foes = (node.enemies || []).map((e) => `${GENERAL[e.who].name} Lv.${e.level}`).join("、");
-  const elite = node.kind === "elite" ? `本轮还可打 ${Math.max(0, (node.eliteLimit || 3) - (state.eliteUses[node.id] || 0))} / ${node.eliteLimit || 3} 次。` : "";
-  const road = roadBlock(state, node);
-  const prep = node.level > state.buildings.main + 1
-    ? `这一战比府城高。六件白装，并把勇或统培养几回，府城 4 到 6 级时六名主将都能打。`
-    : "";
-  return `<div class="atk">
-    ${who ? portrait(who.art) : ""}
+  const blocked = campaignBlock(state, id);
+  const lead = GENERAL[node.enemies?.[0]?.who];
+  const front = FACTIONS.find(f => f.id === node.faction)?.needNation;
+  const kind = ({ leader: "主将", boss: "主将", elite: "精英", legion: "大营" })[node.kind] || "普通";
+  const foes = (node.enemies || []).map(e => `${GENERAL[e.who].name} · ${e.hp || "?"}兵`).join("　");
+  const limit = node.eliteLimit || 3;
+  const elite = node.kind !== "elite" ? "" : front && !state.cleared[id] ? "首胜前可重试。" : `本轮可打 ${Math.max(0, limit - (state.eliteUses[id] || 0))} / ${limit} 次。`;
+  const paid = !state.freeCampaign;
+  const needRest = (paid && !state.res.orders) || blocked.includes("冷却");
+  const advice = frontAdvice(node);
+  const offer = node.reward.recruit && !state.cleared[id] ? `首胜可招募 ${GENERAL[node.reward.recruit].name}` : "";
+  const disabled = blocked || (paid && !state.res.orders);
+  return `<div class="atk battle-plan">
+    ${lead ? portrait(lead.art) : ""}
     <div>
-      <b>${esc(node.name)}</b> ${kind} Lv.${node.level}
-      <p>${esc(who ? who.brief : "")}</p>
-      <p>敌军：${esc(foes)}</p>
-      <p class="muted">${elite}${road ? esc(road) + "。" : "攻击获得军功。胜利消耗 1 个军令，35 级前战败返还。有免费征战时优先使用。"}</p>
-      ${prep ? `<p>${esc(prep)}</p>` : ""}
+      <b>${esc(node.name)}</b>　${kind}　敌军 ${node.level} 级
+      <p>${esc(foes)}</p>
+      ${offer ? `<p class="good">${offer}</p>` : ""}
+      ${advice ? `<p class="orders-note">${esc(advice)}</p>` : ""}
+      <p class="muted">${elite}${paid ? "出征消耗 1 军令，剩余 " + state.res.orders + "。" : "优先使用免费征战，剩余 " + state.freeCampaign + " 次。"}${state.buildings.main < 35 ? "未胜返还。" : ""}</p>
+      ${disabled ? `<p class="bad">${esc(blocked || (view.trial ? "军令不足，等待恢复或休整。" : "军令不足，请等待恢复。"))}</p>` : ""}
       <div class="rowline">
-        <button class="btn sword" data-act="fight" data-arg="${id}" ${locked ? "disabled" : ""}>攻击</button>
+        <button class="btn sword" data-act="fight" data-arg="${id}" ${disabled ? "disabled" : ""}>攻击</button>
+        <button class="btn ghost" data-act="open-form">布阵</button>
         <button class="btn ghost" data-act="open" data-arg="chapter">攻略</button>
+        ${state.buildings.main >= 16 ? '<button class="btn ghost" data-act="open" data-arg="barracks">补兵</button>' : ""}
+        ${view.trial && needRest ? '<button class="btn" data-act="rest">休整一日</button>' : ""}
       </div>
     </div>
   </div>`;
