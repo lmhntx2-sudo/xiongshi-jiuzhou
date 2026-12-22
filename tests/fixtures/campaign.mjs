@@ -118,3 +118,28 @@ export function prepareFront(nation = 'wei', level = 12, third = false) {
   wait(1440);
   return s;
 }
+
+// Play through the public game, including the original two routes. No free
+// generals, fabricated clears, bonus currency or changes to the save version.
+export function prepareSouth(nation = 'wei', level = 15, reverse = false, fourth = false) {
+  const s = prepareFront(nation, 12, true);
+  const {act, clear, build, equip, train, wait} = play(s);
+  const prior = [['gs','gongsun','zhaolin'], ['xs','xiaoshi','zhangliang']];
+  for (const [prefix, id, who] of reverse ? prior.reverse() : prior) {
+    clear(prefix, 1, 19);
+    act('claimFaction', id);
+    act('equip', who, s.bag.at(-1));
+  }
+  if (fourth) {
+    act('recruitGeneral','zhangbao');
+    equip('zhangbao');
+  }
+  build('main',level);
+  if (level >= 15) build('barracks',1);
+  for (const g of s.generals) {
+    train(g.id,level);
+    if (g.troops < game.maxTroops(s,g)) act('refillTroops',g.id);
+  }
+  wait(1440);
+  return s;
+}

@@ -9,7 +9,7 @@ import {
   CRIT_NORMAL, CRIT_TACTIC, FORM_LEVEL_BONUS, LEVY_CD_ADD, MERIT_OVER_FLOOR, MERIT_OVER_STEP,
   MERIT_UNDER_CAP, MERIT_UNDER_STEP, MORALE_ATK_PER, MORALE_DEF_PER, MORALE_CAST, MORALE_GAIN,
   REBIRTH_BASE, REBIRTH_STEP, RUSH_CD_ADD, STAR_PER_LEVEL, fatigueMul as tuningFatigue,
-} from "./tuning.js";
+} from "./tuning.js?v=47f978d959d2";
 
 export {
   CD_CAP, CD_CLEAR_PER_GOLD, CRIT_NORMAL, CRIT_TACTIC, MORALE_CAST, MORALE_GAIN, STAR_PER_LEVEL,
@@ -334,6 +334,7 @@ export function communityDamage({
   const lost = 1 - ((att.hp ?? att.maxHp ?? 1) / Math.max(1, att.maxHp || 1));
   const remnant = skipRemnant ? 1 : (1 - lost / 2);
   let dmg = base * attr * counter * coef * skillMul * morale * Math.max(0.2, formStatus) * remnant;
+  dmg *= 1 + (att.form?.[kind] || 0);
   dmg *= att.outgoing || 1;
   dmg *= def.takenMul ?? 1;
   dmg *= swing;

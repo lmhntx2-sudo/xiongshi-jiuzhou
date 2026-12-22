@@ -1,6 +1,6 @@
 /** Sprite placement for the original art pack. Coordinates are 1x; files are @2x. */
 
-import { ART, SPR } from "./artmeta.js";
+import { ART, SPR } from "./artmeta.js?v=47f978d959d2";
 
 const src = (file) => `${ART}/${file}`;
 
@@ -50,25 +50,16 @@ export const HOUSE_SPOT = [
   ["house9", 6, 5], ["house10", 7, 6],
 ];
 
-/** Feet of each formation slot on the 1000×562 battle view. Front (1–3) is toward center. */
+/** Lower ranks move outward toward the camera. Keep mirrored lanes clear at centre. */
 export const FORM = {
-  7: [160, 248],
-  8: [130, 360],
-  9: [120, 470],
-  4: [270, 278],
-  5: [250, 390],
-  6: [240, 490],
-  1: [380, 258],
-  2: [390, 388],
-  3: [410, 500],
+  7: [151, 232], 8: [117, 363], 9: [79, 498],
+  4: [275, 224], 5: [244, 355], 6: [211, 490],
+  1: [395, 216], 2: [368, 347], 3: [341, 482],
 };
 
 export function stackKind(u) {
-  const id = String(u.id || "");
-  if (id.startsWith("huangjin")) return "huangjin";
-  if (u.klass === "cavalry") return "cavalry";
   if (u.klass === "spear") return "spearman";
-  if (u.klass === "archer") return "archer";
+  if (["cavalry","archer","mechanic","support","medic","scheme"].includes(u.klass)) return u.klass;
   return "infantry";
 }
 

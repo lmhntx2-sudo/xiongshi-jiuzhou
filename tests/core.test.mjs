@@ -34,7 +34,7 @@ test("first battle is a short win with a big single-target skill", () => {
   assert.equal(game.result.draw, false);
   const skills = game.result.events.filter((e) => e.skill === "夺旗");
   assert.ok(skills.length >= 1);
-  const playerHits = game.result.events.filter((e) => e.actor === "赵衡" && e.kind === "normal");
+  const playerHits = game.result.events.filter((e) => e.actor === "赵云" && e.kind === "normal");
   const enemyHits = game.result.events.filter((e) => e.actor === "帜卒" && e.kind === "normal");
   assert.ok(playerHits.some((e) => e.amount >= 15 && e.amount <= 80), JSON.stringify(playerHits));
   assert.ok(enemyHits.some((e) => e.amount >= 8 && e.amount <= 30), JSON.stringify(enemyHits));
@@ -270,8 +270,8 @@ function readyForBoss(generalId, main) {
   return game;
 }
 
-test("every starter beats 管磐 around city 4 to 6 with white gear", () => {
-  assert.equal(NODE.py3.name, "管磐");
+test("every starter beats 管亥 around city 4 to 6 with white gear", () => {
+  assert.equal(NODE.py3.name, "管亥");
   assert.equal(NODE.py3.kind, "elite");
   for (const starter of STARTERS) {
     for (const main of [4, 5, 6]) {
@@ -289,7 +289,7 @@ test("every starter beats 管磐 around city 4 to 6 with white gear", () => {
   }
 });
 
-test("张禾 costs 500 silver and then joins the default formation", () => {
+test("张梁 costs 500 silver and then joins the default formation", () => {
   const game = readyForBoss("zhaolin", 6);
   for (const id of ["py3", "py4", "py5", "py6", "py7", "py8"]) game.cleared[id] = 1;
   const silver = game.res.silver;
@@ -336,7 +336,7 @@ test("quest speech matches the ready flag on load", () => {
 
 test("road block names the previous troop and winter names the lock", () => {
   const game = createGame();
-  assert.match(roadBlock(game, NODE.py9), /邓桐/);
+  assert.match(roadBlock(game, NODE.py9), /波才/);
   assert.match(roadBlock(game, NODE.py2), /斥候1/);
   game.abs = 8 * 60 + 1440 * 3;
   assert.match(winterReason(game, "war"), /不能国战/);
@@ -346,14 +346,14 @@ test("road block names the previous troop and winter names the lock", () => {
 });
 
 test("campaign order, region caps, and merit both ways", () => {
-  assert.deepEqual(PINGYUAN_ORDER.slice(0, 3), ["斥候1", "斥候2", "管磐"]);
-  assert.equal(PINGYUAN_ORDER.at(-3), "张沅");
-  assert.equal(PINGYUAN_ORDER.at(-2), "张策");
-  assert.equal(PINGYUAN_ORDER.at(-1), "张隗");
+  assert.deepEqual(PINGYUAN_ORDER.slice(0, 3), ["斥候1", "斥候2", "管亥"]);
+  assert.equal(PINGYUAN_ORDER.at(-3), "张宝");
+  assert.equal(PINGYUAN_ORDER.at(-2), "马元义");
+  assert.equal(PINGYUAN_ORDER.at(-1), "张角");
   assert.equal(PINGYUAN_ORDER.length, 21);
   assert.equal(LUOYANG_ORDER[0], "斥候1");
-  assert.equal(LUOYANG_ORDER.at(-2), "董亢");
-  assert.equal(LUOYANG_ORDER.at(-1), "董亢大营");
+  assert.equal(LUOYANG_ORDER.at(-2), "董卓");
+  assert.equal(LUOYANG_ORDER.at(-1), "董卓大营");
   assert.equal(LUOYANG_ORDER.length, 30);
   assert.equal(REGIONS.find((r) => r.id === "pingyuan").max, 9);
   assert.equal(REGIONS.find((r) => r.id === "luoyang").max, 20);
@@ -366,11 +366,11 @@ test("campaign order, region caps, and merit both ways", () => {
   assert.ok(meritAfterLevelGap(100, 4, 9) > 100);
   assert.ok(meritAfterLevelGap(100, 9, 4) < 100);
   assert.equal(chooseNation(game, "wei").ok, false);
-  assert.deepEqual(GONGSUN_ORDER, ["斥候1", "斥候2", "斥候3", "贾澜", "前队1", "前队2", "前队3", "前队4", "车右", "灰头", "中营1", "中营2", "中营3", "中营4", "杨植", "公孙阔", "公孙揖", "公孙砺", "公孙砺大营"]);
+  assert.deepEqual(GONGSUN_ORDER, ["斥候1", "斥候2", "斥候3", "贾范", "前队1", "前队2", "前队3", "前队4", "公孙度", "严纲", "中营1", "中营2", "中营3", "中营4", "杨祚", "公孙康", "公孙恭", "公孙瓒", "公孙瓒大营"]);
   assert.equal(XIAOSHI_ORDER.length, 19);
-  assert.equal(XIAOSHI_ORDER[2], "空伍");
-  assert.equal(XIAOSHI_ORDER.at(-3), "蔡纫");
-  assert.equal(XIAOSHI_ORDER.at(-2), "华歧");
+  assert.equal(XIAOSHI_ORDER[2], "曹豹");
+  assert.equal(XIAOSHI_ORDER.at(-3), "蔡琰");
+  assert.equal(XIAOSHI_ORDER.at(-2), "华佗");
   assert.equal(XIAOSHI_ORDER.at(-1), "列侯大营");
   assert.equal(FACTIONS.find((f) => f.id === "gongsun").needNation, true);
   const blocked = createGame();
@@ -440,14 +440,14 @@ test("levy events are the published level-scaled set", () => {
 
 test("starter display names changed while ids and stats stayed", () => {
   assert.equal(STARTERS.length, 8);
-  assert.equal(GENERAL.zhaolin.name, "赵衡");
-  assert.equal(GENERAL.qiantao.name, "钱昭");
-  assert.equal(GENERAL.suncheng.name, "孙烈");
-  assert.equal(GENERAL.lili.name, "李峻");
-  assert.equal(GENERAL.zhouyue.name, "周晏");
-  assert.equal(GENERAL.wuna.name, "吴绮");
-  assert.equal(GENERAL.zhengbing.name, "郑霜");
-  assert.equal(GENERAL.wangxin.name, "王蘅");
+  assert.equal(GENERAL.zhaolin.name, "赵云");
+  assert.equal(GENERAL.qiantao.name, "吕布");
+  assert.equal(GENERAL.suncheng.name, "孙策");
+  assert.equal(GENERAL.lili.name, "许褚");
+  assert.equal(GENERAL.zhouyue.name, "张辽");
+  assert.equal(GENERAL.wuna.name, "王异");
+  assert.equal(GENERAL.zhengbing.name, "孙夫人");
+  assert.equal(GENERAL.wangxin.name, "孟获");
   assert.equal(GENERAL.zhengbing.lead, 52);
   assert.equal(GENERAL.zhengbing.courage, 57);
   assert.equal(GENERAL.zhengbing.intel, 71);
@@ -460,9 +460,9 @@ test("starter display names changed while ids and stats stayed", () => {
   assert.equal(GENERAL.liru.skill, "none");
   assert.equal(GENERAL.liru.lead, 46);
   assert.equal(GENERAL.liru.silver, 3000);
-  assert.equal(GENERAL.zhangjiao.name, "张隗");
+  assert.equal(GENERAL.zhangjiao.name, "张角");
   assert.equal(GENERAL.zhangjiao.troop, "游骑");
-  assert.equal(GENERAL.dongzhuo.name, "董亢");
+  assert.equal(GENERAL.dongzhuo.name, "董卓");
   assert.equal(SKILLS.qinzei.name, "夺旗");
   assert.equal(SKILLS.huoji.name, "纵火");
   assert.equal(SKILLS.shimian.name, "设伏");
@@ -470,7 +470,7 @@ test("starter display names changed while ids and stats stayed", () => {
   const loaded = revive(JSON.parse(JSON.stringify(game)));
   assert.equal(loaded.version, 2);
   assert.equal(loaded.generals[0].id, "zhaolin");
-  assert.equal(GENERAL[loaded.generals[0].id].name, "赵衡");
+  assert.equal(GENERAL[loaded.generals[0].id].name, "赵云");
 });
 
 test("rush grants martial souls and a trainer increases them", () => {
