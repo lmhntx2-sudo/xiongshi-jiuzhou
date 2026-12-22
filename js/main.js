@@ -3,7 +3,9 @@ import { CD_CLEAR_PER_GOLD, REAL_MS_PER_GAME_MIN } from "./formulas.js";
 import { protectArt, keepRecoveredArt, quickArt, prepareTitle, prepareField } from "./artwork.js";
 import { setSound, soundOn } from "./battle-sound.js";
 import { startBattle } from "./motion.js";
-import { drill } from "./drill.js";
+import { drill, tryOfficer } from "./drill.js";
+import { browseOfficers, stepOfficer } from "./officers.js";
+import { signature } from "./signatures.js";
 import { saveSlots } from "./save-slots.js";
 import { render, renderModal, applyPlayback, patch, readField, fitMapPan, rememberMapPan } from "./ui.js";
 import {
@@ -134,7 +136,7 @@ function enter(save, front, earlier = false, atCity = false) {
 
 function title() {
   if (view.practice) {
-    view.practice = null;
+    view.practice = view.beforeExercise = null;
     view.screen = "city";
     if (location.hash === "#battle") history.replaceState(null,"",location.pathname+location.search);
   }
@@ -254,15 +256,53 @@ function updateNode(current, next) {
   }
 }
 
-function rehearsal() {
-  view.practice = drill();
-  view.mode = "practice";
-  view.creating = false;
-  view.album = null;
-  view.modal = null;
-  view.screen = "battle";
-  view.play = { i:0, paused:false, speed:view.speed || 1, names:!!view.names, done:false };
+// Rehearsals suspend the current screen without serialising a guest officer.
+// A stage exercise takes its defenders from the open campaign, never its rewards.
+function rehearsal(id="") {
+  if (!view.practice) {
+    view.beforeExercise={
+      mode:view.mode,screen:view.screen,creating:view.creating,modal:view.modal,
+      play:view.play,turned:view.turned,album:view.album&&{...view.album},
+    };
+  }
+  const book=view.beforeExercise.album;
+  const scene=id ? tryOfficer(id,book?.training?"":book?.node) : drill();
+  if(!scene)return;
+  director?.dispose();
+  director=null;
+  // Remount when switching from one live battlefield to another. Unit DOM,
+  // the replay clock, floating numbers and painted layers belong to one fight.
+  screenKey="";
+  view.practice=scene;
+  view.mode="practice";
+  view.creating=false;
+  view.album=view.modal=null;
+  view.screen="battle";
+  view.play={i:0,paused:false,speed:view.speed||1,names:!!view.names,done:false};
   draw();
+}
+function chooseAgain() {
+  const previous=view.beforeExercise;
+  if(!previous)return;
+  Object.assign(view,previous);
+  view.practice=view.beforeExercise=null;
+  if(!view.album)view.album={arena:true,group:"choice",page:0,search:"",current:"pw_wei_60"};
+  if(view.mode==="play") {
+    if(slots.changed(activeSlot()))return resumeElsewhere();
+    // Visiting the rehearsal cannot run down training or issue a campaign order.
+    if(state)state.lastReal=Date.now();
+  }
+  draw();
+}
+function openAlbum(arena=false,node="",current="") {
+  view.album={group:"choice",page:0,search:"",arena,node,current};
+  draw();
+}
+function changeChampion(delta) {
+  const before=view.beforeExercise;
+  if(!before?.album || !view.practice?.champion)return;
+  before.album=stepOfficer(before.album,view.practice.champion,delta);
+  rehearsal(before.album.current);
 }
 
 function playbackAction(name) {
@@ -395,23 +435,46 @@ function goToTask() {
 
 function act(name, arg, arg2, arg3) {
   let res = null;
-  if (sample && name === "drill" && (view.mode==="title" || (view.practice && view.play?.done))) {
-    rehearsal();
-    return;
-  }
   if (view.practice) {
-    if (name==="title") title();
+    if(name==="choose-hero")chooseAgain();
+    else if(name==="hero-prev")changeChampion(-1);
+    else if(name==="hero-next")changeChampion(1);
+    else if(name==="drill")rehearsal(view.practice.champion);
+    else if(name==="title"&&!view.beforeExercise?.album)title();
     else if (!view.play.done) playbackAction(name);
     return;
   }
-  if (name === "officers") {
-    view.album = {group:"choice", page:0, search:""};
-    draw();
+  if(name==="try-leader" && view.mode==="play" && !view.album && view.screen!=="battle" && signature(arg) && state.generals.some(g=>g.id===arg)){
+    view.album=stepOfficer({arena:true,group:"all",page:0,search:""},arg,0);
+    rehearsal(arg);
+    return;
+  }
+  if (name==="arena" && !view.album && view.screen!=="battle") {
+    const node=view.mode==="play"&&view.modal?.name==="node"&&arg===view.modal.id ? arg:"";
+    openAlbum(true,node);
+    return;
+  }
+  if (sample && name==="drill" && view.mode==="title") {
+    rehearsal();
+    return;
+  }
+  if (name==="officers") {
+    openAlbum();
     return;
   }
   if (view.album) {
     const book = view.album;
-    if (name === "book-exit") view.album = null;
+    if(name==="try-hero"){
+      if(arg!==browseOfficers(book).selected?.id)return;
+      book.current=arg;
+      rehearsal(arg);
+      return;
+    }
+    if (name === "book-exit") {
+      view.album=null;
+      if(location.hash==="#heroes"||location.hash.startsWith("#skill/")||location.hash==="#battle")
+        history.replaceState(null,"",location.pathname+location.search);
+    }
     else if (name === "book-pick") {
       view.pick = arg;
       view.creating = true;
@@ -422,8 +485,9 @@ function act(name, arg, arg2, arg3) {
       view.tab = owned ? "train" : "recruit";
       view.album = null;
       open("drill");
-    } else if (name === "book-select") book.current = arg;
-    else if (name === "book-group") view.album = {group:arg,page:0,search:""};
+    } else if(name==="book-training" && book.node)book.training=!book.training;
+    else if (name === "book-select") book.current = arg;
+    else if (name === "book-group") view.album = {...book,group:arg,page:0,search:"",current:null};
     else if (name === "book-page") {
       book.page += Number(arg);
       book.current = null;
@@ -798,6 +862,7 @@ function flush() {
 app.addEventListener("keydown", (event)=>{
   if (event.key !== "Escape" || event.isComposing) return;
   if (view.album) act("book-exit");
+  else if (view.practice && view.play?.done) act("choose-hero");
   else if (view.confirm) act("confirm-no");
   else if (view.modal) act("close");
   else if (view.play && !view.play.done) act("pause");
@@ -807,8 +872,13 @@ document.getElementById("turn")?.addEventListener("click",()=>{
   view.turned = !view.turned;
   fitCanvas();
 });
-if (sample && location.hash==="#battle") rehearsal();
-else draw();
+const showcaseId=sample && location.hash.startsWith("#skill/") ? location.hash.slice(7) : "";
+if(sample && location.hash==="#battle")rehearsal();
+else if(sample && location.hash==="#heroes")openAlbum(true);
+else if(signature(showcaseId)){
+  view.album=stepOfficer({arena:true,group:"all",page:0,search:""},showcaseId,0);
+  rehearsal(showcaseId);
+}else draw();
 const warmStart = ()=>{ if (view.mode==="title") prepareTitle(resolveArt); };
 if (window.requestIdleCallback) window.requestIdleCallback(warmStart,{timeout:1200});
 else setTimeout(warmStart,100);

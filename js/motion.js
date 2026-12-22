@@ -1,5 +1,10 @@
 import { cue, hush, soundOn } from "./battle-sound.js";
-import { usable, companyCels, drawArmy, paintStrike, paintCall, paintComic, wind, wake } from "./battle-paint.js";
+import { usable, companyCels, drawArmy, paintStrike, wind, wake } from "./battle-paint.js";
+import { GENERAL } from "./data.js";
+import { costume } from "./commanders.js";
+import { signature, signatureForTurn, replayLines } from "./signatures.js";
+import { announce } from "./battle-ink.js";
+import { paintTechnique } from "./battle-techniques.js";
 
 // One visible wind-up per turn. A volley lands together, but follow-up hits,
 // counters and old reports without turn numbers keep their own timing.
@@ -39,7 +44,9 @@ export function startBattle(root, result, play, onDone, pocket) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const sprites = new Map(Array.from(root.querySelectorAll("[data-unit]"), el => [el.dataset.unit, el]));
   const art = Object.fromEntries(Array.from(root.querySelectorAll("[data-paint]"), el=>[el.dataset.paint,el]));
-  const stage = $(".iso-stage");
+  const stage = $(".iso-fit");
+  const shade = $(".battle-light");
+  const lines = replayLines(result.events);
   const layers = [".ink-ranks",".ink-effects",".ink-cut"].map(k=>$(k)?.getContext?.("2d"));
   const [rank,fx,cut] = layers;
   const units = new Map();
@@ -51,7 +58,9 @@ export function startBattle(root, result, play, onDone, pocket) {
       if (!el) continue;
       remaining[side] += u.hp;
       total[side] += u.maxHp;
+      const card=signature(u.id);
       units.set(id, {
+        card,costume:costume(card,GENERAL[u.id]||u),
         ...u,el,side,id:u.id,klass:u.klass || el.dataset.class,face:el.querySelector(".skill-face"),
         squad:el.querySelector(".squad"), tally:el.querySelector(".unit-tally span"),
         bar:el.querySelector(".unit-tally i"),spirit:el.querySelector(".spirit"),
@@ -69,7 +78,8 @@ export function startBattle(root, result, play, onDone, pocket) {
   const smooth=x=>x*x*(3-2*x);
   const span=(v,a,b)=>limit((v-a)/(b-a));
   const linked=(one,two)=>one?.turn!=null && one.turn===two?.turn && !!one.skill &&
-    one.actorId===two.actorId && one.skill===two.skill && one.targetId===two.targetId;
+    one.actorId===two.actorId && !!one.targetId && one.targetId===two.targetId &&
+    (one.skill===two.skill || (!two.skill && GENERAL[units.get(one.actorId)?.id]?.skill==="tiechong"));
   function layout() {
     const width=effects.clientWidth || 1000;
     const height=effects.clientHeight || 600;
@@ -88,41 +98,52 @@ export function startBattle(root, result, play, onDone, pocket) {
       u.x=Number(u.el.dataset.x)*w/1000;
       u.y=Number(u.el.dataset.y)*h/600;
     }
-    if(action || play.done) paint();
+    paint();
   }
 
   function prepare(beat) {
     const e=beat[0],src=units.get(e.actorId);
-    const targets=beat.filter(ev=>ev.kind!=="info").map(ev=>({u:units.get(ev.targetId || ev.actorId),e:ev})).filter(t=>t.u);
-    const dst=targets[0]?.u;
     const follow=linked(beats[cursor-1]?.[0],e);
     const chain=linked(e,beats[cursor+1]?.[0]);
-    const heal=e.kind==="heal" || e.kind==="buff";
+    const card=follow&&src?.card || (signatureForTurn(src?.card,e,src?.shown)?src.card:null);
+    const firstUse=!!card && !follow && !src.shown;
+    const partial=card && e.kind==="info" && !!e.targetId && card.help;
+    const targets=beat.filter(ev=>ev.kind!=="info"||partial&&ev===e)
+      .map(ev=>({u:units.get(ev.targetId || ev.actorId),e:ev})).filter(t=>t.u);
+    const dst=targets[0]?.u;
+    const heal=e.kind==="heal" || e.kind==="buff" || !!partial;
     const indirect=!heal && (src?.klass==="scheme" || e.kind==="scheme");
-    const fire=indirect && (!!e.skill || src?.id==="jiaxu");
+    const fire=indirect && (card?GENERAL[card.id].skill==="huoji":!!e.skill || src?.id==="jiaxu");
     const ranged=indirect || heal || ["archer","mechanic","scheme","medic","support"].includes(src?.klass);
-    const spell=indirect?"施法":e.kind==="heal"?"医术":e.kind==="buff"?"军令":"战法";
-    const key=e.skill || (indirect?(fire?"火矢":"雷击"):"");
+    const spell=card?.school || (indirect?"施法":e.kind==="heal"?"医术":e.kind==="buff"?"军令":"战法");
+    const key=e.skill || card?.skill || (indirect?(fire?"火矢":"雷击"):"");
     const name=src?.name || e.actor;
-    const isDian=src?.id==="pw_wei_60" && !!e.skill;
-    const full=!!e.skill && !follow && !heal;
-    const portrait=src && !reduced && cut && full ? isDian?1060:820 : 0;
-    const panel=portrait && isDian && usable(art.comic)?545:0;
+    const isDian=card?.model==="dian";
+    const full=card?firstUse:!!e.skill && !follow && !heal;
+    const portrait=src && !reduced && cut && full ? isDian?1060:card?1010:820 : 0;
+    const panel=portrait && card ? isDian&&usable(art.comic)?545:685 : 0;
     const lead=portrait+panel;
     const dist=(src && dst)?Math.hypot(src.x-dst.x,src.y-dst.y)/s:0;
-    const length=(!src || reduced)?500:e.kind==="info"?390:follow?582:e.kind==="counter"?518:
-      heal?672:ranged?(indirect?800:653):Math.min(1030,(e.skill?720:511)+dist*(src.klass==="cavalry" ? .39:.56));
+    const length=(!src || reduced)?500:follow?(isDian?582:674):
+      card&&!isDian?(firstUse?card.ms:Math.round(card.ms*(heal?.62:.74))):
+      e.kind==="info"?390:e.kind==="counter"?518:heal?672:ranged?(indirect?800:653):
+      Math.min(1030,(e.skill?720:511)+dist*(src.klass==="cavalry" ? .39:.56));
     const duration=lead+length;
     const when=lead+length*(!src||reduced ? .46:.5);
     chip.textContent=`第 ${e.round||1} 回合`;
     if(src && key && !follow && label) {
-      label.textContent=`${name}  ·  ${e.skill?spell:"普攻"}  ·  ${key}`;
+      label.textContent=`${name}  ·  ${e.skill||card?spell:"普攻"}  ·  ${card?.title || key}`;
       label.className="move-name on"+(src.side?" enemy":"")+(indirect?" sorcery":"");
       labelUntil=clock+duration+Math.max(180,800*play.speed-length);
     }
-    if(src)src.el.classList.add("leading");
+    if(src){
+      src.el.classList.add("leading");
+      if(card)src.shown=true;
+      src.order=follow?(src.order||0)+1:0;
+    }
+    const chorus=card?.school==="战鼓" ? (e.charge||[]).map(([id])=>units.get(id)).filter(u=>u?.side===src.side) : [];
     if(full)cue("banner",.22,indirect?1.23:.95);
-    return {src,dst,targets,main:e,heal,indirect,fire,ranged,chain,follow,
+    return {src,dst,targets,main:e,heal,indirect,fire,ranged,chain,follow,card,chorus,order:src?.order||0,
       duration,length,lead,when,portrait,panel,who:{name,skill:key,spell,face:src?.face,side:src?.side}};
   }
 
@@ -136,8 +157,12 @@ export function startBattle(root, result, play, onDone, pocket) {
   function impact(beat) {
     const first=beat[0];
     if(first.kind!=="info"){
-      const effect=first.kind==="miss"?"draw":action.heal?"chime":action.fire?"fire":action.indirect?"thunder":"steel";
-      cue(effect,first.skill ? .32:.17,action.follow ? .78:action.ranged?1.13:1);
+      const route=action.card?.route, finish=action.card?.finish;
+      const effect=first.kind==="miss"?"draw":route==="drums"?"warDrum":
+        route==="music"||finish==="bells"?"strings":action.heal?"chime":
+        action.fire?"fire":finish==="tide"||route==="tide"?"surf":
+        finish==="thunder"||action.indirect?"thunder":finish==="quake"?"march":"steel";
+      cue(effect,first.skill||action.card ? .32:.17,action.follow ? .78:action.ranged?1.13:1);
       if(first.skill && !action.heal)cue("march",.22,.78);
     }
     for (const e of beat) {
@@ -155,6 +180,8 @@ export function startBattle(root, result, play, onDone, pocket) {
       if(!dst)continue;
       if(e.kind==="info") {
         if(e.text?.includes("混乱"))word(dst,"status",e.targetId?"混乱":"失机");
+        else if(action.heal && e.targetId) word(dst,"gain","士气 +15");
+        else if(e.skill && !e.targetId) word(dst,"status","无目标");
         continue;
       }
       const before=dst.hp;
@@ -182,12 +209,12 @@ export function startBattle(root, result, play, onDone, pocket) {
         dst.block=e.kind==="block";
       }
       const tag=({miss:"闪避", block:"格挡",buff:"鼓舞",crit:"暴击 ",counter:"反击 "})[e.kind]||"";
-      const text=(e.kind==="buff"?e.skill||tag:tag)+(diff?(diff>0?"+":"")+diff:"");
+      const text=(e.kind==="buff"?(action.card?.school==="固守"?"铁壁":e.skill||tag):tag)+(diff?(diff>0?"+":"")+diff:"");
       if(text)word(dst,good?"gain":e.kind,text);
     }
     play.i+=beat.length;
     progress.style.transform=scale(play.i/result.events.length);
-    log.textContent=result.events.slice(Math.max(0,play.i-2),play.i).map(e=>e.text).join("\n");
+    log.textContent=lines.slice(Math.max(0,play.i-2),play.i).join("\n");
     if(phoneLog)phoneLog.textContent=chip.textContent+"\n"+log.textContent;
   }
 
@@ -207,6 +234,14 @@ export function startBattle(root, result, play, onDone, pocket) {
         +(!a.chain?Math.sin(Math.PI*back)*.76:0);
       dx=vx/r*distance*weight-dir*s*brace*(a.follow?4:8);
       dy=vy/r*distance*weight+s*(brace*1.9-rush*(u.klass==="cavalry"?6:3.7));
+      if(a.card && !a.ranged && !a.follow){
+        const arc=s*Math.sin(Math.PI*into);
+        const path=a.card.route;
+        if(path==="vault"||path==="plunge"||path==="dive")dy-=arc*(path==="vault"?90:path==="plunge"?61:48);
+        else if(path==="swerve"||path==="wheel")dy+=arc*44*Math.cos(Math.PI*into);
+        else if(path==="ambush"||path==="flank"||path==="pincer")dy+=arc*37;
+        else if(path==="rush"||path==="stampede")dx+=dir*arc*13;
+      }
     }
     return {dx,dy,rush};
   }
@@ -223,7 +258,7 @@ export function startBattle(root, result, play, onDone, pocket) {
       const dying=!u.hp;
       const fade=span(age,35,290);
       if(dying && fade>=1)continue;
-      const acting=a?.src===u && a.main.kind!=="info" && phase>=0;
+      const acting=a?.src===u && (a.main.kind!=="info" || !!a.card) && phase>=0;
       const knock=span(age,0,284);
       const shock=Math.sin(Math.PI*Math.pow(knock,.63));
       const move=acting&&!reduced?travel(u,a,phase):{dx:0,dy:0,rush:0};
@@ -250,20 +285,36 @@ export function startBattle(root, result, play, onDone, pocket) {
     if(parts.length) drawArmy(rank,parts);
     if(a?.src && !reduced) {
       if(elapsed<a.lead && cut) {
-        if(elapsed<a.portrait) paintCall(cut,art,a.who,elapsed/a.portrait,w,h);
-        else paintComic(cut,art.comic,(elapsed-a.portrait)/a.panel,w,h);
-      } else if(a.main.kind!=="info" && fx) {
-        paintStrike(fx,a,phase,s);
-        if(a.main.skill && !a.heal) {
-          camera=Math.sin(Math.PI*limit(phase))**2;
+        announce(cut,art,a,elapsed,w,h);
+      } else if((a.main.kind!=="info" || a.card) && fx) {
+        if(a.card && a.card.model!=="dian")paintTechnique(fx,art,a,phase,s);
+        else paintStrike(fx,a,phase,s);
+        if(a.main.skill||a.card) {
+          const inFrame=a.follow?1:smooth(span(phase,.01,.45));
+          camera=a.chain?inFrame:inFrame*(1-smooth(span(phase,.57,.992)));
           const d=elapsed-a.when;
-          if(d>=0 && d<183 && a.targets.some(t=>t.e.amount>0))shake=Math.sin(d*.13)*(1-d/183)**2;
+          if(!a.heal && d>=0 && d<183 && a.targets.some(t=>t.e.amount>0))shake=Math.sin(d*.13)*(1-d/183)**2;
         }
       }
     }
     if(!reduced && stage) {
-      stage.style.scale=camera>0?String(1+.026*camera):"";
-      stage.style.translate=shake?`${5*s*shake}px ${3*s*shake}px`:"";
+      // Zoom the stage wrapper. Its children (army, trails, bars and damage)
+      // stay registered as the camera tracks the centre of the affected ranks.
+      if(camera>0){
+        const marks=a.targets.length?a.targets:[{u:a.src}];
+        const n=marks.length;
+        const cx=marks.reduce((v,m)=>v+m.u.x,0)/n;
+        const cy=marks.reduce((v,m)=>v+m.u.y,0)/n-54*s;
+        const gain=(n>2?.119:n===2?.176:.229)*camera;
+        const tx=(w*.50-(cx*.7+a.src.x*.3))*gain;
+        const ty=(h*.56-cy)*gain;
+        stage.style.scale=String(1+gain);
+        stage.style.translate=`${tx+4.2*s*shake}px ${ty+2.8*s*shake}px`;
+        if(shade)shade.style.opacity=String(camera*(a.indirect?.64:.49));
+      }else if(stage.style.scale){
+        stage.style.scale=stage.style.translate="";
+        if(shade)shade.style.opacity="";
+      }
     }
     for(let i=floating.length-1;i>=0;i--) {
       const {el,unit,start,life,tag}=floating[i];
@@ -272,7 +323,7 @@ export function startBattle(root, result, play, onDone, pocket) {
         el.remove();floating.splice(i,1);continue;
       }
       const offset=unit.side && unit.pos>3?18:0;
-      const floor=labelUntil>clock?(h<490?94:136):58;
+      const floor=labelUntil>clock?(h<490?66:89):52;
       const base=unit.y-(tag?112:70)*s;
       const stack=offset*s+(tag?-24*s:0);
       const rise=reduced?0:s*40*(1-(1-p)**2);
@@ -293,7 +344,8 @@ export function startBattle(root, result, play, onDone, pocket) {
     previous=now;
     // On a cold connection give the opening art a small, bounded head start.
     // The existing unit illustrations remain available if a sheet fails.
-    if(!cursor && !action && !reduced && wait<1150 && Object.values(art).some(i=>!i.complete)) {
+    if(!cursor && !action && !reduced && wait<1400 &&
+      (Object.values(art).some(i=>!i.complete)||units.get(beats[0]?.[0]?.actorId)?.face?.complete===false)) {
       wait+=dt;
       request=requestAnimationFrame(frame);
       return;
@@ -301,14 +353,15 @@ export function startBattle(root, result, play, onDone, pocket) {
     const beat=beats[cursor];
     if(beat && !action)action=prepare(beat);
     // A skill's first painted frame remains readable during fast playback.
-    const speed=action?.portrait && elapsed<action.portrait?Math.min(2,play.speed):play.speed;
+    const speed=action?.lead && elapsed<action.lead?Math.min(2,play.speed):play.speed;
     elapsed+=dt*speed;
     clock+=dt*speed;
     if (beat) {
       if(!action.drawn && action.src && !action.heal && action.main.kind!=="info" &&
          elapsed>=action.when-Math.min(190,action.length*.27)) {
         action.drawn=true;
-        cue("draw",action.main.skill ? .28:.16,Math.min(1.85,play.speed));
+        const key=action.card && action.ranged && !action.indirect ? "bow":"draw";
+        cue(key,action.main.skill||action.card ? .28:.16,Math.min(1.85,play.speed));
       }
       if(!hit && elapsed>=action.when) { impact(beat);hit=true; }
       paint();
@@ -363,11 +416,11 @@ export function startBattle(root, result, play, onDone, pocket) {
     root.removeEventListener?.("load",settle,true);
   }
   function settle() {
-    if(!finished && play.done && root.isConnected)paint();
+    if(!finished && root.isConnected && (play.done || !action&&cursor===0))paint();
   }
   layout();
+  root.addEventListener?.("load",settle,true);
   if(play.done) {
-    root.addEventListener("load",settle,true);
     return {layout,dispose};
   }
   document.addEventListener("visibilitychange",sync);

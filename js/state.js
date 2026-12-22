@@ -1265,12 +1265,17 @@ export function campaignBlock(state, nodeId) {
   return "";
 }
 
+// The scouting exercise may borrow the opposition without issuing an order.
+export function defendersFor(node) {
+  return node.enemies.map(e=>makeNpc(e.who,e.level,e.pos,e.hp,e.heals));
+}
+
 export function campaignFight(state, nodeId) {
   const blocked = campaignBlock(state, nodeId);
   if (blocked) return fail(blocked);
   const node = NODE[nodeId];
   const faction = FACTIONS.find(f => f.id === node.faction);
-  const enemies = node.enemies.map((e) => makeNpc(e.who, e.level, e.pos, e.hp, e.heals));
+  const enemies = defendersFor(node);
   const fought = fightUnits(state, enemies, node.name, "campaign");
   if (!fought.ok) return fought;
   state.lastFront = node.faction;

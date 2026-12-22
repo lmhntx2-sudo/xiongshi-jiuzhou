@@ -14,6 +14,8 @@ import {
   listLords, maxTroops, publicView, questCopy, relocationPreview, reminders, winterReason,
 } from "./state.js";
 import { officerBook } from "./officers.js";
+import { signature, replayLines } from "./signatures.js";
+import { costume, strideFor } from "./commanders.js";
 import { targetOf } from "./battle.js";
 import { soundOn } from "./battle-sound.js";
 import { afterHit } from "./motion.js";
@@ -52,7 +54,7 @@ export function render(state, view) {
   if (view.album) return officerBook(state || view.trialSave,view,portrait,esc);
   if (view.practice) return `<div class="board exercise" data-screen="battle">
     <div class="game-field"><main class="stage">${renderBattle(state,view)}</main></div>
-    <div class="phone-bar"><b>战法演武</b><button data-act="title">返回标题</button></div>
+    <div class="phone-bar"><b>战法演武</b>${state.champion?'<button data-act="choose-hero">‹ 返回选将</button>':'<button data-act="title">返回标题</button>'}</div>
     <aside class="pocket" aria-label="演武指挥">${fieldOrders(state,view)}</aside>
   </div>`;
   if (view.mode !== "play" || !state) return renderTitle(state, view);
@@ -100,9 +102,10 @@ function fieldOrders(state,view) {
   if (view.screen==="battle" && state.result) {
     const r=state.result;
     const heading = r.title?.split(" VS ").at(-1) || "战场";
-    if (view.practice && view.play?.done) return top("演武结束","虎卫 · 典韦") + vanguard(r) +
-      row(button("drill","再演一次","",true),button("title","返回标题")) + fieldRoster(state,r,true);
-    if (!view.play?.done) return top(view.practice?"虎卫 · 典韦":heading,view.practice?"战法演武":r.replay?"战报回放":"交战中") +
+    if (view.practice && view.play?.done) return top("演武结束",exerciseName(state)) +
+      exerciseActions(state) + vanguard(r) + fieldRoster(state,r,true);
+    if (!view.play?.done) return top(view.practice?exerciseName(state):heading,view.practice?(state.stageId?heading:"战法演武"):r.replay?"战报回放":"交战中") +
+      (view.practice && state.champion ? exerciseActions(state):"") +
       `<p class="pocket-log" data-battle-lines>两军对峙</p>` +
       row(button("pause","暂停"),button("speed",(view.play?.speed||1)+"×"),button("names","军情"),soundControl(),button("skip","跳过","",true)) + fieldRoster(state,r,false) +
       (r.events?.some(e=>e.charge) ? '<p class="morale-tip"><i></i> 金条为士气，蓄满后在出手时发动战法或计策。</p>' : "");
@@ -171,7 +174,7 @@ function renderTitle(state, view) {
       <div class="front-pair">${fronts}</div>
       <div class="gate-foot">
         <p>${view.trialSave ? "战役进度已保存" : "赵云、张梁、张角已整军"}　·　两路共用战役存档</p>
-        <button class="metal-ok gate-drill" data-act="drill">战法演武</button>
+        <button class="metal-ok gate-drill" data-act="arena">战法演武</button>
         <button class="metal-ok city-gate" data-act="trial-city">进入主城</button>
         <button class="metal-ok" data-act="new-lord">从平原开局</button>
         <button class="metal-ok" data-act="officers">群英谱</button> ${resume}
@@ -189,7 +192,7 @@ function renderTitle(state, view) {
       <label>主公名号 <input name="lord" type="text" maxlength="8" value="${esc(view.lordName || "长风")}" /></label>
       <div class="starters">${cards}</div>
       <p class="hero-stats" aria-live="polite"><b>${esc(hero.name)}</b>　统 ${hero.lead}　勇 ${hero.courage}　智 ${hero.intel}
-        <span class="signature"><strong>${esc(SKILLS[hero.skill].name)}</strong>　${esc(SKILLS[hero.skill].brief)}</span></p>
+        <span class="signature"><strong>${esc(signature(hero.id)?.title || SKILLS[hero.skill].name)}</strong>　${esc(SKILLS[hero.skill].brief)}</span></p>
       <div class="create-actions">
         <button type="button" class="metal-ok" data-act="officers">群英谱</button>
         ${view.preview ? '<button type="button" class="metal-ok" data-act="title">选择战役</button>' : ""}
@@ -694,6 +697,16 @@ function battleAssets(frame) {
       const type=sheetFor(u.klass || GENERAL[u.id]?.klass);
       if (type) names.add((side ? "red-" : "") + type);
       if (["jiaxu","zhaolin","zhangjiao","qiantao"].includes(u.id)) names.add("aces");
+      const card=signature(u.id);
+      if(card){
+        const model=costume(card,GENERAL[u.id]);
+        if(model)names.add(model[0]);
+        const stride=strideFor(model);
+        if(stride)names.add(stride[0]);
+        if(card.model!=="dian")names.add("omens");
+        names.add(card.art);
+        if(card.model!=="dian")names.add("inscriptions"+Math.floor(card.index/40));
+      }
       if (u.id==="pw_wei_60") for (const key of ["warrior","dash","comic","shout"]) names.add(key);
     }
   }
@@ -709,15 +722,28 @@ function meterCharge(unit,tracked) {
   return `<em class="spirit${value===100?" primed":""}" style="--qi:${value/100}" title="士气 ${value}/100" aria-label="士气 ${value}/100"></em>`;
 }
 
-function rehearsalActions() {
-  return `<div class="rowline"><button type="button" class="btn" data-act="drill">再演一次</button>
-    <button type="button" class="btn ghost" data-act="title">返回标题</button></div>`;
+function exerciseName(scene) {
+  const card=signature(scene.champion);
+  return card ? card.name+" · "+card.title : "虎卫 · 典韦";
+}
+function exerciseActions(scene) {
+  if(!scene.champion) return `<div class="rowline legacy-try"><button type="button" class="btn" data-act="drill">再演一次</button>
+    <button type="button" class="btn ghost" data-act="choose-hero">换将</button><button type="button" class="btn ghost" data-act="title">返回标题</button></div>`;
+  return `<nav aria-label="演武选将" class="hero-actions">
+    <button type="button" data-act="hero-prev">‹ 上一将</button>
+    <button type="button" data-act="drill">重演</button>
+    <button type="button" data-act="hero-next">下一将 ›</button>
+    <button type="button" data-act="choose-hero">换将</button>
+  </nav>`;
 }
 
-function armyHtml(units, mirror, tracked) {
+// In an open drill centre the leading file and keep its ranks aligned on
+// both sides. Campaign encounters always retain the map's original lanes.
+const exhibitionLane=[0,2,1,3,5,4,6,8,7,9];
+function armyHtml(units, mirror, tracked, exhibition) {
   const flag = flagDraw(mirror ? "red" : "blue", mirror);
   return units.map(u => {
-    const spot = FORM[u.pos] || FORM[5];
+    const spot = FORM[exhibition?exhibitionLane[u.pos]:u.pos] || FORM[5];
     const x = mirror ? 1000 - spot[0] : spot[0];
     const y = spot[1];
     const kind = stackKind(u.klass?u:GENERAL[u.id]||u);
@@ -746,7 +772,8 @@ function renderBattle(state, view) {
   if (!result) return `<div class="scene battle"></div>`;
   const play = view.play || { i: result.events?.length || 0, done: true };
   const frame = applyPlayback(result, play.i || 0);
-  const log = frame.shown.slice(-2).map((e) => `<div>${esc(e.text)}</div>`).join("");
+  const log = replayLines(frame.shown).slice(-2).map(text=>`<div>${esc(text)}</div>`).join("");
+  const exhibition = !!(view.practice && state.champion && !result.stage);
   const done = play.done || (play.i || 0) >= (result.events?.length || 0);
   const reward = (result.rewards || []).join("，");
   const round = frame.shown.length ? (frame.shown[frame.shown.length - 1].round || 1) : 1;
@@ -760,14 +787,16 @@ function renderBattle(state, view) {
     return now / max;
   };
   const tracked=result.events?.some(e=>e.charge);
-  const terrain=view.practice || node?.faction==="hanzhong" ? "motion/field" :
+  const terrain=result.stage ? (["huainan","xiaoshi"].includes(result.stage)?"realm/river":result.stage==="hanzhong"?"motion/field":"realm/pass") :
+    view.practice || node?.faction==="hanzhong" ? "motion/field" :
     node?.faction==="huainan" || node?.faction==="xiaoshi" ? "realm/river" : "realm/pass";
   return `<div class="canvas flash battlefield${play.names ? " labels" : ""}">
     <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="600" style="width:1000px;height:600px;background-image:url(${ART}/${terrain}.webp),url(${ART}/realm/valley.webp)">
       ${battleAssets(frame)}
+      <div class="battle-light" aria-hidden="true"></div>
       <canvas class="ink-ranks" aria-hidden="true"></canvas>
-      ${armyHtml(frame.left, false, tracked)}
-      ${armyHtml(frame.right, true, tracked)}
+      ${armyHtml(frame.left, false, tracked, exhibition)}
+      ${armyHtml(frame.right, true, tracked, exhibition)}
       <div class="effects" aria-hidden="true"><canvas class="ink-effects"></canvas></div>
     </div></div>
     <div class="canvas-ui">
@@ -778,6 +807,7 @@ function renderBattle(state, view) {
     </div>
     <div class="roundchip">第 ${round} 回合</div>
     <canvas class="ink-cut" aria-hidden="true"></canvas>
+    ${view.practice && state.champion && !done ? exerciseActions(state):""}
     <div class="move-name" role="status" aria-live="polite"></div>
     <div class="battle-progress"><i style="transform:scaleX(${done ? 1 : 0})"></i></div>
     <div class="battlelog">${log || "<span class='muted'>两军对峙</span>"}</div>
@@ -790,7 +820,7 @@ function renderBattle(state, view) {
     </div>
     </div></div>
     ${done && view.practice ? `<div class="veil"><section class="sheet frame verdict win"><header><h2>演武结束</h2></header>
-      <div class="body"><p>虎卫 · 典韦　/　${result.rounds} 回合</p>${vanguard(result)}${rehearsalActions()}</div>
+      <div class="body"><p>${esc(exerciseName(state))}　/　${result.rounds} 回合</p>${vanguard(result)}${exerciseActions(state)}</div>
       </section></div>` : done ? `<div class="veil"><section class="sheet frame verdict ${result.win?"win":"retreat"}"><header><h2>${result.replay?"回放 · ":""}${result.draw ? "平局" : result.win ? "胜利" : "败北"}</h2></header><div class="body">
       <p>${result.draw ? "二十回合已尽，两军未分胜负，判为平局。" : result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
       ${vanguard(result)}
@@ -920,7 +950,7 @@ function renderRecruit(state) {
     const have = owned.has(g.id);
     const price = g.prestige ? `威望 ${g.prestige}` : `${g.silver || 0} 银`;
     const ready = !have && (g.prestige ? state.res.prestige >= g.prestige : state.offers?.[g.id]);
-    return `<article class="card available-lord ${have ? "on" : ""}">${portrait(g.art,"portrait sm")}<span><b>${esc(g.name)}</b><br>${esc(g.troop)} · ${esc(SKILLS[g.skill]?.name || "")}<br>${esc(price)}</span>
+    return `<article class="card available-lord ${have ? "on" : ""}">${portrait(g.art,"portrait sm")}<span><b>${esc(g.name)}</b><br>${esc(g.troop)} · ${esc(signature(g.id)?.title || SKILLS[g.skill]?.name || "")}<br>${esc(price)}</span>
       ${have ? "<span>在营</span>" : ready ? `<button type="button" class="btn" data-act="recruit" data-arg="${g.id}">招募</button>` : "<span class=\"muted\">未开放</span>"}</article>`;
   };
   return `<p class="muted">击败主将后用银币招募。选定国家后，威望够了会有本国威望将。</p>
@@ -971,7 +1001,8 @@ function renderFormation(state, view) {
     <div class="rowline">${inField.includes(g.id) ? `<button type="button" class="btn ghost" data-act="bench" data-arg="${g.id}">撤下</button>` : ""}
     <button type="button" class="btn ${!state.formation.armed ? "attn" : ""}" data-act="arm">设为默认</button></div></div>
     <div>
-      <p><b>${esc(d.name)}</b> ${g.level} 级<br>兵力 ${g.troops}/${maxTroops(state, g)}<br>统 ${g.lead} 勇 ${g.courage} 智 ${g.intel}<br>${esc(d.troop)} · ${esc(SKILLS[d.skill].name)}</p>
+      <p><b>${esc(d.name)}</b> ${g.level} 级<br>兵力 ${g.troops}/${maxTroops(state, g)}<br>统 ${g.lead} 勇 ${g.courage} 智 ${g.intel}<br>${esc(d.troop)} · ${esc(signature(d.id)?.title || SKILLS[d.skill].name)}</p>
+      ${signature(d.id)?`<button type="button" data-act="try-leader" data-arg="${esc(d.id)}" class="btn ghost">试招 · ${esc(signature(d.id).title)}</button>`:""}
       <p><b>${esc(form.name)} ${level ? level + "级" : "未研习"}</b><br>${esc(form.desc)}</p>
       <p class="muted">${state.formation.armed ? "已是默认阵" : "改动后需设为默认"}。右列是前排。</p>
       <div class="rowline available-forms">${forms}</div>
@@ -1182,7 +1213,7 @@ function renderRoster(state) {
       ${portrait(d.art, "portrait")}
       <span class="gencard-copy">
         <span class="gencard-name"><b>${esc(d.name)}</b>${lead}<em>Lv.${g.level}${g.reborn ? ` · 转${g.reborn}` : ""}</em></span>
-        <span class="gencard-line">${esc(d.troop)} · ${esc(SKILLS[d.skill]?.name || "无")}</span>
+        <span class="gencard-line">${esc(d.troop)} · ${esc(signature(d.id)?.title || SKILLS[d.skill]?.name || "无")}</span>
         <span class="gencard-line">兵力 ${g.troops}/${maxTroops(state, g)}</span>
         <span class="gencard-stats"><span>统 ${g.lead}</span><span>勇 ${g.courage}</span><span>智 ${g.intel}</span></span>
       </span>
@@ -1272,7 +1303,7 @@ function renderSecretary(state, view) {
     const owned = new Set(state.generals.map(g=>g.id));
     const entries = GENERALS.filter(g=>!g.foe);
     const codex = entries.filter(g=>owned.has(g.id) || state.offers?.[g.id])
-      .map(g=>`<article>${esc(g.name)} · ${esc(g.troop)}<br><span class="muted">${esc(SKILLS[g.skill]?.brief || "")}</span>
+      .map(g=>`<article>${esc(g.name)} · ${esc(g.troop)}<br><span class="muted">${esc(signature(g.id)?.title || "兵技")} · ${esc(signature(g.id)?.about || SKILLS[g.skill]?.brief || "")}</span>
         ${owned.has(g.id) ? "" : `<button class="btn ghost" data-act="recruit" data-arg="${g.id}">招募 · 银 ${g.silver}</button>`}</article>`).join("");
     return `${summary}<h3>已招募 ${owned.size} 名　<button class="btn ghost" data-act="officers">群英谱</button></h3><div class="shop">${codex}</div>`;
   }
@@ -1468,6 +1499,7 @@ function renderNode(state, id, view) {
         <button class="btn sword" data-act="fight" data-arg="${id}" ${disabled ? "disabled" : ""}>攻击</button>
         <button class="btn ghost" data-act="open-form">布阵</button>
         <button class="btn ghost" data-act="open" data-arg="chapter">攻略</button>
+        <button class="btn ghost guest-officer" data-act="arena" data-arg="${esc(id)}">试将</button>
         ${resupply}
         ${view.trial && needRest ? '<button class="btn" data-act="rest">休整一日</button>' : ""}
       </div>

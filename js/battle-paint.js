@@ -1,3 +1,5 @@
+import { leaderCel } from "./commanders.js";
+
 // Shared 2D battle renderer. Poses are drawn cels. Each foot has a registered
 // floor line and the paths are clocked by the replay, never by monitor refresh.
 const PI=Math.PI, tau=PI*2;
@@ -82,15 +84,19 @@ function warriorPose(p,follow) {
 function companyCels(parts,u,art,t) {
   const {klass:type,x,y,size:s,side,phase:p,hit:shock,dying}=u;
   const dir=side?-1:1, sheet=art[(side?"red-":"")+sheetFor(type)];
+  const model=u.costume, officer=model && art[model[0]];
+  const featured=!!model && usable(officer);
+  const solo=featured && ["scheme","medic","support"].includes(type);
+  if(solo){leaderCel(parts,u,model,officer,true,t,art);return true;}
   if (!usable(sheet)) return false;
   const horse=type==="cavalry", mage=type==="scheme", spear=type==="spear";
   const leader=u.id==="pw_wei_60" && usable(art.warrior);
   const deep=type==="archer" || spear;
-  const count=mage?1:horse?4:leader?4:6;
+  const count=mage?1:horse?featured?3:4:leader||featured?4:6;
   const frac=u.maxHp>0 ? u.hp/u.maxHp : 1;
   const loss=frac<.22?3:frac<.5?2:frac<.72?1:0;
   const live=Math.max(1,count-loss);
-  const file=horse||leader?2:3;
+  const file=horse||leader||featured?2:3;
   const scale=horse?72:mage?89:spear?60:55;
   const ride=u.rush||0;
   const spin=(u.pos*5+side*3)*227;
@@ -107,7 +113,7 @@ function companyCels(parts,u,art,t) {
     const v=i*3.17+u.pos*1.6;
     const swaying=Math.sin(clock/359)*.008;
     const wobble=mode==="stand" ? swaying : (horse ? .042:.025)*Math.sin(clock/36);
-    const fx=x+dir*s*((horse?42:30)*(.5-col)-radius*(horse?17:10)-(leader?19:0)-ride*delay*105+Math.cos(v)*1.6);
+    const fx=x+dir*s*((horse?42:30)*(.5-col)-radius*(horse?17:10)-(leader?19:featured?horse?27:18:0)-ride*delay*105+Math.cos(v)*1.6);
     const fy=y+s*(radius*(horse?21:16)-col*(horse?12:9)-(horse?13:mage?4:17)+Math.sin(v)*1.6);
     const dyingPose=(fading || dying) && !mage && !horse && !deep;
     const frame=dyingPose && shock>.2 ? 11:soldierPose(type,j,q,clock,mode,side,shock);
@@ -116,6 +122,7 @@ function companyCels(parts,u,art,t) {
     parts.push({sheet,frame,x:fx-dir*shock*s*(j%3)*3,y:fy,foot:fy-h*lift,r:h,dir,
       alpha:(fading?1-u.fade:1)*(dying?1-(u.fade||0):1)*(col===2 ? .91:1)});
   }
+  if(featured)leaderCel(parts,u,model,officer,false,t,art);
   if(leader){
     const h=s*111;
     const running=ride>.06 && p!=null && p<.344 && !u.follow && usable(art.dash);

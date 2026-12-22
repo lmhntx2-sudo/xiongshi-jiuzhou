@@ -29,6 +29,17 @@ function makeBank(ctx) {
   create("fire",.8,(t,p,n,f,a)=>hit(t)*.46+(.77*f+.37*a+.54*n*exp(-26*t))*(1-p)**1.68);
   create("thunder",.67,(t,p,n,f,a)=>((.5+.5*sin(84*t))*n*exp(-12*t)+.97*f+.33*a)*(1-p)**2);
   create("chime",.72,(t,p,n,f,a)=>.37*(sin(2*tau*294*t)+sin(2*tau*440*t)+.55*sin(2*tau*587*t))*exp(-5*t));
+  create("warDrum",.66,(t,p,n,f)=>[0,.143,.315].reduce((sum,at,i)=>{
+    const k=t-at;
+    return k<0?sum:sum+(.69+.1*i)*(hit(k)+.52*sin(tau*(99-i*9)*k)*exp(-12*k)+.22*f*exp(-29*k));
+  },0));
+  create("strings",.86,(t)=>[392,587,784,988].reduce((sum,hz,i)=>{
+    const k=t-.061*i;
+    return k<0?sum:sum+.32*(sin(tau*hz*k)+.37*sin(tau*hz*2.011*k))*exp(-7*k);
+  },0));
+  create("surf",.88,(t,p,n,f,a)=>Math.sin(Math.PI*Math.sqrt(p))**2*(f*.8+a*.28+n*.09));
+  create("bow",.33,(t,p,n,f,a)=>.41*sin(tau*(482*t-.95*exp(-69*t)))*exp(-19*t)+
+    (.24*n+.5*a)*sin(Math.PI*p)**1.67);
   return bank;
 }
 function hush() {
