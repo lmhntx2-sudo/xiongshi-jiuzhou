@@ -99,13 +99,13 @@ test('trial pair can finish either route first, including a cheap retry', () => 
           assert.ok(!r.draw, id);
           if (!r.win) assert.equal(s.res.orders + s.freeCampaign, orders);
           if (id === 'xs17') {
-            assert.ok(r.events.some(e => e.actor === '蔡纫' && e.target === '潘翀'));
-            assert.ok(r.events.some(e => e.actor === '潘翀' && e.amount > 0));
+            assert.ok(r.events.some(e => e.actor === '蔡琰' && e.target === '韩馥'));
+            assert.ok(r.events.some(e => e.actor === '韩馥' && e.amount > 0));
           }
           if (id === 'xs18') {
             const heals = r.events.filter(e => e.kind === 'heal');
             assert.ok(heals.length <= 2 && heals.every(e => e.amount > 0));
-            assert.ok(r.events.some(e => e.actor === '华歧' && e.kind !== 'heal' && e.amount > 0));
+            assert.ok(r.events.some(e => e.actor === '华佗' && e.kind !== 'heal' && e.amount > 0));
           }
           game.dismissResult(s);
         }

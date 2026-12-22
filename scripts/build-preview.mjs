@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync } fro
 import { join, dirname, extname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Script } from 'node:vm';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { prepareSouth, play } from '../tests/fixtures/campaign.mjs';
 
@@ -56,7 +57,7 @@ function emit(file) {
       return '';
     });
   if (file === 'js/main.js') {
-    const draw = 'const resolveArt = markup => markup;';
+    const draw = 'const resolveArt = quickArt(document.getElementById("campaign-symbols"));';
     assert.ok(code.includes(draw), 'Review the HTML asset mapping after changing draw()');
     code = code.replace(draw, 'const resolveArt = artwork;');
   }
@@ -125,13 +126,29 @@ console.log('Built', preview, emitted.size, 'modules,', Object.keys(art).length,
 // Use the exact same JSON checkpoint as the standalone build.
 if (process.argv.includes('--static')) {
   const folder = join(root, 'preview', 'web');
+  // A returning player may still have older modules cached at this URL.
+  // Stamp the complete module graph together so imports never mix releases.
+  const hash = createHash("sha256").update(css);
+  for (const file of emitted) hash.update(file).update(read(file));
+  const cacheKey = hash.digest("hex").slice(0,12);
   for (const path of [...emitted, 'css/game.css', 'css/realm.css', ...Object.keys(art)]) {
     const to = join(folder, path);
     mkdirSync(dirname(to), { recursive: true });
-    copyFileSync(join(root, path), to);
+    if (emitted.has(path)) {
+      const source=read(path).replace(/(\bfrom\s*["']\.[^"']*\.js)(?=["'])/g,`$1?v=${cacheKey}`);
+      writeFileSync(to,source);
+    } else copyFileSync(join(root, path), to);
   }
-  const page = read('index.html').replace('assets/art/realm/county.webp','assets/art/campaign/fronts.webp').replace('  <script type="module"', () =>
-    '  <script type="application/json" id="campaign-sample">' + json(s) + '</script>\n  <script type="module"');
+  // Bundle small repeated symbols with the title. Larger illustrations are
+  // individual, on-demand local requests. No extra server is required.
+  const symbols = Object.fromEntries(Object.entries(art)
+    .filter(([path])=>/^assets\/art\/(realm\/(insignia|camps)-|ui\/icon_|battle\/(flag_|ui_vs))/.test(path))
+    .map(([path,[,bytes]])=>[path,bytes]));
+  const page = read('index.html')
+    .replace(/((?:href|src)="(?:js|css)\/[\w.-]+\.(?:js|css))"/g, `$1?v=${cacheKey}"`)
+    .replace('assets/art/realm/county.webp','assets/art/campaign/fronts.webp').replace('  <script type="module"', () =>
+    '  <script type="application/json" id="campaign-sample">' + json(s) + '</script>\n' +
+    '  <script type="application/json" id="campaign-symbols">' + json(symbols) + '</script>\n  <script type="module"');
   assert.ok(page.includes('id="campaign-sample"'));
   writeFileSync(join(folder, 'index.html'), page);
   console.log('Static preview', folder);

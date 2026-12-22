@@ -1,9 +1,11 @@
 import { FACTIONS, NODES, ITEM, NATIONS, REGIONS } from "./data.js";
 import { CD_CLEAR_PER_GOLD, REAL_MS_PER_GAME_MIN } from "./formulas.js";
+import { protectArt, keepRecoveredArt, quickArt, prepareTitle, prepareField } from "./artwork.js";
 import { startBattle } from "./motion.js";
+import { saveSlots } from "./save-slots.js";
 import { render, renderModal, patch, readField, fitMapPan, rememberMapPan } from "./ui.js";
 import {
-  abandonMine, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
+  abandonMine, adoptPositions, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
   claimDaily, claimFaction, claimMain, claimSalary, claimSecretary, clearCooldown, conquerFarm, conquerMine, corpsWar, createGame,
   cultivate, delegate, hunt, inspireCorps, nationWar, postChat, setTruce, upgradeBadge,
   describeEnhance, describeForm, describeTech, describeTrade, dismissResult, dropFarm, enchantItem, enhanceItem, enqueueBuild, enqueueForm, enqueueTech,
@@ -20,12 +22,13 @@ const KEY = sample ? "xiongshi-jiuzhou-preview-v2" : "xiongshi-jiuzhou-v2";
 const TRIAL_KEY = KEY + "-south-v1";
 const EARLIER_KEY = KEY + "-campaign";
 const app = document.querySelector("#app");
+protectArt(app);
 let resetNotice = "";
-const session = new Map();
+const slots = saveSlots(()=>window.localStorage);
 
 function loadSlot(key) {
   try {
-    const raw = session.get(key) || localStorage.getItem(key);
+    const raw = slots.read(key);
     if (!raw) return null;
     const saved = revive(JSON.parse(raw));
     // Battle costs and awards are already committed before the replay starts.
@@ -75,12 +78,15 @@ function persist() {
   const key = activeSlot();
   const raw = JSON.stringify({ ...state, result:null });
   checkpoint = state.abs;
-  session.set(key, raw);
-  try {
-    localStorage.setItem(key, raw);
-  } catch {
-    view.resetNotice = "进度只在本次打开时保留。";
-  }
+  const status=slots.write(key,raw);
+  if (status==="changed") resumeElsewhere();
+  if (status==="memory") view.resetNotice = "进度只在本次打开时保留。";
+}
+
+function resumeElsewhere() {
+  view.album=null;
+  view.resetNotice="另一窗口已更新存档，请从最新进度继续。";
+  title();
 }
 
 function preferredFront(s) {
@@ -101,6 +107,7 @@ function closeSheet() {
 
 function enter(save, front, earlier = false, atCity = false) {
   state = save;
+  view.resetNotice = resetNotice;
   view.earlier = earlier;
   view.trial = Boolean(front);
   view.mode = "play";
@@ -134,7 +141,7 @@ function title() {
   draw();
 }
 
-const resolveArt = markup => markup;
+const resolveArt = quickArt(document.getElementById("campaign-symbols"));
 const template = document.createElement("template");
 let screenKey = "", panelKey = "", director = null;
 const tickingPanels = new Set(["fields","field","calendar","node","build","buildings","barracks","drill","tech","market","enhance","corps","shop","quest"]);
@@ -150,7 +157,7 @@ function fitCanvas() {
   if (!board) return;
   const w=app.clientWidth, h=app.clientHeight;
   const narrow=w<=h && w<=920;
-  const layout = !narrow ? "wide" : view.mode!=="play" ? "cover" : view.turned ? "turned" : "pocket";
+  const layout = !narrow ? "wide" : (view.mode!=="play" || view.album) ? "cover" : view.turned ? "turned" : "pocket";
   app.dataset.layout=layout;
   const turn=document.getElementById("turn");
   if (turn) turn.textContent=layout==="turned"?"恢复竖屏":"旋转画面";
@@ -203,6 +210,7 @@ function updateNode(current, next) {
     return;
   }
   if (current.isEqualNode(next)) return;
+  if (current.tagName === "IMG" && keepRecoveredArt(current,next)) return;
   if (current.dataset.act !== next.dataset.act || current.dataset.arg !== next.dataset.arg ||
       current.getAttribute("name") !== next.getAttribute("name")) {
     current.replaceWith(next);
@@ -245,11 +253,11 @@ function beginBattle() {
   view.modal = null;
   view.returnNode = null;
   view.screen = "battle";
-  view.play = { i:0, paused:false, speed:view.speed || 1, done:false };
+  view.play = { i:0, paused:false, speed:view.speed || 1, names:!!view.names, done:false };
 }
 
 function draw() {
-  const key = [view.mode,view.creating,view.screen,view.faction,view.worldTab,view.play?.done].join("/");
+  const key = [view.mode,view.creating,!!view.album,view.screen,view.faction,view.worldTab,view.play?.done].join("/");
   const panel = [view.modal?.name,view.modal?.id,view.tab,view.archive].join("/");
   const markup = resolveArt(render(state,view));
   if (key !== screenKey || !app.firstElementChild) {
@@ -263,6 +271,7 @@ function draw() {
     updateNode(app.firstElementChild,template.content.firstElementChild);
   }
   if (panelKey !== panel) {
+    if (view.modal?.name === "node") prepareField(state,view.modal.id,resolveArt);
     const box = app.querySelector(".board > .veil .body");
     if (box) box.scrollTop = 0;
     panelKey = panel;
@@ -344,6 +353,35 @@ function goToTask() {
 
 function act(name, arg, arg2, arg3) {
   let res = null;
+  if (name === "officers") {
+    view.album = {group:"choice", page:0, search:""};
+    draw();
+    return;
+  }
+  if (view.album) {
+    const book = view.album;
+    if (name === "book-exit") view.album = null;
+    else if (name === "book-pick") {
+      view.pick = arg;
+      view.creating = true;
+      view.album = null;
+    } else if (name === "book-visit") {
+      const owned = state.generals.some(g=>g.id===arg);
+      if (owned) view.gid = arg;
+      view.tab = owned ? "train" : "recruit";
+      view.album = null;
+      open("drill");
+    } else if (name === "book-select") book.current = arg;
+    else if (name === "book-group") view.album = {group:arg,page:0,search:""};
+    else if (name === "book-page") {
+      book.page += Number(arg);
+      book.current = null;
+    } else return;
+    draw();
+    const field=app.querySelector("[name=officer-search]");
+    if (field && !view.album?.search) field.value = "";
+    return;
+  }
   if (name === "pick") { view.pick = arg; draw(); return; }
   if (name === "new-lord") { view.creating = true; draw(); return; }
   if (name === "title") { if (view.mode === "play") persist(); title(); return; }
@@ -397,8 +435,9 @@ function act(name, arg, arg2, arg3) {
   if (view.confirm) return;
   if (view.screen === "battle" && view.play && !view.play.done) {
     if (name === "skip") finishBattle();
-    else if (name === "pause" || name === "speed") {
+    else if (name === "names" || name === "pause" || name === "speed") {
       if (name === "pause") view.play.paused = !view.play.paused;
+      else if (name === "names") view.names = view.play.names = !view.play.names;
       else view.speed = view.play.speed = (view.play.speed % 3) + 1;
       director?.sync();
     }
@@ -415,6 +454,29 @@ function act(name, arg, arg2, arg3) {
     }
   }
   if (name === "close") closeSheet();
+  else if (name === "tactics" || name === "plan-reset") {
+    view.returnNode = view.modal.id;
+    view.modal = {name:"tactics", id:view.modal.id, slots:{...state.formation.slots}, selected:null};
+  }
+  else if (name === "tactic-seat" && view.modal?.name === "tactics") {
+    const draft = view.modal;
+    if (draft.selected && draft.selected !== draft.slots[arg]) {
+      const copy = {...state,formation:{...state.formation,slots:draft.slots}};
+      const moved = place(copy,draft.selected,Number(arg));
+      if (moved.ok) {
+        draft.slots = copy.formation.slots;
+        draft.preview = draft.selected;
+        draft.selected = null;
+      } else say(moved.error);
+    } else {
+      draft.selected = draft.selected === draft.slots[arg] ? null : draft.slots[arg] || null;
+      draft.preview = draft.selected;
+    }
+  }
+  else if (name === "plan-use" && view.modal?.name === "tactics") {
+    res = adoptPositions(state,view.modal.slots);
+    if (res.ok) { closeSheet(); res.text="阵型已采用"; }
+  }
   else if (name === "open") {
     if (arg === "secretary") view.archive = "reports";
     if (arg === "drill" && view.tab === "form" && !state.formation.armed) view.highlightArm = true;
@@ -657,6 +719,17 @@ app.addEventListener("click", (event) => {
 
 app.addEventListener("input", (event) => {
   if (event.target?.name === "lord") view.lordName = event.target.value;
+  if (event.target.name === "officer-search" && view.album && !event.isComposing) {
+    Object.assign(view.album, {search:event.target.value, current:null, page:0});
+    draw();
+  }
+});
+
+app.addEventListener("compositionend", event=>{
+  if (event.target.name === "officer-search" && view.album) {
+    Object.assign(view.album, {search:event.target.value, current:null, page:0});
+    draw();
+  }
 });
 
 function frame() {
@@ -665,7 +738,7 @@ function frame() {
   if (state.abs === seenAbs) return;
   seenAbs = state.abs;
   if (notes.length || seenAbs - checkpoint >= 12) persist();
-  if (view.screen === "battle") return;
+  if (view.mode !== "play" || view.screen === "battle" || view.album) return;
   if (notes.length || (view.screen === "world" && !view.modal && view.worldTab !== "chat" && seenAbs%10===0)) draw();
   else {
     patch(app,state);
@@ -679,7 +752,8 @@ function flush() {
 
 app.addEventListener("keydown", (event)=>{
   if (event.key !== "Escape" || event.isComposing) return;
-  if (view.confirm) act("confirm-no");
+  if (view.album) act("book-exit");
+  else if (view.confirm) act("confirm-no");
   else if (view.modal) act("close");
   else if (view.play && !view.play.done) act("pause");
 });
@@ -689,8 +763,18 @@ document.getElementById("turn")?.addEventListener("click",()=>{
   fitCanvas();
 });
 draw();
+const warmStart = ()=>{ if (view.mode==="title") prepareTitle(resolveArt); };
+if (window.requestIdleCallback) window.requestIdleCallback(warmStart,{timeout:1200});
+else setTimeout(warmStart,100);
 window.addEventListener("resize",fitCanvas);
 window.addEventListener("pagehide",flush);
+window.addEventListener("storage",event=>{
+  if (view.mode==="play") {
+    if ((!event.key || event.key===activeSlot()) && slots.changed(activeSlot())) resumeElsewhere();
+    return;
+  }
+  if (!view.album && !view.creating && (!event.key || [KEY,TRIAL_KEY,EARLIER_KEY].includes(event.key))) title();
+});
 document.addEventListener("visibilitychange", () => document.hidden ? flush() : frame());
 if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitCanvas).observe(app);
 setInterval(frame,250);

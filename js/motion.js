@@ -100,21 +100,93 @@ export function startBattle(root, result, play, onDone, pocket) {
   const translate = (x,y) => `translate3d(${x}px,${y}px,0)`;
   const scale = p => `scaleX(${p})`;
 
-  function volley(src,target,offset) {
-    const bolt=src.klass==="mechanic";
-    const vx=target.x-src.x, vy=target.y-src.y + offset*size;
-    const arc=Math.min((bolt?12:58)*size,Math.abs(vx)*.1) + offset*size*.55;
-    const aim=t=>translate(vx*t,vy*t-4*arc*t*(1-t)) +
-      ` rotate(${Math.atan2(vy-4*arc*(1-2*t),vx)}rad)`;
-    const arrow=effect(bolt?"missile bolt":"missile",src.x,src.y-(40+offset*.35)*size);
-    motion(arrow,[
-      {transform:aim(0),opacity:0},
-      {transform:aim(0),opacity:1,offset:.26+offset*.006},
-      {transform:aim(.25),opacity:1,offset:.44},
-      {transform:aim(.5),opacity:1,offset:.62},
-      {transform:aim(.75),opacity:1,offset:.80},
-      {transform:aim(1),opacity:0}
-    ],duration*.46,true);
+  function volley(src,target,offset,magic=false) {
+    const bolt = src.klass==="mechanic";
+    const dx = target.x-src.x;
+    const ax = Math.sign(dx)*29*size;
+    const startY = src.y-(40+offset*.55)*size;
+    const vx = dx-ax, vy = target.y-startY-(32-offset)*size;
+    const arc = Math.min((bolt?13:magic?77:51)*size,Math.abs(vx)*.145)+(offset+4)*size*.41;
+    const release = .22 + offset*.005;
+    const arrow=effect(magic?"missile ember":bolt?"missile bolt":"missile",src.x+ax,startY);
+    const path=[{opacity:0,offset:0,transform:translate(0,0)}];
+    // Orient each shaft along the tangent to its ballistic arc.
+    for (let i=0;i<=9;++i) {
+      const p=i/9;
+      path.push({
+        transform:translate(vx*p,vy*p-4*arc*p*(1-p))+
+          ` rotate(${Math.atan2(vy-4*arc*(1-2*p),vx)}rad)`,
+        opacity:i===9?0:1,offset:release+(1-release)*p
+      });
+    }
+    motion(arrow,path,duration*.46,true);
+  }
+
+  function embark(src,x,y,ranged) {
+    const dir=src.side?-1:1;
+    const cavalry=src.klass==="cavalry";
+    const step=(cavalry?6:3.5)*size;
+    const reach=Math.min(1,Math.hypot(x,y)/(120*size));
+    const displacement=(p,lift=0)=>translate(x*p,y*p-lift*step*reach);
+    // Load the leading foot, accelerate to contact and hold for the hit.
+    const path=[
+      {transform:translate(0,0),easing:"ease-out"},
+      {transform:translate(-dir*7*size,1.8*size),offset:.105,easing:"cubic-bezier(.48,0,.72,.6)"},
+      {transform:displacement(.26,.58),offset:.235},
+      {transform:displacement(.48),offset:.30},
+      {transform:displacement(.79,1.08),offset:.375,easing:"ease-out"},
+      {transform:displacement(1),offset:.458},
+      {transform:displacement(.985),offset:.56,easing:"ease-in"},
+      {transform:displacement(.72,.78),offset:.69},
+      {transform:displacement(.48),offset:.765},
+      {transform:displacement(.14,.75),offset:.87,easing:"ease-out"},
+      {transform:displacement(0),offset:1}
+    ];
+    motion(src.squad,path,duration);
+    // Each rank plants its feet in sequence. No scaling or stretching soldiers.
+    for (const line of src.squad.querySelectorAll(".rank-file")) {
+      const rear=line.classList.contains("rear");
+      const lag=rear ? .056 : 0;
+      const pull=(rear?-1:1)*dir*size;
+      motion(line,[
+        {transform:translate(0,0)},
+        {transform:translate(-4*dir*size,0),offset:.11+lag},
+        {transform:translate(pull*10,-step*.55),offset:.295+lag},
+        {transform:translate(pull*6,1*size),offset:.421+lag},
+        {transform:translate(0,0),offset:.63+lag},
+        {transform:translate(-pull*6,-step*.5),offset:.77+lag},
+        {transform:translate(0,0)}
+      ],duration);
+      const draw=(ranged ? .14 : .27)+lag;
+      for(const [cls,rest] of [["standing",1],["striking",0]]) {
+        motion(line.querySelector("."+cls), [
+          {opacity:rest},{opacity:rest,offset:draw},{opacity:1-rest,offset:draw+.035},
+          {opacity:1-rest,offset:.58+lag},{opacity:rest,offset:.635+lag},{opacity:rest}
+        ],duration);
+      }
+    }
+  }
+
+  function ring(dst,kind,hasLoss) {
+    const block=kind==="block", spark=kind==="crit" || kind==="skill" || kind==="scheme";
+    if (!hasLoss && !block) return;
+    const hot=kind==="scheme";
+    const x=dst.x+(dst.side?-19:19)*size, y=dst.y-36*size;
+    const count=play.speed===3?3:spark?12:6;
+    for(let i=0;i<count;i++){
+      const theta=(i*.618+.32)*2*Math.PI;
+      const v=(i%4+4)*(spark?11:7)*size;
+      const dx=Math.cos(theta)*v;
+      const dy=(Math.sin(theta)-.55)*v;
+      const particle=effect("cinder"+(block?" steel":hot?" fire":""),x,y);
+      const point=t=>translate(dx*t,dy*t+(hot?-16:37)*size*t*t)+` rotate(${Math.atan2(dy+50*size*t,dx)}rad)`;
+      motion(particle,[
+        {transform:point(0),opacity:1},
+        {transform:point(.33),opacity:.95,offset:.3},
+        {transform:point(.67),opacity:.77,offset:.63},
+        {transform:point(1),opacity:0}
+      ],hot?510:spark?355:266,true);
+    }
   }
 
   function chargeDust(src,x,y) {
@@ -134,12 +206,17 @@ export function startBattle(root, result, play, onDone, pocket) {
     const e = beat[0], src = units.get(e.actorId), dst = units.get(e.targetId);
     const friendly = ["heal","buff"].includes(e.kind);
     const ranged = ["mechanic","archer","scheme","medic","support"].includes(src?.klass) || e.kind === "scheme";
-    duration = e.kind === "counter" ? 335 : e.skill ? 640 : 495;
+    const dx = dst && src ? dst.x - src.x : 0, dy = dst && src ? dst.y - src.y : 0;
+    const length = Math.hypot(dx,dy)/size;
+    const travel = Math.min(320,length*(src?.klass==="cavalry" ? .37 : .54));
+    duration = !src || reduced ? 500 : e.kind==="counter" ? 405 :
+      (e.skill ? 626 : 489) + (friendly ? 45 : ranged ? 90 : travel);
     chip.textContent = `第 ${e.round || 1} 回合`;
     if (e.skill) {
       const face=src?.el.querySelector(".skill-face");
       if (face) {
         const portrait=skill.querySelector("img");
+        portrait.dataset.crest=face.dataset.crest;
         portrait.src=face.src;
         portrait.className=face.className;
         skill.querySelector("b").textContent=e.skill;
@@ -155,33 +232,19 @@ export function startBattle(root, result, play, onDone, pocket) {
     }
 
     if (!src || reduced) return;
-    const dx = dst ? dst.x - src.x : 0, dy = dst ? dst.y - src.y : 0;
     const dist = Math.max(1, Math.hypot(dx,dy));
-    const stride = friendly ? 0 : ranged ? 12*size : Math.max(0, dist - 82*size);
+    const stride = friendly ? 0 : ranged ? 9*size : Math.max(0, dist - (src.klass==="spear"?90:76)*size);
     const x = dx/dist*stride, y = dy/dist*stride;
     if (stride>55 && !ranged) chargeDust(src,x,y);
     src.el.style.zIndex = "640";
-    motion(src.squad,[
-      {transform:translate(0,0), easing:"ease-out"},
-      {transform:translate(src.side ? 8 : -8,2),offset:.14,easing:"cubic-bezier(.28,0,.28,1)"},
-      {transform:translate(x,y-5),offset:.43,easing:"ease-out"},
-      {transform:translate(x*.96,y*.96),offset:.54,easing:"cubic-bezier(.38,.04,.28,1)"},
-      {transform:translate(0,0)}
-    ],duration);
-    for (const [cls,rest] of [["standing",1],["striking",0]]) {
-      motion(src.squad.querySelector("."+cls), [
-        {opacity:rest},{opacity:rest,offset:.13},{opacity:1-rest,offset:.26},
-        {opacity:1-rest,offset:.58},{opacity:rest,offset:.77},{opacity:rest}
-      ],duration);
-    }
-    if (ranged && !friendly && src.klass!=="scheme") for (const shot of beat) {
+    embark(src,x,y,ranged);
+    if (ranged && !friendly) for (const shot of beat) {
       const target = units.get(shot.targetId);
       if (!target) continue;
-      volley(src,target,0);
-      if (src.klass==="archer" && beat.length===1) {
-        volley(src,target,-10);
-        volley(src,target,10);
-      }
+      if (src.klass==="scheme") volley(src,target,0,true);
+      else if (src.klass==="archer") {
+        for (const offset of (beat.length===1 && play.speed<3 ? [-13,-6,0,6,13] : [-5,3])) volley(src,target,offset);
+      } else volley(src,target,0);
     }
   }
 
@@ -202,6 +265,7 @@ export function startBattle(root, result, play, onDone, pocket) {
           gauge.querySelector("i b").style.transform = scale(dst.hp/dst.maxHp);
         }
         totals[dst.side].style.transform = scale(remaining[dst.side]/total[dst.side]);
+        dst.el.classList.toggle("depleted", dst.hp < dst.maxHp*.48);
         if (!dst.hp) dst.el.classList.add("down");
       }
       const good = e.kind === "heal" || e.kind === "buff";
@@ -226,6 +290,7 @@ export function startBattle(root, result, play, onDone, pocket) {
         ],240);
       }
       if (e.kind === "miss") continue;
+      ring(dst,e.kind,diff < 0);
       const type = good ? "glow" : e.kind==="scheme" ? "thunder" :
         e.kind==="skill" ? "flame" : e.kind==="block" ? "clash" : "slash";
       const fx = effect(`strike-fx ${type}`,dst.x,dst.y-31*size);
@@ -270,6 +335,12 @@ export function startBattle(root, result, play, onDone, pocket) {
     if (phonePause) phonePause.textContent = play.paused ? "继续" : "暂停";
     if (phoneSpeed) phoneSpeed.textContent = `${play.speed}×`;
     root.classList?.toggle("frozen",stopped);
+    root.classList?.toggle("labels",!!play.names);
+    for (const button of [root.querySelector("[data-act=names]"),pocket?.querySelector("[data-act=names]")]) {
+      if (!button) continue;
+      button.textContent=play.names?"收起":"军情";
+      button.setAttribute?.("aria-pressed",String(!!play.names));
+    }
     for (const a of live) {
       if (a.playState === "finished") continue;
       if (a.playbackRate !== play.speed) a.playbackRate = play.speed;

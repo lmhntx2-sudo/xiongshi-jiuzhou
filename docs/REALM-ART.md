@@ -11,7 +11,7 @@ This edition uses original paintings and sprite sheets made with the built-in Im
 | insignia, kit, camps | Command badges, equipment and six types of camp |
 | companies, guard, opponents, advance, retort | The first sheet established the look for four front-line units. The four subsequent sheets separate the two sides and the ready and attack poses. |
 | specialists, command, salvo, strike | The four specialist units use the cleaned command and strike sheets, split between the two armies and exported under the same pose names as the front-line units. |
-| faces | Twenty reduced copies of the existing portraits. The full-size originals remain in the project. |
+| faces | Earlier portrait set, retained in the source archive. See [the current roster](OFFICER-ART.md) for the new paintings. |
 
 ## Generation prompts
 

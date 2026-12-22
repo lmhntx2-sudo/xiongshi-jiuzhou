@@ -1,4 +1,5 @@
 import { hashStr, mulberry32, rollInt } from "./rng.js";
+import { updateOfficers } from "./officer-save.js";
 import { simulate } from "./battle.js";
 import {
   AI_LORDS, CHAPTERS, BUILDING, BUILDINGS, CARAVAN_CITIES, COLOR_DOWN, COLOR_PRESTIGE, FACTION_REWARDS,
@@ -71,6 +72,7 @@ export function createGame({ name = "测君", generalId = "zhaolin" } = {}) {
   const abs = 8 * 60;
   const state = {
     version: SAVE_VERSION,
+    officerEdition: 1,
     started: true,
     abs,
     lastReal: Date.now(),
@@ -179,6 +181,7 @@ export function revive(data) {
     err.code = "reset";
     throw err;
   }
+  updateOfficers(data);
   data.res.soul = data.res.soul || 0;
   data.res.tokens = data.res.tokens || 0;
   data.trainers = data.trainers || {};
@@ -311,7 +314,7 @@ export function factionDone(state, faction) {
 export function campaignGate(state, factionId) {
   const faction = FACTIONS.find(f => f.id === factionId);
   if (!faction) return "此处尚不可攻";
-  if (factionId === "dongzhuo" && !factionDone(state,"huangjin")) return "请先平定黄帜，击败张隗";
+  if (factionId === "dongzhuo" && !factionDone(state,"huangjin")) return "请先平定黄帜，击败张角";
   if (faction.needNation && !state.nation) return "选定魏、蜀、吴之后，才能攻打这一路";
   const left = faction.after?.filter(id => !factionDone(state, id)) || [];
   return left.length ? "请先平定" + left.map(id => FACTIONS.find(f => f.id === id).name).join("、") : "";
@@ -814,6 +817,22 @@ export function place(state, gid, pos) {
   return ok();
 }
 
+// The scout board can reorder only the troops already in the field.
+// Commit its draft atomically after applying the normal formation rules.
+export function adoptPositions(state, slots) {
+  const roster = Object.values(state.formation.slots).sort();
+  if (!slots || Array.isArray(slots) || typeof slots!=="object" ||
+      !Object.keys(slots).every(k=>/^[1-9]$/.test(k)) ||
+      Object.keys(slots).length!==roster.length ||
+      Object.values(slots).sort().some((id,i)=>id!==roster[i])) return fail("请只调整出阵武将的位置");
+  const draft = {...state, formation:{...state.formation, slots:{...slots}},news:[...state.news]};
+  const result = arm(draft);
+  if (!result.ok) return result;
+  state.formation = draft.formation;
+  state.news = draft.news;
+  return ok();
+}
+
 export function arm(state) {
   const level = state.forms[state.formation.id] || 0;
   if (level < 1) return fail("此阵尚未研习");
@@ -1000,7 +1019,11 @@ function makePlayerUnit(state, g, pos) {
   const gear = gearOf(state, g);
   const rank = rankOf(state.res.prestige, state.nation);
   const form = formationMods(state);
-  const max = state.buildings.main < LOSS_LEVEL ? maxTroops(state, g) : Math.max(1, g.troops);
+  const capacity = maxTroops(state, g);
+  const max = state.buildings.main < LOSS_LEVEL ? capacity : Math.max(1, g.troops);
+  // Reinforcement matters when a detachment marches at less than a fifth
+  // strength. Keep in-battle healing capped at the number that set out.
+  const strength = Math.min(1, 5 * max / Math.max(1, capacity));
   return {
     uid: g.id,
     id: g.id,
@@ -1022,7 +1045,7 @@ function makePlayerUnit(state, g, pos) {
     form,
     formStatus: form.status || 0,
     reborn: g.reborn || 0,
-    outgoing: (1 + (rank.dmg || 0)) * (state.battleBuff || 1),
+    outgoing: strength * (1 + (rank.dmg || 0)) * (state.battleBuff || 1),
     takenMul: 1 - (rank.red || 0),
     hp: max,
     maxHp: max,
@@ -1178,7 +1201,9 @@ function fightUnits(state, enemies, title, tag) {
       : (state.res.orders < 1 ? null : (state.res.orders -= 1, { free: false }));
   if (!spent) return fail("军令不足");
   state.battleNonce += 1;
-  const seed = hashStr(`${title}|${state.battleNonce}|${side.units.map((u) => u.uid + u.hp).join(",")}`);
+  // Translation and display names must never decide a fight.
+  const armyKey = units => units.map(u => `${u.uid}:${u.level}:${u.pos}:${u.hp}`).join(",");
+  const seed = hashStr(`${tag}|${state.battleNonce}|${armyKey(side.units)}|${armyKey(enemies)}`);
   const sim = simulate(side.units, enemies, seed);
   const win = sim.winner === "attacker";
   const draw = sim.winner === "draw";

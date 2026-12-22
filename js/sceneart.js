@@ -50,11 +50,11 @@ export const HOUSE_SPOT = [
   ["house9", 6, 5], ["house10", 7, 6],
 ];
 
-/** Feet of each formation slot on the 1000×562 battle view. Front (1–3) is toward center. */
+/** Lower ranks move outward toward the camera. Keep mirrored lanes clear at centre. */
 export const FORM = {
-  7: [136, 211], 8: [115, 333], 9: [91, 464],
-  4: [275, 226], 5: [258, 354], 6: [244, 482],
-  1: [407, 216], 2: [405, 341], 3: [408, 474],
+  7: [151, 232], 8: [117, 363], 9: [79, 498],
+  4: [275, 224], 5: [244, 355], 6: [211, 490],
+  1: [395, 216], 2: [368, 347], 3: [341, 482],
 };
 
 export function stackKind(u) {

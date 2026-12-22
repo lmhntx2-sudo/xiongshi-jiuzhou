@@ -592,8 +592,6 @@
 .battlefield .skillfloat::before,.battlefield .skillfloat::after {content:"";position:absolute;left:6%;right:2%;top:0;height:1px;background:linear-gradient(90deg,transparent,#ffe6a0,transparent)}
 .battlefield .skillfloat::after {top:auto;bottom:0}
 .battlefield .skillfloat .skill-face {width:51px;height:56px;object-fit:cover;border:1px solid #e8c287;border-radius:18px 18px 6px 6px;box-shadow:0 3px 5px #000b}
-.board .skill-face.hero-west,.board .sheet .portrait.hero-west {object-position:left 50%}
-.board .skill-face.hero-east,.board .sheet .portrait.hero-east {object-position:right 50%}
 .board .battlefield .dust {
   position:absolute;width:92px;height:32px;margin:-25px -46px;
   background:radial-gradient(ellipse at 36% 57%,#ffebc190,transparent 53%),radial-gradient(ellipse at 62% 45%,#c68a4a91,transparent 39%),radial-gradient(ellipse at 65% 78%,#ffe0a3a0,transparent 35%)
@@ -610,6 +608,248 @@
 #app[data-layout=pocket] .battlefield .missile {width:22px}
 #app[data-layout=pocket] .battlefield .missile.bolt {width:29px}
 #app[data-layout=pocket] .battlefield .dust {scale:.65}
+.board img.detachment { object-fit:contain; background:radial-gradient(ellipse at 50% 70%,#81522a,#2b1b15 75%); }
 @media (prefers-reduced-motion:reduce) {
   .board .battlefield .unitstack .bflag,.board .battlefield .unit-tally i,.board .battlefield .vsplate i {animation:none;transition:none}
 }
+
+
+/* 群英谱 — a double spread with the full portrait facing a twelve-seat index. */
+.titleboard.collection {
+  display:grid;grid-template-columns:365px 1fr;grid-template-rows:52px minmax(0,1fr);gap:14px 24px;
+  padding:20px 31px 29px;color:#f9e5bf;font:16px/1.45 var(--type);
+  background:linear-gradient(110deg,#1c2b26db 0%,#171710d6 45%,#101e21f5 60%,#081215f9),
+    url("../assets/art/realm/river.webp") center 60%/cover;
+}
+.collection :is(header,footer,.source-line,.measures,nav,.epithet) {display:flex;align-items:center}
+.collection header {
+  grid-column:1/-1;gap:18px;padding-bottom:11px;background:linear-gradient(90deg,#7d632f,#e0c28a,#996f37) bottom/100% 1px no-repeat
+}
+.collection h2 {font:bold 32px var(--script);letter-spacing:.2em;margin:0 0 0 8px;color:#ffdd93;text-shadow:0 2px 5px #000}
+.collection header>span,.collection footer span {color:#ead3a6;font-size:15px;font-variant-numeric:tabular-nums}
+.collection header label {margin-left:auto}
+.collection input {background:#0005;color:#fff3ce;border:1px solid #a68e5b;padding:6px 12px;min-height:36px;width:220px;font:16px var(--type);border-radius:4px}
+.collection input::placeholder {color:#ccbd9c}
+.board.collection button {
+  font:600 16px/1.2 var(--type);color:#fae3ba;background:var(--lacquer);border:1px solid #ad8b53;
+  min-height:35px;padding:6px 14px;border-radius:3px;box-shadow:var(--rule);cursor:pointer
+}
+.board.collection button[disabled] {opacity:.38;cursor:default}
+.collection :is(button,input):focus-visible {outline:2px solid #fff0a7;outline-offset:1px}
+.collection .codex-leaf {
+  display:flex;flex-direction:column;position:relative;
+  background:linear-gradient(115deg,#ecd6ad,#feeec7 43%,#e2c596 100%);color:#3a2114;
+  border:1px solid #d8bb79;padding:5px;box-shadow:inset 0 0 0 3px #452f1d,0 7px 20px #0008
+}
+.likeness {position:relative;flex:1;min-height:0;overflow:hidden;background:#231915}
+.likeness .painted {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 30%}
+.likeness::after,.folio::after {content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(transparent 57%,#130e0a35 69%,#140c06e8 97%)}
+.likeness .courtesy {position:absolute;top:11px;right:11px;z-index:1;writing-mode:vertical-rl;padding:5px 3px;font:17px var(--script);letter-spacing:.12em;color:#ffe3ae;text-shadow:0 1px 3px #000;background:#130f0991;border:1px solid #ddb06d80}
+#app[data-layout=cover] .likeness .courtesy {right:5px;top:5px;font-size:13px}
+.folio::before {content:attr(data-crest);font:700 29px var(--script);color:#d6af7070}
+.likeness h3,.likeness span,.likeness i {position:absolute;z-index:1;color:#ffeac2;text-shadow:0 1px 4px #110901}
+.likeness h3 {left:18px;bottom:13px;margin:0;font:bold 44px/1.1 var(--script);letter-spacing:.08em}
+.likeness span {right:17px;bottom:17px;font:19px var(--script);letter-spacing:.12em}
+.likeness i {top:0;left:17px;writing-mode:vertical-rl;letter-spacing:.11em;padding:10px 5px 19px;background:var(--scarlet);
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 85%,0 100%);font:bold 17px var(--script);border-inline:1px solid #e8c785}
+.folio-notes {padding:8px 14px 6px;display:grid;gap:7px;align-content:center;min-height:131px;background:var(--engrave)}
+.folio-notes .epithet {font-size:14px;margin:0;gap:10px;line-height:1.4}
+.folio-notes .epithet b {color:#7d2212;font:bold 21px var(--script);white-space:nowrap}
+.measures {justify-content:space-between;gap:13px;font-size:14px}
+.measures span {flex:1;display:grid;grid-template-columns:1fr auto;align-items:center;gap:1px}
+.measures span b {font:700 19px Georgia,serif;color:#1f2820}
+.measures i {grid-column:1/-1;height:4px;background:linear-gradient(to right,#235855 var(--val),#4d382132 var(--val))}
+.measures span:nth-child(2) i {background:linear-gradient(to right,#952c1e var(--val),#4d382132 var(--val))}
+.measures span:nth-child(3) i {background:linear-gradient(to right,#92631c var(--val),#4d382132 var(--val))}
+.source-line {gap:6px;justify-content:space-between;min-height:36px;font-size:14px}
+.board.collection .source-line button {background:var(--scarlet);padding:5px 10px;min-height:34px;white-space:nowrap;font-size:15px}
+.no-portrait {margin:auto}
+.collection .folio-index {display:grid;grid-template-rows:37px 1fr 38px;min-width:0;min-height:0;gap:11px}
+.folio-index nav {gap:7px}
+.board .folio-index nav button {padding-inline:0;flex:1}
+.board .folio-index nav button[aria-pressed=true] {background:var(--scarlet);color:#ffecb6;border-color:#f6cb77}
+.folio-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:10px}
+.board.collection .folio {position:relative;padding:0;isolation:isolate;overflow:hidden;min-height:0;min-width:0;background:#211410}
+.folio-face {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 24%}
+.folio b {position:absolute;z-index:1;bottom:0;left:0;right:0;padding:5px 0;font:bold 19px var(--script);color:#fff3d8;letter-spacing:.1em;text-shadow:0 1px 5px #000,0 1px 2px #000}
+.folio i {position:absolute;right:5px;top:4px;border:1px solid #edcb88;padding:2px;background:#81311f;font:13px var(--script)}
+.board .folio[aria-pressed=true] {box-shadow:0 0 0 2px #f2d381,0 0 13px #f6bf4566;border-color:#fff1ad}
+.folio[aria-pressed=true]::after {box-shadow:inset 0 0 0 3px #f5cc745e}
+.collection footer {justify-content:space-between}
+@media(hover:hover) {
+  .board.collection button:enabled:hover {filter:brightness(1.15);border-color:#ffdc8e}
+}
+#app[data-layout=cover] .board.collection {
+  --space:clamp(9px,3.1vw,20px);
+  padding:calc(9px + env(safe-area-inset-top,0px)) var(--space) calc(17px + env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;align-items:stretch;gap:11px
+}
+#app[data-layout=cover] .collection::after {display:none}
+#app[data-layout=cover] .collection header {gap:8px;justify-content:space-between}
+#app[data-layout=cover] .collection header>span {display:none}
+#app[data-layout=cover] .collection h2 {font-size:23px;letter-spacing:.08em;margin:0}
+#app[data-layout=cover] .collection header label {margin:0}
+#app[data-layout=cover] .collection input {width:35vw;max-width:200px;min-height:38px}
+#app[data-layout=cover] .collection button {min-height:39px;padding:5px 8px;font-size:14px}
+#app[data-layout=cover] .codex-leaf {display:grid;grid-template-columns:43% 1fr;min-height:clamp(165px,43vw,290px);padding:3px}
+#app[data-layout=cover] .likeness h3 {left:8px;bottom:8px;font-size:clamp(23px,7vw,37px)}
+#app[data-layout=cover] .likeness span {right:6px;bottom:8px;font-size:13px}
+#app[data-layout=cover] .likeness i {font-size:13px;left:5px;padding:6px 3px 14px}
+#app[data-layout=cover] .folio-notes {padding:7px 10px;gap:8px}
+#app[data-layout=cover] .epithet {flex-wrap:wrap;gap:3px 8px;font-size:13px}
+#app[data-layout=cover] .epithet b {font-size:17px}
+#app[data-layout=cover] .measures {gap:6px;font-size:12px}
+#app[data-layout=cover] .measures b {font-size:16px}
+#app[data-layout=cover] .source-line {flex-wrap:wrap;gap:4px;font-size:12px}
+#app[data-layout=cover] .source-line button {min-height:33px;padding-inline:14px;font-size:13px}
+#app[data-layout=cover] .folio-index {grid-template-rows:auto 1fr auto;min-height:fit-content;gap:10px}
+#app[data-layout=cover] .folio-index nav {gap:4px}
+#app[data-layout=cover] .folio-index nav button {padding:4px 0;font-size:clamp(13px,3.6vw,17px)}
+#app[data-layout=cover] .folio-grid {gap:7px;grid-template-rows:repeat(3,clamp(74px,min(26vw,15vh),170px))}
+#app[data-layout=cover] .folio {padding:0;min-height:0}
+#app[data-layout=cover] .folio b {font-size:clamp(15px,4.5vw,19px)}
+#app[data-layout=cover] .no-portrait {grid-column:1/-1}
+@media(max-width:375px) {#app[data-layout=cover] .likeness span {display:none}}
+
+
+/* Ranks are placed on the ground plane. Space between the armies is for motion. */
+.board .battlefield .iso-fit::after {background:linear-gradient(#28160940,transparent 17% 80%,#160d07a8 98%)}
+.board .battlefield .vsart {top:5px}
+.board .battlefield .vsplate {width:216px;height:34px}
+.board .battlefield .vsplate b {font-size:16px;letter-spacing:0;white-space:nowrap;overflow:hidden}
+.board .battlefield .vsplate i {height:4px;bottom:3px}
+.board .battlefield .vsart .seal {width:47px;height:47px}
+.board .battlefield .roundchip {top:52px;line-height:1.1;font-size:15px;padding:4px 15px}
+.board .battlefield .skillfloat {top:76px;height:51px;font-size:24px;z-index:6}
+.board .battlefield .skillfloat .skill-face {width:48px;height:49px;border-radius:3px}
+.board .battlefield .unitstack {
+  --dir:1;--base:88px;--squad:calc(var(--base) * var(--depth,1));
+  --rear:calc(var(--squad) * .23);--offset:calc(var(--squad) * .18)
+}
+.board .battlefield .unitstack[data-rank="0"] {--depth:.91}
+.board .battlefield .unitstack[data-rank="2"] {--depth:1.09}
+.board .battlefield .unitstack.foe {--dir:-1}
+.battlefield .rank-file {position:absolute;display:block;left:0;bottom:0}
+.battlefield .rank-file.vanguard {left:calc(var(--dir) * var(--offset))}
+.battlefield .rank-file.rear {left:calc(-1 * var(--dir) * var(--rear));bottom:calc(var(--squad) * .24);opacity:.94;transition:opacity .2s}
+.battlefield .depleted .rank-file.rear {opacity:0}
+.board .battlefield .unitstack .rank-file .troop {
+  width:var(--squad);height:var(--squad);object-fit:contain;object-position:bottom;
+  filter:drop-shadow(1px 3px 2px #24170e69)
+}
+.board .battlefield .unitstack .engine .troop {width:calc(var(--squad)*1.2);height:calc(var(--squad)*1.12)}
+.board .battlefield .unitstack .rear .troop {width:calc(var(--squad)*.94);height:calc(var(--squad)*.94)}
+.board .battlefield .unitstack .squad::before {width:calc(var(--squad) * 1.42);left:calc(var(--squad) * -.71);top:calc(var(--squad)*-.43);height:calc(var(--squad)*.54)}
+.board .battlefield .unitstack .bflag {z-index:2;left:-61px;top:calc(var(--squad)*-1.1 - 25px);scale:1.08;display:block}
+.board .battlefield .unitstack.foe .bflag {left:22px}
+.board .battlefield .unitstack .bflag b {font-size:15px}
+.board .battlefield .unitstack .unit-tally {gap:4px;top:0;left:-51px;width:102px;height:22px;padding:0 1px 3px;font-size:14px}
+.board .battlefield .unitstack .unit-tally span {font-size:15px}
+.board .battlefield .unitstack .unit-tally i {height:3px}
+.board .battlefield:not(.labels,.frozen) .unitstack .unit-tally {left:-32px;width:64px;height:5px;top:0;background:#190d06c2;border:1px solid #e7c88595;padding:0;box-shadow:0 1px 2px #2411008a}
+.board .battlefield:not(.labels,.frozen) .unit-tally :is(b,span) {display:none}
+.board .battlefield .battlelog {left:10px;bottom:7px;height:55px;width:575px;white-space:pre-line;font-size:15px;line-height:22px;padding:5px 12px;opacity:.9}
+.board .battlefield .speeds {bottom:11px;right:13px;gap:6px}
+.board .battlefield .speeds .btn {min-width:76px;padding:4px 10px;height:42px;font-size:16px}
+.board .battlefield .speeds .btn[aria-pressed=true] {background:var(--scarlet);color:#ffe8b4}
+.battlefield .cinder {position:absolute;width:8px;height:2px;background:linear-gradient(90deg,#ffa12699,#fff7ab);box-shadow:0 0 4px 1px #f5972f;border-radius:50%}
+.battlefield .cinder.steel {background:#f4ffff;box-shadow:0 0 4px 1px #84e3fc}
+.battlefield .cinder.fire {background:#ffe997;box-shadow:0 0 6px 3px #fe5b08}
+.board .battlefield .missile.ember {height:8px;border-radius:30% 60% 60% 30%;background:linear-gradient(90deg,transparent,#fe7415,#fffbbd);box-shadow:5px 0 13px #ff6200}
+.board .battlefield .missile.ember::after {display:none}
+#app[data-layout=pocket] .battlefield .unitstack {--base:min(10.9vw,82px)}
+#app[data-layout=pocket] .battlefield .unitstack .rank-file .troop {width:var(--squad);height:var(--squad)}
+#app[data-layout=pocket] .battlefield .unitstack .engine .troop {width:calc(var(--squad)*1.17);height:calc(var(--squad)*1.17)}
+#app[data-layout=pocket] .board .battlefield .unitstack .bflag {display:block;left:calc(var(--squad)*-.4 - 19px);scale:.62;top:calc(var(--squad)*-1 - 34px)}
+#app[data-layout=pocket] .board .battlefield .unitstack.foe .bflag {left:calc(var(--squad)*.4 - 19px)}
+#app[data-layout=pocket] .battlefield .unitstack .bflag b {font-size:17px}
+#app[data-layout=pocket] .battlefield .unitstack .unit-tally {width:13vw;left:-6.5vw;top:0;gap:1px;height:18px;padding-bottom:2px}
+#app[data-layout=pocket] .battlefield .unitstack .unit-tally span {font-size:12px}
+#app[data-layout=pocket] .battlefield .unitstack .unit-tally i {height:2px}
+#app[data-layout=pocket] .battlefield:not(.labels,.frozen) .unitstack .unit-tally {width:min(9vw,60px);left:max(-4.5vw,-30px);height:4px;padding:0}
+#app[data-layout=pocket] .battlefield .vsart {top:0;width:97%}
+#app[data-layout=pocket] .battlefield .vsplate {width:43%;height:29px}
+#app[data-layout=pocket] .battlefield .vsart .seal {width:36px;height:36px}
+#app[data-layout=pocket] .battlefield .vsplate b {inset-inline:8px;font-size:clamp(11px,3vw,17px)}
+#app[data-layout=pocket] .battlefield .roundchip {top:36px;font-size:12px;padding:3px 10px}
+#app[data-layout=pocket] .battlefield .skillfloat {top:58px;font-size:16px;height:31px}
+#app[data-layout=pocket] .battlefield .skillfloat .skill-face {width:29px;height:30px}
+#app[data-layout=pocket] .battlefield .cinder {width:5px;height:1px}
+#app[data-layout=pocket] .battlefield .hit-value {font-size:19px}
+@media(prefers-reduced-motion:reduce){.battlefield .rank-file.rear {transition:none}}
+
+
+/* Scout and rearrange before committing an order. */
+.board .sheet .scout-button {width:100%;margin-top:7px;font-size:16px;min-height:36px}
+.plan-sides {display:flex;justify-content:space-between;align-items:center;margin:0 auto 9px;max-width:720px;font:700 18px var(--script)}
+.plan-sides b:first-child {color:#97d6ff}
+.plan-sides b:last-child {color:#ffb398}
+.plan-table {display:flex;position:relative;max-width:720px;margin:auto;justify-content:space-between;isolation:isolate;align-items:stretch;
+  background:linear-gradient(90deg,#0c2b45c9,transparent 46%,transparent 55%,#421c16cd),linear-gradient(#171911a6,#050c0b79),url("../assets/art/realm/pass.webp") center/cover;
+  border:1px solid #98764a}
+.plan-lines {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:45.4545%}
+.board .sheet .plan-seat {position:relative;display:grid;place-items:center;overflow:hidden;padding:0;margin:0;min-width:0;border:1px solid #ede3ae29;box-shadow:none;min-height:0;height:85px;color:#efdbac;border-radius:0;background:#03142440}
+.plan-lines:not(.hostile) button {cursor:pointer}
+.plan-seat small {font:17px Georgia,serif;color:#efe6c68c}
+.plan-seat.occupied .rank-face {width:100%;height:100%;position:absolute;object-fit:cover;object-position:center 32%}
+.plan-seat.occupied .rank-face.detachment {object-fit:contain;object-position:50% 38%;background:#311a10bf;transform:scaleX(-1)}
+.plan-seat.occupied span {z-index:2;position:absolute;left:0;right:0;bottom:0;text-shadow:0 1px 2px #000;padding:12px 0 3px;background:linear-gradient(transparent,#132c46e8 48%);font:700 15px var(--type);text-align:center;color:#f9e9c5}
+.plan-seat i {position:relative;z-index:2;background:#4c100fcc;font:13px var(--type);padding:2px 5px}
+.hostile .plan-seat.occupied span {background:linear-gradient(transparent,#55170be8 48%)}
+.board .sheet .plan-seat.previewed {outline:2px solid #a6e5fc;outline-offset:-2px;z-index:1}
+.board .sheet .plan-seat.chosen {outline:3px solid #ffdb80;outline-offset:-3px;z-index:2}
+.board .sheet .plan-seat.chosen::after {content:"";position:absolute;inset:0;box-shadow:inset 0 0 14px 3px #ffd77290}
+.plan-aim {position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:3;pointer-events:none;filter:drop-shadow(0 1px 2px #170802)}
+.plan-aim path {fill:none;stroke:#fff1a9;stroke-width:3;stroke-dasharray:6 5;stroke-linecap:round}
+.plan-aim path.tip {fill:#fff1a9;stroke:none}
+.board .sheet .plan-target {margin:9px 0 3px;text-align:center;color:#e4c289;font:16px var(--type)}
+.plan-target strong {color:#fff2c9}
+.board .sheet .plan-help {font:14px/1.45 var(--type);color:#dfd0b1;margin:8px 0;text-align:center}
+.tactic-map .rowline {justify-content:center}
+@media(hover:hover) {.board .sheet button.plan-seat:hover {outline:2px solid #e4bb76;outline-offset:-2px}}
+#app[data-layout=pocket] .plan-sides {font-size:15px}
+#app[data-layout=pocket] .board .sheet .plan-seat {height:clamp(54px,17vw,106px)}
+#app[data-layout=pocket] .plan-seat.occupied span {font-size:clamp(11px,3vw,16px)}
+#app[data-layout=pocket] .plan-seat .rank-face {object-position:50% 40%}
+#app[data-layout=pocket] .tactic-map .btn {min-width:0;padding-inline:10px;flex:auto}
+#app[data-layout=pocket] .board .sheet .plan-help {font-size:14px;text-align:left}
+#app[data-layout=pocket] .board .sheet .plan-target {font-size:14px}
+
+/* The officer highlighted here is calculated from actual enemy casualties. */
+.battle-honor {display:flex;align-items:center;justify-content:flex-start;gap:14px;margin:9px 0 11px;padding-right:14px;min-height:65px;text-align:left;color:#ebdeba;font:15px var(--type);background:linear-gradient(95deg,#2c382b,#162827cc 80%,#2735295e);border-block:1px solid #b499596e}
+.honor-face {width:73px;height:68px;object-fit:cover;object-position:center 34%;mask-image:linear-gradient(to right,#000 78%,transparent)}
+.battle-honor div {flex:1;min-width:60px;margin-left:-6px;line-height:1.2}
+.battle-honor small {display:block;color:#dfbb78;letter-spacing:.15em;font-size:12px}
+.battle-honor strong {font:700 23px var(--script);color:#fff0c6}
+.battle-honor b {font:700 21px Georgia,serif;color:#ffe3a2}
+.battle-honor span {white-space:nowrap}
+#app[data-layout=pocket] .battle-honor {gap:10px;padding-right:9px;font-size:14px}
+#app[data-layout=pocket] .honor-face {height:64px;width:64px}
+@media(max-width:380px) {
+  #app[data-layout=pocket] .battle-honor {gap:6px;padding-right:6px;font-size:12px}
+  #app[data-layout=pocket] .battle-honor :is(b,strong) {font-size:17px}
+  #app[data-layout=pocket] .battle-honor small {font-size:11px}
+  #app[data-layout=pocket] .honor-face {width:53px;height:57px}
+}
+
+/* Preserve enough room for the complete name when reading a paused battle. */
+.battlefield.frozen .effects {visibility:hidden}
+#app[data-layout=pocket] .battlefield:is(.labels,.frozen) .unitstack .unit-tally {
+  flex-direction:column;justify-content:center;gap:0;height:27px;top:-1px;
+  width:min(11.75vw,72px);left:max(-5.875vw,-36px);padding:0 0 2px
+}
+#app[data-layout=pocket] .battlefield:is(.labels,.frozen) .unitstack .unit-tally b {
+  display:block;font:700 clamp(9px,2.72vw,13px)/1.08 var(--type);color:#ffedc7
+}
+#app[data-layout=pocket] .battlefield:is(.labels,.frozen) .unitstack .unit-tally span {font-size:12px;line-height:1}
+#app[data-layout=pocket] .battlefield:is(.labels,.frozen) .unitstack .bflag {visibility:hidden}
+.board.titleboard.create .starters .card {justify-content:flex-start;text-align:left;gap:12px}
+.board.titleboard.create .starters .portrait {width:85px;height:85px;object-position:50% 36%;flex:none}
+.board.titleboard.create .starters .card b {color:#ffedc4;font:700 19px var(--script)}
+.board.titleboard.create .starters .muted {display:inline-block;margin-top:4px;color:#c9b894;font:14px var(--type)}
+.board.titleboard.create .hero-stats {margin-block:12px}
+.hero-stats .signature {display:block;margin-top:4px;font:15px/1.25 var(--type);color:#d2e6de}
+.hero-stats .signature strong {color:#f2c781}
+#app[data-layout=cover] .create .starters .portrait {height:clamp(46px,15vw,75px);width:clamp(46px,15vw,75px)}
+#app[data-layout=cover] .create .starters .card b {font-size:clamp(15px,4.6vw,20px)}
+#app[data-layout=cover] .hero-stats .signature {font-size:14px}
