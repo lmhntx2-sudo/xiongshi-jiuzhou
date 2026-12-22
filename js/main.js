@@ -141,7 +141,7 @@ function title() {
   draw();
 }
 
-const resolveArt = quickArt(document.getElementById("campaign-symbols"));
+const resolveArt = quickArt(document.getElementById("campaign-symbols"),document.getElementById("campaign-faces"));
 const template = document.createElement("template");
 let screenKey = "", panelKey = "", director = null;
 const tickingPanels = new Set(["fields","field","calendar","node","build","buildings","barracks","drill","tech","market","enhance","corps","shop","quest"]);
@@ -210,7 +210,15 @@ function updateNode(current, next) {
     return;
   }
   if (current.isEqualNode(next)) return;
-  if (current.tagName === "IMG" && keepRecoveredArt(current,next)) return;
+  if (current.tagName === "IMG") {
+    if (keepRecoveredArt(current,next)) return;
+    // Browsers can keep the last decoded face when src mutates. For a new
+    // officer start with their own miniature, never the previous portrait.
+    if (next.hasAttribute("data-crest") && current.getAttribute("src") !== next.getAttribute("src")) {
+      current.replaceWith(next);
+      return;
+    }
+  }
   if (current.dataset.act !== next.dataset.act || current.dataset.arg !== next.dataset.arg ||
       current.getAttribute("name") !== next.getAttribute("name")) {
     current.replaceWith(next);

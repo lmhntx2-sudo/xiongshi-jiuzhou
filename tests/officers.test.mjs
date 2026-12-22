@@ -9,7 +9,7 @@ import { createGame, revive, campaignFight, place, adoptPositions } from "../js/
 import { render, renderModal } from "../js/ui.js";
 import { browseOfficers } from "../js/officers.js";
 import { saveSlots } from "../js/save-slots.js";
-import { protectArt, keepRecoveredArt, prepareTitle } from "../js/artwork.js";
+import { protectArt, keepRecoveredArt, prepareTitle, quickArt } from "../js/artwork.js";
 test("A complete gallery has unique playable figures and no unnamed soldiers",()=>{
   const people = GENERALS.filter(g=>!g.detachment);
   assert.equal(people.length,152);
@@ -245,4 +245,40 @@ test("First paint prepares the camp insignia and popular faces in hosted and off
     if (prev===undefined) delete globalThis.Image;
     else globalThis.Image=prev;
   }
+});
+
+test("Hosted cards match every full portrait, keep the right face during delivery and survive file loss",()=>{
+  const data = JSON.parse(readFileSync(new URL("../assets/art/officer-miniatures.json",import.meta.url),"utf8"));
+  const people = GENERALS.filter(g=>!g.detachment);
+  const minis = {}, unique = new Set();
+  for (const g of people) {
+    const file=portraitSrc(g.id), thumb=data[g.id+".webp"];
+    assert.equal(thumb.source,createHash("sha256").update(readFileSync(new URL("../"+file,import.meta.url))).digest("hex"));
+    assert.equal(Buffer.from(thumb.webp,"base64").toString("ascii",8,12),"WEBP");
+    unique.add(thumb.webp);
+    minis[file]=thumb.webp;
+  }
+  assert.equal(unique.size,people.length);
+  assert.ok(JSON.stringify(minis).length<180000);
+  // Use a non-default officer to exercise a real cache miss.
+  const key=portraitSrc(people.at(-1).id);
+  const resolve=quickArt({textContent:"{}"},{textContent:JSON.stringify({[key]:minis[key]})});
+  const preload=`src="${key}"`;
+  assert.equal(resolve(preload),preload);
+  const html=resolve(render(null,{mode:"title",album:{group:"all",page:12}}));
+  const url=html.match(/background-image:url\('(blob:[^']+)'\)/)?.[1];
+  assert.ok(url);
+  assert.ok(html.includes(`" ${preload} data-crest=`));
+  const img={tagName:"IMG",className:"folio-face",classList:{contains:()=>false},closest:()=>null,src:key,
+    getAttribute(k){return this[k]},setAttribute(k,v){this[k]=v}};
+  let fail;
+  protectArt({addEventListener(type,fn){fail=()=>fn({target:img})}});
+  fail();
+  assert.equal(img.src,key+"?retry=1");
+  fail();
+  assert.equal(img.src,url);
+  assert.ok(keepRecoveredArt(img,{className:img.className,getAttribute:()=>key}));
+  fail();
+  assert.match(img.src,/^data:image\/svg\+xml/);
+  URL.revokeObjectURL(url);
 });

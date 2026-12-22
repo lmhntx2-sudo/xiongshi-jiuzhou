@@ -57,7 +57,7 @@ function emit(file) {
       return '';
     });
   if (file === 'js/main.js') {
-    const draw = 'const resolveArt = quickArt(document.getElementById("campaign-symbols"));';
+    const draw = 'const resolveArt = quickArt(document.getElementById("campaign-symbols"),document.getElementById("campaign-faces"));';
     assert.ok(code.includes(draw), 'Review the HTML asset mapping after changing draw()');
     code = code.replace(draw, 'const resolveArt = artwork;');
   }
@@ -144,10 +144,23 @@ if (process.argv.includes('--static')) {
   const symbols = Object.fromEntries(Object.entries(art)
     .filter(([path])=>/^assets\/art\/(realm\/(insignia|camps)-|ui\/icon_|battle\/(flag_|ui_vs))/.test(path))
     .map(([path,[,bytes]])=>[path,bytes]));
+  // Keep a small version of every face in the page so an uncached roster or
+  // a failed portrait request never leaves a blank card. No duplicate images
+  // are shipped inside the self-contained offline build.
+  const minis = JSON.parse(read("assets/art/officer-miniatures.json"));
+  const faces = {};
+  for (const [path,[,bytes]] of Object.entries(art)) {
+    if (!path.startsWith("assets/art/officers/")) continue;
+    const thumbnail = minis[posix.basename(path)];
+    const hash = createHash("sha256").update(Buffer.from(bytes,"base64")).digest("hex");
+    assert.equal(thumbnail?.source, hash, "Regenerate portrait previews with node scripts/pack-miniatures.mjs for "+path);
+    faces[path] = thumbnail.webp;
+  }
   const page = read('index.html')
     .replace(/((?:href|src)="(?:js|css)\/[\w.-]+\.(?:js|css))"/g, `$1?v=${cacheKey}"`)
     .replace('assets/art/realm/county.webp','assets/art/campaign/fronts.webp').replace('  <script type="module"', () =>
     '  <script type="application/json" id="campaign-sample">' + json(s) + '</script>\n' +
+    '  <script type="application/json" id="campaign-faces">' + json(faces) + '</script>\n' +
     '  <script type="application/json" id="campaign-symbols">' + json(symbols) + '</script>\n  <script type="module"');
   assert.ok(page.includes('id="campaign-sample"'));
   writeFileSync(join(folder, 'index.html'), page);

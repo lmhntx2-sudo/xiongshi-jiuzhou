@@ -17,6 +17,7 @@
 
 本地运行 `npm start`（需要 Python 3），浏览器访问 `http://127.0.0.1:4173/`。项目根目录的 `index.html` 是标准开局，试玩示例与休整按钮仅在构建后的试玩页面启用。
 
+- 网页版先显示随页面载入的小幅立绘。切换人物时，新画像会在原画下载完毕后自动变清晰。原画缺失时保留小图。更新武将画稿后，用装有 `sharp` 的 Node 环境运行 `node scripts/pack-miniatures.mjs` 同步小图。常规构建无需 `sharp`。
 - `node --test --test-isolation=none tests/*.mjs` 在 Node 24 下验证战役进度、存档、经济与战斗回放。
 - `node scripts/check-frontiers.mjs 96 --starters` 固定装备，分别测八名开局武将的属性、三组队伍和 38 处战场。每组对局改变 96 次战斗随机序号，共 87,552 场独立对局。连续出征的资源和战损另测。
 - [规则与设计](docs/DESIGN.md) · [武将立绘与生成提示](docs/OFFICER-ART.md) · [战役美术生成提示与路径](docs/FRONTIER-ART.md)

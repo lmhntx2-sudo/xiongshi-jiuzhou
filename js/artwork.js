@@ -6,6 +6,7 @@ import { browseOfficers } from "./officers.js";
 // selection or a newly mounted screen gets another chance to load the art.
 const recovered = new WeakMap();
 const iconSource = new Map();
+const backupFaces = new Map();
 
 function emblem(image) {
   const key = image.getAttribute("data-crest");
@@ -29,7 +30,9 @@ function recover(image) {
   const previous = recovered.get(image);
   const retried = previous?.current === url;
   const retry = !retried && /^assets\/[\w./-]+\.(?:webp|jpg|svg)$/.test(url);
-  const current = iconSource.get(url) || (retry ? url+"?retry=1" : emblem(image));
+  const miniature = retried && backupFaces.get(previous.original);
+  const current = iconSource.get(url) || (retry ? url+"?retry=1" :
+    miniature && miniature !== url ? miniature : emblem(image));
   recovered.set(image, {original: retried ? previous.original : url, current});
   image.setAttribute("src", current);
 }
@@ -46,18 +49,30 @@ export function keepRecoveredArt(image, next) {
   return false;
 }
 
-export function quickArt(payload) {
+export function quickArt(payload,paintings) {
   if (!payload) return markup=>markup;
   const icons = JSON.parse(payload.textContent);
+  const faces = paintings ? JSON.parse(paintings.textContent) : {};
   const cache = new Map();
-  return markup => markup.replace(/src="(assets\/[\w./-]+\.webp)"/g,(match,file)=>{
-    if (!Object.hasOwn(icons,file)) return match;
+  function objectUrl(file,base64) {
     if (!cache.has(file)) {
-      const bytes = Uint8Array.from(atob(icons[file]),c=>c.charCodeAt(0));
+      const bytes = Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
       cache.set(file, URL.createObjectURL(new Blob([bytes],{type:"image/webp"})));
-      iconSource.set(cache.get(file),file);
     }
-    return `src="${cache.get(file)}"`;
+    return cache.get(file);
+  }
+  return markup => markup.replace(/src="(assets\/[\w./-]+\.webp)"( data-crest=)?/g,(match,file,crest)=>{
+    // Only mounted portraits have a crest. Preloads must still request the
+    // full file. A local background shows the right face even on a cold page.
+    if (crest && Object.hasOwn(faces,file)) {
+      const small = objectUrl(file,faces[file]);
+      backupFaces.set(file,small);
+      return `style="background-image:url('${small}');background-size:cover;background-position:50% 27%" ${match}`;
+    }
+    if (!Object.hasOwn(icons,file)) return match;
+    const src = objectUrl(file,icons[file]);
+    iconSource.set(src,file);
+    return `src="${src}"${crest || ""}`;
   });
 }
 const warm = new Map();
