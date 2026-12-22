@@ -16,6 +16,9 @@ const art = {};
 function collect(folder) {
   for (const entry of readdirSync(join(root, folder), { withFileTypes: true })) {
     const file = posix.join(folder, entry.name);
+    // Keep the source JPEGs available to artists without embedding full-resolution
+    // masters a second time in the playable build.
+    if (file === 'assets/portraits' || file === 'assets/scenes') continue;
     if (entry.isDirectory()) collect(file);
     else if (entry.isFile() && mime[extname(file)]) {
       art[file] = [mime[extname(file)], readFileSync(join(root, file)).toString('base64')];
@@ -80,7 +83,7 @@ function assets(images) {
     (_, prefix, file) => prefix + url(file));
 }
 
-const css = read('css/game.css');
+const css = [read('css/game.css'), read('css/realm.css')].join('\n');
 for (const [, file] of css.matchAll(/\.\.\/(assets\/[\w./-]+\.(?:webp|jpg|svg))/g)) {
   assert.ok(art[file], 'Missing CSS asset ' + file);
 }
@@ -105,6 +108,7 @@ const json = object => JSON.stringify(object).replaceAll('<', '\\u003c');
 const html = read('index.html')
   .replace(/  <link rel="preload".*\n/, '')
   .replace('href="assets/favicon.svg"', () => 'href="data:image/svg+xml;base64,' + art['assets/favicon.svg'][1] + '"')
+  .replace('<link rel="stylesheet" href="css/realm.css">', '')
   .replace('<link rel="stylesheet" href="css/game.css">', '<style id="game-css"></style>')
   .replace('<script type="module" src="js/main.js"></script>', () => [
     '<script id="campaign-sample" type="application/json">' + json(s) + '</script>',
@@ -121,12 +125,12 @@ console.log('Built', preview, emitted.size, 'modules,', Object.keys(art).length,
 // Use the exact same JSON checkpoint as the standalone build.
 if (process.argv.includes('--static')) {
   const folder = join(root, 'preview', 'web');
-  for (const path of [...emitted, 'css/game.css', ...Object.keys(art)]) {
+  for (const path of [...emitted, 'css/game.css', 'css/realm.css', ...Object.keys(art)]) {
     const to = join(folder, path);
     mkdirSync(dirname(to), { recursive: true });
     copyFileSync(join(root, path), to);
   }
-  const page = read('index.html').replace('assets/art/city-base.webp','assets/art/campaign/fronts.webp').replace('  <script type="module"', () =>
+  const page = read('index.html').replace('assets/art/realm/county.webp','assets/art/campaign/fronts.webp').replace('  <script type="module"', () =>
     '  <script type="application/json" id="campaign-sample">' + json(s) + '</script>\n  <script type="module"');
   assert.ok(page.includes('id="campaign-sample"'));
   writeFileSync(join(folder, 'index.html'), page);

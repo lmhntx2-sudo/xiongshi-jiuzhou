@@ -126,9 +126,9 @@ img { max-width: 100%; display: block; }
   background-size: cover;
   background-repeat: no-repeat;
 }
-.scene.city { background-image: url("../assets/scenes/scene-city.jpg"); }
-.scene.map, .scene.world, .scene.farm { background-image: url("../assets/scenes/scene-map.jpg"); }
-.scene.battle { background-image: url("../assets/scenes/scene-battle.jpg"); }
+.scene.city { background-image: url("../assets/art/realm/county.webp"); }
+.scene.map, .scene.world, .scene.farm { background-image: url("../assets/art/realm/provinces.webp"); }
+.scene.battle { background-image: url("../assets/art/realm/pass.webp"); }
 .scene::after {
   content: "";
   position: absolute;
@@ -253,7 +253,7 @@ img { max-width: 100%; display: block; }
   height: 74px;
   border-radius: 50%;
   border: 2px solid var(--line);
-  background: url("../assets/scenes/scene-map.jpg") center/cover;
+  background: url("../assets/art/realm/provinces.webp") center/cover;
   color: #fff8e6;
   text-shadow: 0 1px 2px #000;
   display: flex;
@@ -525,7 +525,7 @@ img { max-width: 100%; display: block; }
   place-items: center;
   background:
     linear-gradient(180deg, rgba(8, 6, 4, 0.25), rgba(8, 6, 4, 0.72)),
-    url("../assets/scenes/scene-city.jpg") center/cover;
+    url("../assets/art/realm/county.webp") center/cover;
 }
 .title .panel { width: min(760px, 94vw); padding: 22px; text-align: center; }
 .title h1 { margin: 0; font-size: 56px; letter-spacing: 0.28em; font-weight: 600; }
@@ -1178,7 +1178,7 @@ html, body { background: #3a4030; color: #f4f0e4; }
 .titleboard {
   --brush: "STKaiti", "Kaiti SC", "KaiTi", "DFKai-SB", "FangSong", "SimSun", "Songti SC", serif;
   isolation: isolate;
-  background: #43240e url("../assets/scenes/scene-battle.jpg") center / cover no-repeat;
+  background: #43240e url("../assets/art/realm/pass.webp") center / cover no-repeat;
 }
 .titleboard::after {
   inset: 9px;

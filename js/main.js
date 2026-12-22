@@ -1,7 +1,7 @@
 import { FACTIONS, NODES, ITEM, NATIONS, REGIONS } from "./data.js";
 import { CD_CLEAR_PER_GOLD, REAL_MS_PER_GAME_MIN } from "./formulas.js";
 import { startBattle } from "./motion.js";
-import { render, renderModal, patch, readField } from "./ui.js";
+import { render, renderModal, patch, readField, fitMapPan, rememberMapPan } from "./ui.js";
 import {
   abandonMine, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
   claimDaily, claimFaction, claimMain, claimSalary, claimSecretary, clearCooldown, conquerFarm, conquerMine, corpsWar, createGame,
@@ -99,15 +99,17 @@ function closeSheet() {
   view.highlightArm = false;
 }
 
-function enter(save, front, earlier = false) {
+function enter(save, front, earlier = false, atCity = false) {
   state = save;
   view.earlier = earlier;
   view.trial = Boolean(front);
   view.mode = "play";
   view.creating = false;
-  view.screen = front ? "campaign" : "city";
+  view.screen = front && !atCity ? "campaign" : "city";
+  view.quietCity = false;
+  view.overview = false;
   view.faction = front || preferredFront(state);
-  view.worldTab = "war";
+  view.worldTab = "atlas";
   view.returnNode = null;
   view.gid = state.mainGeneral;
   view.tab = "train";
@@ -135,8 +137,13 @@ function title() {
 const resolveArt = markup => markup;
 const template = document.createElement("template");
 let screenKey = "", panelKey = "", director = null;
-const tickingPanels = new Set(["calendar","node","build","buildings","barracks","drill","tech","market","enhance","corps","shop","quest"]);
+const tickingPanels = new Set(["fields","field","calendar","node","build","buildings","barracks","drill","tech","market","enhance","corps","shop","quest"]);
 let checkpoint = 0;
+
+function panEdges(map) {
+  const reach = map.scrollWidth-map.clientWidth;
+  app.dataset.edge = reach<2 ? "both" : map.scrollLeft<=1 ? "left" : map.scrollLeft>=reach-1 ? "right" : "neither";
+}
 
 function fitCanvas() {
   const board = app.querySelector(".board");
@@ -149,17 +156,39 @@ function fitCanvas() {
   if (turn) turn.textContent=layout==="turned"?"恢复竖屏":"旋转画面";
   if (layout==="pocket" || layout==="cover") {
     app.style.setProperty("--fit",String(w/1000));
-    app.style.setProperty("--field",`${w*.6}px`);
+    let field = w*.6;
+    const isCity = view.screen === "city";
+    if (layout === "pocket" && (isCity || view.screen === "campaign")) {
+      const artHeight = isCity ? 488 : 425;
+      const full = w/1000;
+      const zoom = view.overview ? full : Math.max(full, Math.min(1, Math.max(.60, Math.min(w*1.04, h*.405)/artHeight)));
+      field = Math.floor(artHeight * zoom) + (isCity ? 60 : 44) + 64;
+      app.style.setProperty("--zoom",String(zoom));
+      app.style.setProperty("--pan-width",`${1000*zoom}px`);
+      const map = board.querySelector(".iso-fit");
+      const current = map.querySelector(".campbtn.current") || map.querySelector(".campbtn");
+      const center = current ? parseInt(current.style.left,10) : 500;
+      fitMapPan(map, center * zoom - w/2);
+      panEdges(map);
+    } else if (layout === "pocket" && (view.screen === "world" || view.screen === "farm")) {
+      field = Math.max(324, Math.min(w*1.35,h*.63));
+    } else if (layout === "pocket" && view.screen === "battle") {
+      field = Math.max(245, Math.min(w*.91, h*.46, 530));
+    }
+    app.style.setProperty("--field",`${field}px`);
     board.style.transform="none";
+    director?.layout?.();
     return;
   }
   if (layout==="turned") {
     const s=Math.min((h-48)/1000,w/600);
     board.style.transform=`translate(-50%,-50%) rotate(90deg) scale(${s})`;
+    director?.layout?.();
     return;
   }
   const s = Math.min(w / 1000, h / 600);
   board.style.transform = `translate(-50%, -50%) scale(${s})`;
+  director?.layout?.();
 }
 
 // Compare an inert template to the mounted panel. Keep scroll, focus,
@@ -318,6 +347,11 @@ function act(name, arg, arg2, arg3) {
   if (name === "pick") { view.pick = arg; draw(); return; }
   if (name === "new-lord") { view.creating = true; draw(); return; }
   if (name === "title") { if (view.mode === "play") persist(); title(); return; }
+  if (name === "trial-city" && sample) {
+    const south = view.trialSave || revive(JSON.parse(sample));
+    enter(south,preferredFront(south),false,true);
+    return;
+  }
   if (name === "trial" && sample && ["hanzhong", "huainan"].includes(arg)) {
     enter(view.trialSave || revive(JSON.parse(sample)), arg);
     return;
@@ -335,6 +369,17 @@ function act(name, arg, arg2, arg3) {
   if (name === "continue" && state) { enter(state); return; }
   if (!state || view.mode !== "play") return;
 
+  if (name === "pan") {
+    const map=app.querySelector(".iso-fit");
+    map?.scrollBy({left:Math.sign(Number(arg))*map.clientWidth*.71,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    return;
+  }
+  if (name === "zoom-map") {
+    view.overview = !view.overview;
+    draw();
+    fitCanvas();
+    return;
+  }
   if (name === "confirm-no") {
     view.confirm = null;
     draw();
@@ -410,6 +455,7 @@ function act(name, arg, arg2, arg3) {
     if (arg !== "battle") view.play = null;
   }
   else if (name === "tools") view.tools = !view.tools;
+  else if (name === "city-labels") view.quietCity = !view.quietCity;
   else if (name === "skip-advisor") view.hideAdvisor = true;
   else if (name === "stage-x") {
     if (view.modal) view.modal = null;
@@ -500,8 +546,12 @@ function act(name, arg, arg2, arg3) {
   else if (name === "volunteer") res = volunteers(state);
   else if (name === "caravan") res = sendCaravan(state, arg);
   else if (name === "weave") res = startWeave(state);
-  else if (name === "move") res = relocate(state, arg);
-  else if (name === "world-tab") view.worldTab = arg;
+  else if (name === "move") {
+    res = relocate(state, arg);
+    if (res.ok) { view.modal = null; view.worldTab = "atlas"; say("迁移成功"); }
+  }
+  else if (name === "world-tab") { view.modal = null; view.worldTab = arg; }
+  else if (name === "province" || name === "field") open(name,arg);
   else if (name === "invest") res = investCity(state);
   else if (name === "truce") res = setTruce(state);
   else if (name === "attack-lord") res = attackLord(state, arg);
@@ -591,6 +641,13 @@ function act(name, arg, arg2, arg3) {
   }
   draw();
 }
+
+app.addEventListener("scroll",event=>{
+  if (event.target.classList?.contains("iso-fit") && app.dataset.layout === "pocket") {
+    rememberMapPan(event.target);
+    panEdges(event.target);
+  }
+}, {capture:true,passive:true});
 
 app.addEventListener("click", (event) => {
   const button = event.target.closest("[data-act]");

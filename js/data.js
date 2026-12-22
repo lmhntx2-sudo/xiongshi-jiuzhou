@@ -818,7 +818,7 @@ export function colOf(pos) {
 
 export function portraitSrc(art) {
   if (art === "zhangcen" || art === "yuanjing") return "assets/art/campaign/fronts.webp";
-  return `assets/portraits/portrait-${art}.jpg`;
+  return `assets/art/realm/faces/${art}.webp`;
 }
 
 export const NATIONS = [

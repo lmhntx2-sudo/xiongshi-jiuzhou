@@ -1532,7 +1532,7 @@ export function investCity(state) {
   return ok({ gain });
 }
 
-export function relocate(state, regionId) {
+export function relocationPreview(state, regionId) {
   const dest = REGION[regionId];
   if (!dest) return fail("没有这个地区");
   if (dest.id === state.region) return fail("已在此地");
@@ -1542,7 +1542,14 @@ export function relocate(state, regionId) {
   if (state.buildings.main > dest.max) return fail("等级已超过该地上限");
   const idx = REGIONS.findIndex((r) => r.id === dest.id);
   const cost = 800 * (idx + 1);
-  if (state.res.silver < cost) return fail(`迁移需要 ${cost} 银`);
+  if (state.res.silver < cost) return { ...fail(`迁移需要 ${cost} 银`), cost };
+  return { ok:true,idx,cost,dest };
+}
+
+export function relocate(state, regionId) {
+  const quote = relocationPreview(state,regionId);
+  if (!quote.ok) return fail(quote.error);
+  const {idx,cost,dest} = quote;
   state.res.silver -= cost;
   state.region = dest.id;
   state.prosperity = 80 + idx * 15;

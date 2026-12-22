@@ -11,34 +11,25 @@ import {
 import { SECRETARY } from "./tuning.js";
 import {
   buildingView, campaignGate, campaignBlock, currentQuest, factionDone, featuredNow, gearOf, itemOf, levyPreview,
-  listLords, maxTroops, publicView, questCopy, reminders, winterReason,
+  listLords, maxTroops, publicView, questCopy, relocationPreview, reminders, winterReason,
 } from "./state.js";
-import { districtSvg, farmSvg, gearMark, keep, worldSvg } from "./iso.js";
 import { afterHit } from "./motion.js";
 import { ART } from "./artmeta.js";
 import {
-  BUILD_SPOT, FORM, HOUSE_SPOT, campDraw, flagDraw, foot, placed, stackDraw, stackKind,
+  BUILD_SPOT, FORM, flagDraw, stackKind,
 } from "./sceneart.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-function icon(kind) {
-  const common = `viewBox="0 0 32 32"`;
-  const paths = {
-    gold: `<svg ${common}><circle cx="16" cy="16" r="13" fill="#8a5a12" stroke="#f3e0b0"/><circle cx="16" cy="16" r="8" fill="#e6c15a"/></svg>`,
-    silver: `<svg ${common}><circle cx="16" cy="16" r="13" fill="#4e555c" stroke="#f3e0b0"/><circle cx="16" cy="16" r="8" fill="#d5dde4"/></svg>`,
-    order: `<svg ${common}><rect x="7" y="5" width="18" height="22" rx="2" fill="#6a3b22" stroke="#f3e0b0"/><path d="M11 11h10M11 16h10M11 21h7" stroke="#f3e0b0"/></svg>`,
-    food: `<svg ${common}><path d="M16 27c-6-4-8-9-8-13 4 1 7 0 8-4 1 4 4 5 8 4 0 4-2 9-8 13z" fill="#c4a24a" stroke="#f3e0b0"/></svg>`,
-    merit: `<svg ${common}><circle cx="16" cy="16" r="12" fill="#7a221c" stroke="#f3e0b0"/><path d="M16 8l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z" fill="#f3e0b0"/></svg>`,
-    fame: `<svg ${common}><path d="M8 20l8-12 8 12" fill="#8a6a32" stroke="#f3e0b0"/><rect x="7" y="20" width="18" height="5" fill="#5c4120" stroke="#f3e0b0"/></svg>`,
-  };
-  return paths[kind] || "";
+function gearMark(slot) {
+  const image = {weapon:"sword",armor:"armor",horse:"horse",cloak:"robe",book:"tome",seal:"badge"}[slot];
+  return image ? `<img class="gear-art" src="${ART}/realm/kit-${image}.webp" alt="">` : "";
 }
 
 function portrait(art, cls = "portrait") {
   const src = portraitSrc(art || "lord");
   const side = art === "zhangcen" ? " hero-west" : art === "yuanjing" ? " hero-east" : "";
-  return `<img class="${cls}${side}" src="${src}" alt="" />`;
+  return `<img class="${cls}${side}" src="${src}" alt=""${cls==="skill-face"?" hidden":""} />`;
 }
 
 function sheet(title, body, { wide = false } = {}) {
@@ -55,12 +46,13 @@ function live(key, text) {
 export function render(state, view) {
   if (view.mode !== "play" || !state) return renderTitle(state, view);
   const pub = publicView(state);
-  return `<div class="board">
+  return `<div class="board" data-screen="${view.screen}">
     <div class="game-field">
       <main class="stage">${renderStage(state, view, pub)}</main>
       ${renderChrome(state, view, pub)}
+      ${["city","campaign"].includes(view.screen) && !view.overview ? `<nav class="pan-guides" aria-label="查看地图"><button type="button" data-act="pan" data-arg="-1" aria-label="向左移动地图">‹</button><button type="button" data-act="pan" data-arg="1" aria-label="向右移动地图">›</button></nav>` : ""}
     </div>
-    <div class="phone-bar"><b>雄狮九州</b>${view.screen==="battle"?"":'<button data-act="title">返回标题</button>'}</div>
+    <div class="phone-bar"><b>雄狮九州</b>${["city","campaign"].includes(view.screen) ? `<button data-act="zoom-map" aria-pressed="${!!view.overview}">${view.overview?"近览":"全景"}</button>` : ""}${view.screen==="battle"?"":'<button data-act="title">返回标题</button>'}</div>
     <aside class="pocket" aria-label="指挥">${fieldOrders(state,view)}</aside>
     ${renderModal(state, view)}
     ${renderConfirm(view)}
@@ -105,7 +97,7 @@ function fieldOrders(state,view) {
     const next=node && !r.replay && (!r.win || (!end && !r.repeat) || (end && !state.claimedFaction[node.faction]));
     const offer=r.offer && state.offers?.[r.offer] && !r.replay ? GENERAL[r.offer] : null;
     return top(r.win?"胜利":r.draw?"平局":"败北",heading+" · "+r.rounds+" 回合") +
-      `<p>${esc((r.rewards||[]).join("　") || (node && !r.win ? frontAdvice(node,state) : "战斗结束"))}</p>` +
+      (r.rewards?.length ? spoils(r.rewards) : `<p>${esc(node && !r.win ? frontAdvice(node,state) : "战斗结束")}</p>`) +
       (offer ? row(button("recruit",`招募${offer.name} · 银 ${offer.silver || 0}`,r.offer)):"") +
       row(button("leave-battle",r.replay?"返回战报":"返回"),next?button("next-battle",!r.win?"再战":end?"领取平定奖励":"下一关","",true):"") + fieldRoster(state,r,true);
   }
@@ -125,19 +117,21 @@ function fieldOrders(state,view) {
       ? button("open",!next&&!state.claimedFaction[id]?"领取奖励":"战役图志","chapter",true)
       : button("node","进军 · "+next.name,next.id,true);
     body = top(heading,`${f?.name || "征战"}　${count} / ${paths.length}`) + `<p>${esc(note)}</p>` +
-      row(action,button("open-form","布阵"),view.trial?button("rest","休整一日"):"") +
+      row(action,button("open-form","布阵"),button("open","图志","chapter"),view.trial?button("rest","休整一日"):"") +
       `<nav class="pocket-routes" aria-label="切换战役">${FACTIONS.map(item=>`<button data-act="faction" data-arg="${item.id}" aria-pressed="${item.id===id}">${esc(item.name)}</button>`).join("")}</nav>`;
   } else if (view.screen==="city") {
     const speech=questCopy(state);
     body=top(quest?speech.title:"城内政务",`${state.lord}　府城 ${state.buildings.main} 级`) +
       `<p>${esc(quest?speech.line:"军政齐备，前往征战或查阅战报。")}</p>` +
       row(quest?button(state.quest.ready?"claim-main":"quest-go",state.quest.ready?"交付任务":"前往","",true):button("open","战报","secretary"),button("build","府城","main"),button("open","建筑","buildings")) +
-      row(button("open-drill","演武"),button("open","科技","tech"),button("open","军营","barracks"));
+      row(button("levy-open","征收"),button("open","科技","tech"),button("open","军营","barracks"),button("open","任务","quest")) + cdBars(state);
   } else {
-    body=top(view.screen==="farm"?"田亩":"天下",state.lord) +
+    const current=REGIONS.find(r=>r.id===state.region);
+    body=top(view.screen==="farm"?"田亩":current.name+" · 驻地",state.lord) +
+      `<p>${view.screen==="farm"?"点选田块可查看产量和开垦条件。秋季增产两成，冬季停产。":esc(current.desc)}</p>` +
       row(button("open","米市","market"),button("open","军团","corps"),button("open","战报与存档","secretary"));
   }
-  return body + row(button("screen","主城","city"),view.screen==="campaign" ? button("open","任务","quest") : button("screen","征战","campaign"),button("open","市肆","shop"),button("screen","世界","world"),button("open","更多","more")) + fieldRoster(state);
+  return body + fieldRoster(state);
 }
 
 function renderTitle(state, view) {
@@ -163,6 +157,7 @@ function renderTitle(state, view) {
       <div class="front-pair">${fronts}</div>
       <div class="gate-foot">
         <p>${view.trialSave ? "战役进度已保存" : "赵衡、张禾、张隗已整军"}　·　两路共用战役存档</p>
+        <button class="metal-ok city-gate" data-act="trial-city">进入主城</button>
         <button class="metal-ok" data-act="new-lord">从平原开局</button> ${resume}
         ${view.earlierSave ? '<button class="metal-ok" data-act="earlier">续玩 · 辽东列侯旧档</button>' : ""}
       </div>${notice}
@@ -187,23 +182,19 @@ function renderTitle(state, view) {
   </div>`;
 }
 
+const DISTRICTS = {
+  main: [504,157,210,118], shangshu:[136,139,100,92], strategy:[250,143,110,78],
+  granary:[770,111,113,62], vault:[884,155,118,77], drill:[217,262,185,90],
+  barracks:[103,234,100,65], market:[637,273,130,83], shop:[788,263,129,82],
+  account:[612,347,100,65], mint:[400,265,82,65], post:[357,371,106,72],
+  bank:[672,161,87,58], textile:[934,353,88,57], smith:[917,274,114,85], drill2:[321,251,80,63],
+};
+function sealIcon(id) {
+  return `<i class="seal-icon" aria-hidden="true"><img src="${ART}/realm/insignia-${id}.webp" alt=""></i>`;
+}
 function mark(kind) {
-  const svg = {
-    more: '<svg viewBox="0 0 16 16" fill="#d5b376"><path d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z"/></svg>',
-    order: '<svg viewBox="0 0 16 16" fill="#c15732" stroke="#ffce7d"><path d="M8 1l5 3v9l-5 2-5-2V4z"/><path d="M5 8l3-3 3 3M8 7v5"/></svg>',
-    bust: '<svg viewBox="0 0 16 16" fill="#e7cd92"><path d="M1 15v-2c0-4 14-4 14 0v2zM5 5h6v2a3 3 0 0 1-6 0zM3 6Q3 2 8 1q5 1 5 5z"/></svg>',
-    coin: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="#e2b34a" stroke="#7a4e12"/><circle cx="8" cy="8" r="3.2" fill="none" stroke="#8a5a18"/></svg>`,
-    ingot: `<svg viewBox="0 0 16 16"><path d="M3 11 L5 6 H11 L13 11 Z" fill="#e6c15a" stroke="#7a5010"/></svg>`,
-    gift: `<svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="6" fill="#a33a32" stroke="#f0d2a0"/><path d="M8 7 V13 M3 9 H13 M6 7 C6 4 8 4 8 6 C8 4 10 4 10 7" fill="none" stroke="#f0d2a0"/></svg>`,
-    sack: `<svg viewBox="0 0 16 16"><path d="M6 3 H10 L11 6 C13 8 13 13 8 13 C3 13 3 8 5 6 Z" fill="#d9d0c0" stroke="#6a5a40"/></svg>`,
-    troop: `<svg viewBox="0 0 16 16"><circle cx="8" cy="4" r="2" fill="#9ec4e8"/><path d="M5 14 L6 7 H10 L11 14" fill="#2a4a88"/><path d="M11 5 H14 V8" stroke="#c4473a" stroke-width="1.4"/></svg>`,
-    star: `<svg viewBox="0 0 16 16"><path d="M8 2 L9.6 6.2 H14 L10.5 8.7 L11.8 13 L8 10.4 L4.2 13 L5.5 8.7 L2 6.2 H6.4 Z" fill="#d7c07a" stroke="#6a5018"/></svg>`,
-    pagoda: `<svg viewBox="0 0 16 16"><path d="M8 1 L12 5 H4 Z M3 7 H13 L12 9 H4 Z M4 10 H12 L11 13 H5 Z" fill="#6a8eb8" stroke="#d8e4f0"/></svg>`,
-    globe: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#2a4a38" stroke="#c8b888"/><path d="M2 8 H14 M8 2 C6 5 6 11 8 14 C10 11 10 5 8 2" fill="none" stroke="#8fbf9a"/></svg>`,
-    jar: `<svg viewBox="0 0 16 16"><path d="M6 2 H10 V4 C12 5 13 8 12 13 H4 C3 8 4 5 6 4 Z" fill="#6a4030" stroke="#e0c8a0"/></svg>`,
-    book: `<svg viewBox="0 0 16 16"><path d="M3 3 H8 V13 H3 Z M8 3 H13 V13 H8 Z" fill="#c8b070" stroke="#5a4018"/><path d="M8 3 V13" stroke="#5a4018"/></svg>`,
-  };
-  return `<i class="mark">${svg[kind] || ""}</i>`;
+  const glyph = {coin:"gold",ingot:"silver",order:"junling",sack:"grain",troop:"troops",star:"jungong",gift:"gift"};
+  return glyph[kind] ? `<i class="mark" aria-hidden="true"><img src="${ART}/ui/icon_${glyph[kind]}_32.webp" alt=""></i>` : "";
 }
 
 function formatCd(mins) {
@@ -239,18 +230,19 @@ function mapChrome(state, view, pub) {
 }
 function bottomNav(view, state) {
   const link = (id, name, type, icon, secondary = "") =>
-    `<button class="dock-link" data-act="${type}" data-arg="${id}" ${secondary ? `data-arg2="${secondary}"` : ""} ${view.screen===id?'aria-current="page"':""}>${mark(icon)}${name}</button>`;
+    `<button class="dock-link" data-act="${type}" data-arg="${id}" ${secondary ? `data-arg2="${secondary}"` : ""} ${view.screen===id?'aria-current="page"':""}>${sealIcon(icon)}<span>${name}</span></button>`;
   const q = currentQuest(state);
   return `<footer class="main-dock">
-    ${link("city","主城","screen","pagoda")}
-    ${link("campaign","征战","screen","troop")}
-    ${link("drill","部队","open","bust")}
-    ${link("shop","市肆","open","jar")}
-    ${link("world","世界","screen","globe","war")}
-    <button class="dock-quest ${state.quest.ready?"ready":""}" data-act="open" data-arg="quest">${mark("book")}${state.quest.ready?"交付 · ":""}${esc(q?.title || "任务")}</button>
-    <button class="dock-link" data-act="open" data-arg="more">${mark("more")}更多</button>
+    <button class="dock-quest ${state.quest.ready?"ready":""}" data-act="open" data-arg="quest">${sealIcon("quest")}<span><small>${state.quest.ready?"可交付":"主线任务"}</small><b>${esc(q?.title || "任务")}</b></span></button>
+    ${link("city","主城","screen","city")}
+    ${link("campaign","征战","screen","campaign")}
+    ${link("drill","部队","open","drill")}
+    ${link("shop","市肆","open","shop")}
+    ${link("world","世界","screen","world","atlas")}
+    ${link("more","更多","open","lion")}
   </footer>`;
 }
+
 function renderMore() {
   const list = [
     ["open","buildings","建筑"],["screen","farm","农田"],["screen","world","地区","region"],["open","tech","科技"],
@@ -258,7 +250,7 @@ function renderMore() {
     ["open","secretary","战报与存档"],["open","calendar","时令"],["open","news","近况"],["screen","world","聊天","chat"],
     ["open","aide","小秘书"],["screen","world","商铺","mall"],["open","office","官职"],["open","roster","武将册"],
   ];
-  return `<div class="shortcut-list">${list.map(([action,id,label,tab])=>`<button class="btn ghost" data-act="${action}" data-arg="${id}" ${tab ? `data-arg2="${tab}"` : ""}>${label}</button>`).join("")}</div>`;
+  return `<div class="shortcut-list">${list.map(([action,id,label,tab])=>`<button class="btn ghost" data-act="${action}" data-arg="${id}" ${tab ? `data-arg2="${tab}"` : ""}>${tab==="chat"||id==="secretary"?sealIcon("mail"):""}${label}</button>`).join("")}</div>`;
 }
 
 function renderChrome(state, view, pub) {
@@ -294,74 +286,98 @@ function renderChrome(state, view, pub) {
   ${bottomNav(view,state)}${advisor}`;
 }
 
-function vectorStage(svg, inner) {
-  return `<div class="canvas flash"><div class="scene-svg">${svg}</div><div class="canvas-ui">${inner}</div></div>`;
-}
-
 function renderStage(state, view, pub) {
   if (view.screen === "battle") return renderBattle(state, view);
   if (view.screen === "campaign") return renderCampaign(state, view);
   if (view.screen === "world") return renderWorld(state, view);
   if (view.screen === "farm") return renderFarm(state);
-  return renderCity(state, pub);
+  return renderCity(state, view);
 }
 
-function renderCity(state) {
-  const art = [], plots = [];
-  function plot(id,file,i,j,fp) {
-    const level = state.buildings[id] || 0;
-    const def = BUILDINGS.find(b=>b.id===id);
-    // Show future unlocks in the building list. They should not cover an
-    // actual structure's touch area or look like open construction sites.
-    if (!def || (!level && def.unlock > state.buildings.main)) return;
-    const f = fp===2 ? foot(i+.5,j+.5) : foot(i,j);
-    if (level) {
-      const p = placed(file,i,j,fp);
-      art.push(`<img class="city-building" style="left:${p.left}px;top:${p.top}px;width:${p.w}px;height:${p.h}px;z-index:${p.z}" src="${p.src}" alt="">`);
-    }
-    const label = `${def.name} ${level ? level+"级" : "可建造"}`;
-    const title = def.house ? "舍"+id.slice(5) : def.name;
-    plots.push(`<button type="button" class="plot-target ${level?"":"unbuilt"} ${id==="main"?"keep-target":""}"
-      style="left:${f.x}px;top:${f.y}px" data-act="build" data-arg="${id}" title="${esc(label)}" aria-label="${esc(label)}">
-      <span>${esc(title)} <em>${level || "＋"}</em></span></button>`);
-  }
-  for (const [id,spec] of Object.entries(BUILD_SPOT)) plot(id,...spec);
-  for (const [id,i,j] of HOUSE_SPOT) plot(id,state.buildings[id]>=8 ? "city/bld_minju_lv2.webp":"city/bld_minju.webp",i,j,1);
-  const rems = reminders(state).filter(r=>r.act!=="open-quest" && r.text!=="突飞猛进可用")
+function renderCity(state, view) {
+  // Anchor each plaque to the foot of its compound in the 1000 x 562 painting.
+  // The two stages share roads and foundations. Future sites have no active
+  // button until their unlock level, even if the district already has scenery.
+  const hall = state.buildings.main;
+  const city = hall >= 8 ? "capital" : "county";
+  const structures = BUILDINGS.filter(b=> !b.house && (state.buildings[b.id] || b.unlock <= hall)).map(b=>{
+    const [x,y,w,h] = DISTRICTS[b.id];
+    const lv = state.buildings[b.id] || 0;
+    const label = `${b.name} ${lv ? lv+"级" : "可建造"}`;
+    return `<button type="button" class="landmark ${lv ? "" : "foundation"} ${b.id==="main"?"palace":""}"
+      style="left:${x}px;top:${y}px;width:${w}px;height:${h}px" data-act="build" data-arg="${b.id}" aria-label="${esc(label)}" title="${esc(label)}">
+      <span>${esc(b.name)}<em>${lv || "＋"}</em></span></button>`;
+  }).join("");
+  const houses = BUILDINGS.filter(b=>b.house && state.buildings[b.id]).length;
+  const shortcuts = [
+    [835,388,192,85,"open","homes","闾舍",houses],
+    [501,422,156,58,"screen","campaign","出征"],
+    [167,373,150,65,"screen","farm","田庄"],
+  ].map(([x,y,w,h,type,id,name,n])=>`<button type="button" class="landmark lane ${id}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px" data-act="${type}" data-arg="${id}"><span>${name}${n ? `<em>${n}</em>` : ""}</span></button>`).join("");
+  const rems = reminders(state).filter(r=>r.act!=="open-quest" && r.act!=="open-tech" && r.text!=="突飞猛进可用")
     .map(r=>`<button type="button" data-act="${r.act}">${esc(r.text)}</button>`).join("");
-  return `<div class="canvas city-view">
-    <div class="iso-fit"><div class="iso-stage" style="width:1000px;height:575px">
-      <img class="city-base" src="${ART}/city-base.webp" alt="" width="1000" height="575" decoding="sync" fetchpriority="high">
-      ${art.join("")}${plots.join("")}
-    </div></div>
-    <nav class="city-orders" aria-label="城务"><button data-act="open" data-arg="buildings">城内建筑</button>${rems}</nav>
+  return `<div class="canvas city-view ${view.quietCity?"quiet-city":""}">
+    <div class="iso-fit"><div class="pan-width"><div class="iso-stage citadel">
+      <img class="city-base" src="${ART}/realm/${city}.webp" alt="" width="1000" height="562" decoding="sync" fetchpriority="high">
+      <div class="street-life" aria-hidden="true"><i class="forge-light"></i><i class="chimney"></i><i class="canal"></i>${[0,1,2,3,4,5].map(i=>`<i class="sparkle s${i}"></i>`).join("")}</div>
+      ${structures}${shortcuts}
+    </div></div></div>
+    <nav class="city-orders" aria-label="城务"><button data-act="open" data-arg="buildings">${sealIcon("archive")}城内建筑</button>${rems}
+      <button type="button" class="quiet-toggle" data-act="city-labels" aria-pressed="${!!view.quietCity}">${view.quietCity?"显示地名":"隐去地名"}</button></nav>
   </div>`;
 }
 
-// Points in the 1000 × 562 terrain layer. Both routes run towards the city.
+// Coordinates are feet of the different sites in each painting. Reserve the
+// lower edge for names and the chapter selector, even on the 30-stop road.
 const ROUTES = {
   hanzhong: [
-    [80,396],[220,367],[363,389],[512,365],[670,389],[818,375],
-    [925,288],[786,260],[650,279],[505,256],[357,275],[208,260],[75,229],
-    [118,129],[267,151],[415,130],[575,145],[736,119],[895,138],
+    [81,397],[204,372],[335,407],[461,372],[604,404],[738,379],[875,398],
+    [927,265],[792,259],[646,276],[496,239],[339,273],[213,253],[78,257],
+    [132,146],[333,155],[481,143],[634,159],[829,146],
   ],
   huainan: [
-    [87,378],[237,397],[392,371],[542,394],[693,372],[847,383],
-    [920,271],[772,283],[636,294],[499,270],[362,296],[215,279],[78,269],
-    [92,142],[251,117],[411,145],[574,130],[746,149],[899,118],
+    [91,383],[222,405],[352,381],[489,405],[658,385],[806,406],
+    [921,375],[838,258],[707,255],[550,266],[391,261],[231,273],[76,255],
+    [111,143],[280,160],[442,141],[581,157],[707,143],[878,147],
+  ],
+  gongsun: [
+    [86,392],[222,359],[372,404],[543,368],[695,413],[828,368],[929,285],
+    [786,256],[641,275],[520,262],[379,280],[236,222],[92,257],
+    [115,141],[342,149],[467,142],[596,158],[737,145],[899,145],
+  ],
+  xiaoshi: [
+    [67,303],[195,379],[340,414],[471,386],[614,405],[773,382],[919,396],
+    [876,266],[699,263],[568,255],[429,270],[299,258],[172,251],
+    [70,143],[258,141],[410,152],[569,142],[713,147],[863,145],
+  ],
+  huangjin: [
+    [78,385],[203,356],[349,409],[487,365],[622,408],[766,380],[916,408],
+    [919,284],[774,254],[638,300],[489,255],[357,288],[207,241],[76,277],
+    [89,146],[227,138],[355,163],[501,145],[651,156],[780,138],[911,152],
   ],
 };
-function frontSpot(i, faction, count) {
+function frontSpot(i, faction) {
   if (ROUTES[faction]) return ROUTES[faction][i];
-  if (count === 19) {
-    if (i < 6) return [85 + 166*i, 137 + [8,-10,6,0,-12,10][i]];
-    if (i < 13) return [915 - 138*(i-6), 265 + [0,11,-7,8,-7,10,-3][i-6]];
-    return [85 + 166*(i-13), 388 + [-3,8,-8,6,-2,7][i-13]];
+  const r = i<7 ? 0 : i<15 ? 1 : i<23 ? 2 : 3;
+  const index=i-[0,7,15,23][r];
+  const step=[137,121,121,137][r];
+  return [(r%2 ? 914 : 86) + index*step*(r%2?-1:1), 407-r*88+[-2,3,-3,2,-3,3,-2,3][index]];
+}
+function waypoint(n,i,total) {
+  if (i===total-1) return "citadel";
+  if (n.kind === "boss" || n.kind === "legion") return "gate";
+  if (n.kind === "leader" || n.kind === "elite") return i%2?"camp":"tower";
+  return ["tent","supply","tower","tent","camp"][i%5];
+}
+function trail(points) {
+  if (!points.length) return "";
+  let d="M"+points[0].join(" ");
+  for (let i=1;i<points.length;i++) {
+    const [x,y]=points[i], [a,b]=points[i-1];
+    const off=(i%2?1:-1)*(Math.abs(x-a)>90?14:4);
+    d+=` C${a+(x-a)*.38} ${b+off} ${x-(x-a)*.38} ${y+off} ${x} ${y}`;
   }
-  const cols = count > 21 ? 6 : 7;
-  const row = Math.floor(i/cols);
-  const col = row%2 ? cols - 1 - i%cols : i%cols;
-  return [88 + col*(824/(cols-1)), count > 21 ? 102+row*74 : 130+row*129];
+  return d;
 }
 
 function renderCampaign(state, view) {
@@ -383,31 +399,34 @@ function renderCampaign(state, view) {
   const next = nodes.find(n => !state.cleared[n.id]);
   const points = nodes.map((n, i) => frontSpot(i,faction,nodes.length));
   const cleared = next ? nodes.indexOf(next) : nodes.length;
+  const line=trail(points);
   const road = `<svg class="march-road" viewBox="0 0 1000 562" aria-hidden="true">
-    <polyline points="${points.join(" ")}"/><polyline points="${points.join(" ")}"/>
-    ${cleared ? `<polyline class="traversed" points="${points.slice(0,cleared+1).join(" ")}"/>` : ""}
+    <path d="${line}"/><path d="${line}"/>
+    ${cleared ? `<path class="traversed" d="${trail(points.slice(0,cleared+1))}"/>` : ""}
   </svg>`;
   const camps = nodes.map((n, index) => {
-    const c = campDraw(n.kind,index);
     const [x,y] = points[index];
     const locked = !!lock || n.req.some(id => !state.cleared[id]);
     const won = Boolean(state.cleared[n.id]);
     const current = n === next && !locked;
     const label = `${n.name} ${n.level}级${won ? " 已攻克" : locked ? " 未开放" : ""}`;
-    const factor = nodes.length > 21 ? .74 : 1;
-    return `<button type="button" class="campbtn ${won ? "done" : ""} ${locked ? "locked" : ""} ${current ? "current" : ""} ${n.kind}"
-      style="left:${x-c.ax*factor}px;top:${y-c.ay*factor}px;width:${c.w*factor}px;height:${c.h*factor}px;z-index:${y}"
+    const icon = waypoint(n,index,nodes.length);
+    return `<button type="button" class="campbtn ${won ? "done" : ""} ${locked ? "locked" : ""} ${current ? "current" : ""} ${n.kind} site-${icon}"
+      style="left:${x}px;top:${y}px;z-index:${y}"
       data-act="node" data-arg="${n.id}" title="${esc(label)}" aria-label="第${index+1}关 ${esc(label)}${current ? " 可出征" : ""}" ${current?'aria-current="step"':""}>
-      <img src="${c.src}" alt=""><span class="lvtag"><em>${won ? "✓" : index+1}</em>${esc(n.name)}</span></button>`;
+      <img src="${ART}/realm/camps-${icon}.webp" alt=""><span class="lvtag"><em>${won ? "✓" : index+1}</em>${esc(n.name)}</span></button>`;
   }).join("");
-  const background = meta.after ? faction : "bg_countryside";
+  const background = meta.after ? `campaign/${faction}` : ({
+    huangjin:"realm/provinces",dongzhuo:"realm/luoyang",gongsun:"realm/snow",xiaoshi:"realm/orchards",
+  })[faction];
+
   const blocked = lock || (next && next.req.some(id=>!state.cleared[id]) ? "先过前关" : "");
   const action = done && !claimed ? "领取奖励" : blocked ? "开放条件" : next ? `进军 · ${next.name}` : "全境平定";
   const target = !blocked && next ? `data-act="node" data-arg="${next.id}"` : 'data-act="open" data-arg="chapter"';
-  return `<div class="canvas flash campaign-map new-front ${nodes.length>21?"dense":""}">
-    <div class="iso-fit"><div class="iso-stage" style="width:1000px;height:562px;background-image:url(${ART}/campaign/${background}.webp)">
+  return `<div class="canvas flash campaign-map new-front land-${faction} ${nodes.length>21?"dense":""}">
+    <div class="iso-fit"><div class="pan-width"><div class="iso-stage" style="width:1000px;height:562px;background-image:url(${ART}/${background}.webp)">
       ${road}${camps}
-    </div></div>
+    </div></div></div>
     <div class="canvas-ui">
       <div class="route-dock">
         <button type="button" class="chapter-guide" data-act="open" data-arg="chapter">战役图志</button>
@@ -417,20 +436,49 @@ function renderCampaign(state, view) {
     </div></div>`;
 }
 
-function renderWorld(state, view) {
-  const cards = REGIONS.map((r) => {
-    const open = (!r.need || factionDone(state,r.need)) && (!r.nation || state.nation === r.nation) && state.buildings.main <= r.max;
-    return `<article><b>${esc(r.name)}</b> ${r.min}-${r.max}级<br><span class="muted">${esc(r.desc)}</span><br>
-      ${r.id === state.region ? `<span class="good">当前 · 繁荣 ${state.prosperity}</span>` : `<button type="button" class="btn" data-act="move" data-arg="${r.id}" ${open ? "" : "disabled"}>${open ? "迁移" : "未开放"}</button>`}
-    </article>`;
-  }).join("");
+function provinceCard(state,r,detail=false) {
+  const move=relocationPreview(state,r.id), current=r.id===state.region;
+  return `<article class="province-info">
+    <b>${esc(r.name)}</b> · 府城 ${r.min}–${r.max} 级
+    <p>${esc(r.desc)}</p>
+    ${current?`<span class="good">驻地 · 繁荣 ${state.prosperity}</span>`:detail?
+      `${move.cost?`<p>迁移将放弃外地银矿与客田。现有 ${formatNum(state.res.silver)} 银。</p>`:""}
+       ${move.error?`<p class="bad">${esc(move.error)}</p>`:""}`:""}
+    ${!current?`<button class="btn ${detail?"":"ghost"}" data-act="${detail?"move":"province"}" data-arg="${r.id}" ${detail&&move.error?"disabled":""}>${detail?move.cost?`迁移 · ${move.cost} 银`:"未开放":"查看"}</button>`:""}
+    ${detail?`<button class="btn ghost" data-act="world-tab" data-arg="region">地区军务</button>
+      ${!current && r.need && !factionDone(state,r.need)?'<button class="btn" data-act="screen" data-arg="campaign">征战</button>':
+        r.nation && !state.nation?'<button class="btn" data-act="world-tab" data-arg="war">选择国家</button>':""}`:""}
+  </article>`;
+}
+
+const SEATS={
+  beiping:[74,23,74,21,"gate"],pingyuan:[62,47,66,45,"tower"],luoyang:[45,38,32,37,"citadel"],
+  jianning:[31,67,25,67,"camp"],wu:[75,68,76,72,"gate"],
+};
+function renderWorld(state,view) {
+  const tab=view?.worldTab || "atlas";
+  const tabs=[["region","地区"],["war","国战"],["rank","竞技"],["hunt","狩猎"],["mall","商城"],["chat","聊天"]]
+    .map(([id,name])=>`<button type="button" class="btn ${tab===id?"":"ghost"}" data-act="world-tab" data-arg="${id}">${name}</button>`).join("");
+  if (tab==="atlas") {
+    const seats=REGIONS.map(r=>{
+      const [x,y,px,py,model]=SEATS[r.id];
+      const current=state.region===r.id;
+      const nation=NATIONS.find(n=>n.id===r.nation);
+      return `<button class="seat ${current?"held":""}" style="--x:${x}%;--y:${y}%;--px:${px}%;--py:${py}%" data-act="province" data-arg="${r.id}">
+        <img src="${ART}/realm/camps-${model}.webp" alt="">
+        <span>${current?"<small>驻</small>":nation?`<small>${esc(nation.name)}</small>`:""}${esc(r.id==="wu"?"吴郡":r.name)}</span>
+      </button>`;
+    }).join("");
+    return `<div class="canvas chart empire">
+      <div class="chart-ground"><div class="chart-label"><b>天下舆图</b><span>繁荣 ${state.prosperity}</span></div>${seats}</div>
+      <nav class="atlas-commands" aria-label="天下">${tabs}</nav>
+    </div>`;
+  }
+  const cards=REGIONS.map(r=>provinceCard(state,r)).join("");
   const mines = MINES.map((m) => `<article>${esc(m.name)} · ${esc(REGIONS.find((r) => r.id === m.region).name)} · ${m.perHour}/时
     ${state.mines[m.id] ? `<button class="btn ghost" data-act="drop-mine" data-arg="${m.id}">放弃</button>` : `<button class="btn" data-act="mine" data-arg="${m.id}">争夺</button>`}</article>`).join("");
   const vassals = VASSALS.map((v) => `<article>${esc(v.name)} · 每日上缴约 ${Math.floor(90 * v.power * 0.1)} 银 · 需威望 ${v.needPrestige}
     ${state.vassals[v.id] ? `<button class="btn ghost" data-act="release" data-arg="${v.id}">放弃</button>` : `<button class="btn" data-act="subdue" data-arg="${v.id}">征服</button>`}</article>`).join("");
-  const tab = view?.worldTab || "region";
-  const tabs = [["region", "地区"], ["war", "国战"], ["rank", "竞技"], ["hunt", "狩猎"], ["mall", "商城"], ["chat", "聊天"]]
-    .map(([id, name]) => `<button type="button" class="btn ${tab === id ? "" : "ghost"}" data-act="world-tab" data-arg="${id}">${name}</button>`).join("");
   let body = "";
   if (tab === "war") body = renderNation(state);
   else if (tab === "rank") body = renderRank(state);
@@ -445,18 +493,8 @@ function renderWorld(state, view) {
       <h3>城池</h3><div class="shop">${renderLordCards(state)}</div>
       <h3>银矿</h3><div class="shop">${mines}</div>
       <h3>属臣 · 上缴其征收的一成</h3><div class="shop">${vassals}</div>`;
-  const pins = tab === "region" ? listLords(state).map((lord, i) => {
-    const col = i % 4;
-    const row = Math.floor(i / 4);
-    const x = 22 + col * 16;
-    const y = 28 + row * 18;
-    return `<button type="button" class="lvl" style="left:${x}%;top:${y}%" data-act="attack-lord" data-arg="${lord.id}">${esc(lord.name.slice(0, 1))}<br>${esc(lord.name)}</button>`;
-  }).join("") : "";
-  const ground = tab === "region"
-    ? districtSvg().replace("</svg>", `${listLords(state).map((_, i) => keep(180 + (i % 4) * 160, 150 + Math.floor(i / 4) * 90)).join("")}</svg>`)
-    : worldSvg();
-  return `${vectorStage(ground, pins)}<div class="veil mapveil">
-    <section class="sheet frame mapcard"><header><h2>天下</h2>
+  return `<div class="canvas chart empire"></div><div class="veil mapveil">
+    <section class="sheet frame mapcard"><header><button type="button" class="map-back" data-act="world-tab" data-arg="atlas">‹ 舆图</button>
       <nav class="world-nav">${tabs}</nav><button class="x" aria-label="返回主城" data-act="screen" data-arg="city">×</button></header><div class="body">
       ${body}
     </div></section></div>`;
@@ -534,26 +572,51 @@ function renderChat(state) {
     <button class="btn" data-act="say">发送</button>`;
 }
 
+const FARMLANDS={
+  garden:[47,45,48,45],thin:[26,66,25,68],normal:[58,68,61,72],
+  rich:[73,48,80,45],nf1:[20,36,20,34],
+};
+function fields(state) {
+  const season=clock(state.abs).season;
+  return [...PLOTS,...NPC_FARMS].map(p=>{
+    const npc=p.needMain!=null;
+    const owned=!!(npc?state.npcFarms[p.id]:state.plots[p.id]);
+    const hour=Math.floor(farmHour(npc?"npc":p.kind,season,state.techs.nongzheng||0,state.corps?.farm||0));
+    const need=npc?p.needMain:p.need;
+    return {...p,npc,owned,hour,need,ready:state.buildings.main>=need};
+  });
+}
+
 function renderFarm(state) {
-  const season = clock(state.abs).season;
-  const plots = PLOTS.map((p) => {
-    const hour = Math.floor(farmHour(p.kind, season, state.techs.nongzheng || 0, state.corps?.farm || 0));
-    const owned = state.plots[p.id];
-    return `<article><b>${esc(p.name)}</b><br>约 ${hour} 粮/时辰 · 府城 ${p.need} 级<br>
-      ${owned ? `<span class="good">耕种中</span> <button class="btn ghost" data-act="drop-plot" data-arg="${p.id}">放弃</button>` : state.buildings.main < p.need ? `<span class="muted">未开放</span>` : `<button class="btn" data-act="take-plot" data-arg="${p.id}">占领</button>`}
-    </article>`;
+  const plots=fields(state);
+  const pins=plots.map(p=>{
+    const [x,y,px,py]=FARMLANDS[p.id];
+    return `<button class="plot-post ${p.owned?"held":""}" style="--x:${x}%;--y:${y}%;--px:${px}%;--py:${py}%" data-act="field" data-arg="${p.id}">
+      <span>${esc(p.name)}</span><em>${p.owned?`＋${p.hour} 粮`:p.ready?(p.npc?"可争夺":"可开垦"):`府城 ${p.need} 级`}</em>
+    </button>`;
   }).join("");
-  const npc = NPC_FARMS.map((f) => {
-    const hour = Math.floor(farmHour("npc", season, state.techs.nongzheng || 0, state.corps?.farm || 0));
-    return `<article><b>${esc(f.name)}</b><br>约 ${hour} 粮/时辰<br>
-      ${state.npcFarms[f.id] ? `<button class="btn ghost" data-act="drop-plot" data-arg="${f.id}">放弃</button>` : `<button class="btn" data-act="npc-farm" data-arg="${f.id}">争夺</button>`}
-    </article>`;
-  }).join("");
-  return `${vectorStage(farmSvg(), "")}<div class="veil mapveil">
-    <section class="sheet frame mapcard"><header><h2>农田</h2><span class="spacer"></span><button class="x" data-act="screen" data-arg="city">×</button></header>
-    <div class="body"><p class="muted">产量按游戏内的时辰累计。秋季 +20%，冬季停产。府城 10 级后可经营正式田亩。</p>
-    ${winterReason(state, "farm") ? `<p class="bad">${esc(winterReason(state, "farm"))}</p>` : ""}
-    <div class="shop">${plots}${npc}</div></div></section></div>`;
+  const total=plots.reduce((sum,p)=>sum+(p.owned?p.hour:0),0);
+  return `<div class="canvas chart harvest">
+    <div class="chart-ground"><div class="chart-label"><b>城郊田庄</b><span>${mark("sack")} ${total} 粮 / 时辰</span></div>${pins}</div>
+    <nav class="atlas-commands">
+      <button class="btn" data-act="open" data-arg="fields">田册</button>
+      <button class="btn ghost" data-act="open" data-arg="market">米市</button>
+      <button class="btn ghost" data-act="build" data-arg="granary">粮仓</button>
+      <button class="btn ghost" data-act="screen" data-arg="city">回城</button>
+    </nav>
+  </div>`;
+}
+
+function renderFields(state,id) {
+  const plots=fields(state).filter(p=>!id||p.id===id);
+  const winter=winterReason(state,"farm");
+  return `<p class="muted">产量按游戏内的时辰累计。秋季增产两成，冬季停产。</p>
+    ${winter?`<p class="bad">${esc(winter)}</p>`:""}
+    <div class="${id?"selected-plot":"shop"}">${plots.map(p=>`<article><b>${esc(p.name)}</b> · ${p.hour} 粮 / 时辰
+      <p>${p.owned?`<span class="good">耕种中</span>${p.npc?" · 放弃将失去 20 威望":""}`:p.npc?`敌军 ${p.level} 级 · 府城 ${p.need} 级可争夺`:`府城 ${p.need} 级可开垦`}</p>
+      ${id?`<button class="btn ${p.owned?"ghost":""}" data-act="${p.owned?"drop-plot":p.npc?"npc-farm":"take-plot"}" data-arg="${p.id}" ${!p.owned && (!p.ready || (p.npc && winter))?"disabled":""}>${p.owned?"放弃":p.ready?p.npc?"争夺":"占领":"未开放"}</button>`:
+        `<button type="button" class="btn ghost" data-act="field" data-arg="${p.id}">查看</button>`}
+    </article>`).join("")}</div>`;
 }
 
 export function applyPlayback(result, index) {
@@ -572,21 +635,26 @@ export function applyPlayback(result, index) {
   return { left, right, shown, last };
 }
 
+function spoils(list) {
+  return `<div class="spoils">${list.map(entry=>{
+    const kind=({银:"ingot",粮:"sack",金:"coin",军功:"star"})[entry.split(" ")[0]] || "gift";
+    return `<span>${mark(kind)}${esc(entry)}</span>`;
+  }).join("")}</div>`;
+}
+
 function armyHtml(units, mirror) {
   const flag = flagDraw(mirror ? "red" : "blue", mirror);
   return units.map(u => {
     const spot = FORM[u.pos] || FORM[5];
     const x = mirror ? 1000 - spot[0] : spot[0];
-    const y = spot[1] - 18;
-    const kind = stackKind(u);
-    const sprite = (pose, cls) => {
-      const draw = stackDraw(kind, pose, mirror ? "l" : "r");
-      return `<img class="troop ${cls}" src="${draw.src}" style="width:${draw.w}px;height:${draw.h}px" alt="">`;
-    };
-    return `<div class="unitstack ${mirror ? "foe" : ""} ${u.hp <= 0 ? "down" : ""}" data-unit="${esc(u.uid || u.id)}" data-class="${esc(u.klass)}" data-x="${x}" data-y="${y}" style="left:${x}px;top:${y}px;z-index:${y}">
+    const y = spot[1];
+    const kind = stackKind(u.klass?u:GENERAL[u.id]||u);
+    const sprite = (sheet, cls) => `<img class="troop ${cls}" src="${ART}/realm/${sheet}-${kind}.webp" alt="" decoding="sync">`;
+    return `<div class="unitstack ${mirror ? "foe" : ""} ${u.hp <= 0 ? "down" : ""}" data-unit="${esc(u.uid || u.id)}" data-class="${esc(u.klass)}" data-x="${x}" data-y="${y}" style="left:${x/10}%;top:${y/6}%;z-index:${y}">
+      ${portrait(u.art || GENERAL[u.id]?.art,"skill-face")}
       <div class="squad">
         <span class="bflag" style="width:${flag.w}px;height:${flag.h}px"><img src="${flag.src}" alt=""><b>${esc((u.name || "兵").slice(0,1))}</b></span>
-        ${sprite("idle", "standing")}${sprite("attack", "striking")}
+        ${sprite(mirror?"opponents":"guard","standing")}${sprite(mirror?"retort":"advance","striking")}
       </div>
       <div class="unit-tally"><b>${esc(u.name)}</b><span>${u.hp}</span><i style="transform:scaleX(${u.hp / Math.max(1,u.maxHp)})"></i></div>
     </div>`;
@@ -612,7 +680,7 @@ function renderBattle(state, view) {
     return now / max;
   };
   return `<div class="canvas flash battlefield">
-    <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="562" style="width:1000px;height:562px;background-image:url(${ART}/battle/bg_dusty_plain.webp)">
+    <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="600" style="width:1000px;height:600px;background-image:url(${ART}/realm/${node?.faction==="huainan" || node?.faction==="xiaoshi"?"river":"pass"}.webp)">
       ${armyHtml(frame.left, false)}
       ${armyHtml(frame.right, true)}
       <div class="effects" aria-hidden="true"></div>
@@ -624,7 +692,7 @@ function renderBattle(state, view) {
       <div class="vsplate foe"><img src="${ART}/battle/ui_vsbar_red.webp" alt=""><b>${esc(foe)}</b><i style="transform:scaleX(${sidePct(frame.right)})"></i></div>
     </div>
     <div class="roundchip">第 ${round} 回合</div>
-    <div class="skillfloat"></div>
+    <div class="skillfloat"><img alt=""><b></b></div>
     <div class="battle-progress"><i style="transform:scaleX(${done ? 1 : 0})"></i></div>
     <div class="battlelog">${log || "<span class='muted'>两军对峙</span>"}</div>
     <div class="speeds">
@@ -633,9 +701,9 @@ function renderBattle(state, view) {
       <button type="button" class="btn" data-act="skip">跳过</button>
     </div>
     </div></div>
-    ${done ? `<div class="veil"><section class="sheet frame verdict"><header><h2>${result.replay?"回放 · ":""}${result.draw ? "平局" : result.win ? "胜利" : "败北"}</h2></header><div class="body">
+    ${done ? `<div class="veil"><section class="sheet frame verdict ${result.win?"win":"retreat"}"><header><h2>${result.replay?"回放 · ":""}${result.draw ? "平局" : result.win ? "胜利" : "败北"}</h2></header><div class="body">
       <p>${result.draw ? "二十回合已尽，两军未分胜负，判为平局。" : result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
-      <p>${result.replay?"原战报 · ":""}${esc(reward || (result.win ? "没有额外缴获。" : "府城 35 级前，战败或平局不消耗军令。"))}</p>
+      ${reward ? spoils(result.rewards) : `<p>${result.win?"没有额外缴获。":"府城 35 级前，战败或平局不消耗军令。"}</p>`}
       ${result.offer && state.offers?.[result.offer] && !result.replay ? `<p class="good">${esc(GENERAL[result.offer].name)} 可以招募，需要 ${GENERAL[result.offer].silver || 0} 银。</p><button type="button" class="btn" data-act="recruit" data-arg="${result.offer}">招募</button>` : ""}
       ${!result.win && node ? `<p class="muted">${esc(frontAdvice(node, state))}</p>` : ""}
       <div class="rowline">
@@ -649,10 +717,14 @@ export function renderModal(state, view) {
   const modal = view.modal;
   if (!modal) return "";
   const name = modal.name;
+  if (name === "province") return sheet("地区",provinceCard(state,REGIONS.find(r=>r.id===modal.id),true));
+  if (name === "fields") return sheet("田册",renderFields(state));
+  if (name === "field") return sheet("田庄",renderFields(state,modal.id));
   if (name === "more") return sheet("军务",renderMore());
   if (name === "drill") return sheet("演武", renderDrill(state, view), { wide: true });
   if (name === "shop") return sheet("市肆", renderShop(state, view), { wide: true });
   if (name === "build") return sheet(BUILDINGS.find((b) => b.id === modal.id)?.name || "建筑", renderBuild(state, modal.id));
+  if (name === "homes") return sheet("闾舍",renderBuildingList(state,true));
   if (name === "buildings") return sheet("建筑", renderBuildingList(state));
   if (name === "tech") return sheet("台阁", renderTech(state));
   if (name === "quest") return sheet("任务", renderQuest(state));
@@ -733,7 +805,7 @@ function renderEquip(state, g, d) {
     const uid = g.equip[s.id];
     const item = itemOf(state, uid);
     const name = item ? ITEM[item.tpl].name : "空";
-    return `<button type="button" class="card ${uid ? "" : ""}" data-act="unequip" data-arg="${g.id}" data-arg2="${s.id}">${gearMark(s.id)}<span>${esc(s.name)}<br>${esc(name)}</span></button>`;
+    return `<button type="button" class="card ${uid ? "" : "empty"}" ${uid ? "" : "disabled"} data-act="unequip" data-arg="${g.id}" data-arg2="${s.id}">${gearMark(s.id)}<span>${esc(s.name)}<br>${esc(name)}</span></button>`;
   }).join("");
   const bag = state.bag.map((uid) => {
     const item = itemOf(state, uid);
@@ -756,7 +828,7 @@ function renderRecruit(state) {
     const have = owned.has(g.id);
     const price = g.prestige ? `威望 ${g.prestige}` : `${g.silver || 0} 银`;
     const ready = !have && (g.prestige ? state.res.prestige >= g.prestige : state.offers?.[g.id]);
-    return `<article class="card ${have ? "on" : ""}"><span><b>${esc(g.name)}</b><br>${esc(g.troop)} · ${esc(SKILLS[g.skill]?.name || "")}<br>${esc(price)}</span>
+    return `<article class="card available-lord ${have ? "on" : ""}">${portrait(g.art,"portrait sm")}<span><b>${esc(g.name)}</b><br>${esc(g.troop)} · ${esc(SKILLS[g.skill]?.name || "")}<br>${esc(price)}</span>
       ${have ? "<span>在营</span>" : ready ? `<button type="button" class="btn" data-act="recruit" data-arg="${g.id}">招募</button>` : "<span class=\"muted\">未开放</span>"}</article>`;
   };
   return `<p class="muted">击败主将后用银币招募。选定国家后，威望够了会有本国威望将。</p>
@@ -818,15 +890,25 @@ function renderFormation(state, view) {
   </div>`;
 }
 
+function buildingImage(id) {
+  const file=BUILD_SPOT[id]?.[0] || "city/bld_minju.webp";
+  return `<img class="hall-portrait" src="${ART}/${file}" alt="">`;
+}
+
 function renderBuild(state, id) {
-  const view = buildingView(state, id);
-  const def = view.def;
+  const view=buildingView(state,id);
+  const def=view.def;
   if (!def) return "没有这座建筑";
-  const extra = view.level ? specialBuilding(state, id) : "";
-  return `<p>${esc(def.blurb)}</p>
-    <p>当前 ${view.level} 级。升至 ${view.level + 1} 级需要银 ${view.cost.silver}、粮 ${view.cost.food}，立即生效。建筑冷却增加 ${formatCd(view.minutes)}。${view.block ? `<span class="bad">${esc(view.block)}</span>` : ""}</p>
-    <button type="button" class="btn" data-act="upgrade" data-arg="${id}" ${view.can ? "" : "disabled"}>${view.level ? "升级" : "建造"}</button>
-    ${extra}`;
+  const extra=view.level ? specialBuilding(state,id) : "";
+  return `<section class="blueprint">
+    ${buildingImage(id)}
+    <div><h3>${esc(def.name)}　${view.level} 级 <span>› ${view.level + 1} 级</span></h3>
+      <p>${esc(def.blurb)}</p>
+      <div class="price-row"><span>${mark("ingot")}银 ${view.cost.silver}</span><span>${mark("sack")}粮 ${view.cost.food}</span><span>冷却 +${formatCd(view.minutes)}</span></div>
+      ${view.block ? `<p class="bad">${esc(view.block)}</p>` : ""}
+      <button type="button" class="btn" data-act="upgrade" data-arg="${id}" ${view.can?"":"disabled"}>${view.level?"升级":"建造"}</button>
+    </div>
+  </section>${extra}`;
 }
 
 function meter(label, now, cap) {
@@ -890,15 +972,16 @@ function specialBuilding(state, id) {
   return "";
 }
 
-function renderBuildingList(state) {
+function renderBuildingList(state, housesOnly = false) {
   const groups = [[],[]];
   for (const b of BUILDINGS) {
+    if (housesOnly && !b.house) continue;
     const level = state.buildings[b.id] || 0;
     if (b.unlock > Math.max(...REGIONS.map(r=>r.max)) && !level) continue;
     const locked = state.buildings.main < (b.unlock || 0) && !level;
     const label = locked ? `${b.unlock}级解锁` : level ? `${level} 级` : "可建造";
     groups[+locked].push(`<button type="button" class="card" data-act="build" data-arg="${b.id}">
-      <b>${esc(b.name)}</b><span class="${level||locked?"muted":"good"}">${label}</span></button>`);
+      ${buildingImage(b.id)}<b>${esc(b.name)}</b><span class="${level||locked?"muted":"good"}">${label}</span></button>`);
   }
   return `<div class="build-grid">${groups[0].join("")}</div>` + (groups[1].length
     ? `<h3>升级府城开放</h3><div class="build-grid">${groups[1].join("")}</div>` : "");
@@ -954,7 +1037,7 @@ function renderShop(state, view) {
   const featured = featuredNow(state);
   const list = ITEMS.filter((it) => it.shop || it.id === featured.id);
   const pick = list.find((it) => it.id === view.shopId) || list[0];
-  const rows = list.map((it) => `<button type="button" class="card ${it.id === pick.id ? "on" : ""}" data-act="shop-pick" data-arg="${it.id}"><span class="q-${it.quality}">${esc(it.name)}</span><span>${it.id === featured.id && !it.shop ? "特选" : esc(QUALITY[it.quality].name)}</span></button>`).join("");
+  const rows = list.map((it) => `<button type="button" class="card ${it.id === pick.id ? "on" : ""}" data-act="shop-pick" data-arg="${it.id}">${gearMark(it.slot)}<span class="q-${it.quality}">${esc(it.name)}</span><span>${it.id === featured.id && !it.shop ? "特选" : esc(QUALITY[it.quality].name)}</span></button>`).join("");
   const slot = SLOTS.find((s) => s.id === pick.slot);
   return `<div class="formdesk">
     <div class="shoplist">${rows}</div>
@@ -1187,6 +1270,22 @@ function frontAdvice(node, state) {
   return node.level > state.buildings.main + 1 ? "先练将，装备兵器与护甲。击败张禾后可招他入阵。" : "";
 }
 
+function enemyLines(node) {
+  const cells = [1,4,7,2,5,8,3,6,9].map(pos=>{
+    const e=node.enemies.find(unit=>unit.pos===pos);
+    if (!e) return '<div class="unmanned" aria-hidden="true"></div>';
+    const soldier=GENERAL[e.who];
+    return `<div title="${esc(soldier.troop)} · ${e.level || node.level} 级">
+      <img src="${ART}/realm/opponents-${stackKind(soldier)}.webp" alt="">
+      <span>${esc(soldier.name)} <b>${e.hp || "?"}</b></span>
+    </div>`;
+  }).join("");
+  return `<section class="enemy-lines" aria-label="敌军阵型">
+    <h3><span>前军</span><span>中军</span><span>后军</span></h3>
+    <div class="enemy-grid">${cells}</div>
+  </section>`;
+}
+
 function renderNode(state, id, view) {
   const node = NODES.find(n => n.id === id);
   if (!node) return "没有这场战斗";
@@ -1194,7 +1293,6 @@ function renderNode(state, id, view) {
   const lead = GENERAL[node.enemies?.[0]?.who];
   const front = FACTIONS.find(f => f.id === node.faction)?.needNation;
   const kind = ({ leader: "主将", boss: "主将", elite: "精英", legion: "大营" })[node.kind] || "普通";
-  const foes = (node.enemies || []).map(e => `${GENERAL[e.who].name} · ${e.hp || "?"}兵`).join("　");
   const limit = node.eliteLimit || 1;
   const elite = node.kind !== "elite" ? "" : front && !state.cleared[id] ? "首胜前可重试。" : `本轮可打 ${Math.max(0, limit - (state.eliteUses[id] || 0))} / ${limit} 次。`;
   const paid = !state.freeCampaign;
@@ -1209,11 +1307,10 @@ function renderNode(state, id, view) {
       : '<button class="btn ghost" data-act="build" data-arg="barracks">建造军营</button>' : "";
   const offer = node.reward.recruit && !state.cleared[id] ? `首胜可招募 ${GENERAL[node.reward.recruit].name}` : "";
   const disabled = blocked || (paid && !state.res.orders);
-  return `<div class="atk battle-plan">
-    ${lead ? portrait(lead.art) : ""}
-    <div>
-      <b>${esc(node.name)}</b>　${kind}　敌军 ${node.level} 级
-      <p>${esc(foes)}</p>
+  return `<div class="atk battle-plan ${["huainan","xiaoshi"].includes(node.faction)?"riverside":""}">
+    ${enemyLines(node)}
+    <div class="brief">
+      <div class="war-lord">${lead?portrait(lead.art):""}<div><b>${esc(node.name)}</b><br>${kind}　敌军 ${node.level} 级</div></div>
       ${offer ? `<p class="good">${offer}</p>` : ""}
       ${advice ? `<p class="orders-note">${esc(advice)}</p>` : ""}
       <p class="muted">${elite}${paid ? "出征消耗 1 军令，剩余 " + state.res.orders + "。" : "优先使用免费征战，剩余 " + state.freeCampaign + " 次。"}${state.buildings.main < 35 ? "未胜返还。" : ""}</p>
@@ -1298,6 +1395,26 @@ export function patch(root, state) {
     const value = map[node.dataset.live];
     if (value != null && node.textContent !== value) node.textContent = value;
   });
+}
+
+// Keep a separate horizontal position for each mounted map. A phone's address
+// bar can resize the viewport repeatedly during one gesture. Overview mode
+// temporarily has no scroll range and must not erase the last close-up.
+const mapPositions = new WeakMap();
+
+export function rememberMapPan(map) {
+  const reach = map.scrollWidth - map.clientWidth;
+  if (reach > 1) mapPositions.set(map, Math.max(0, Math.min(1, map.scrollLeft / reach)));
+}
+
+export function fitMapPan(map, initialLeft) {
+  const reach = map.scrollWidth - map.clientWidth;
+  if (reach <= 1) return;
+  const target = mapPositions.has(map)
+    ? reach * mapPositions.get(map)
+    : Math.min(reach, Math.max(0, initialLeft));
+  if (Math.abs(target - map.scrollLeft) > 1) map.scrollLeft = target;
+  rememberMapPan(map);
 }
 
 export function readField(root, name) {

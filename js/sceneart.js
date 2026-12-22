@@ -52,23 +52,14 @@ export const HOUSE_SPOT = [
 
 /** Feet of each formation slot on the 1000×562 battle view. Front (1–3) is toward center. */
 export const FORM = {
-  7: [160, 248],
-  8: [130, 360],
-  9: [120, 470],
-  4: [270, 278],
-  5: [250, 390],
-  6: [240, 490],
-  1: [380, 258],
-  2: [390, 388],
-  3: [410, 500],
+  7: [136, 211], 8: [115, 333], 9: [91, 464],
+  4: [275, 226], 5: [258, 354], 6: [244, 482],
+  1: [407, 216], 2: [405, 341], 3: [408, 474],
 };
 
 export function stackKind(u) {
-  const id = String(u.id || "");
-  if (id.startsWith("huangjin")) return "huangjin";
-  if (u.klass === "cavalry") return "cavalry";
   if (u.klass === "spear") return "spearman";
-  if (u.klass === "archer") return "archer";
+  if (["cavalry","archer","mechanic","support","medic","scheme"].includes(u.klass)) return u.klass;
   return "infantry";
 }
 
