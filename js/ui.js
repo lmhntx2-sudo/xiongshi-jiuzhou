@@ -195,7 +195,8 @@ function renderTitle(state, view) {
         <span class="signature"><strong>${esc(signature(hero.id)?.title || SKILLS[hero.skill].name)}</strong>　${esc(SKILLS[hero.skill].brief)}</span></p>
       <div class="create-actions">
         <button type="button" class="metal-ok" data-act="officers">群英谱</button>
-        ${view.preview ? '<button type="button" class="metal-ok" data-act="title">选择战役</button>' : ""}
+        ${view.preview ? '<button type="button" class="metal-ok" data-act="title">选择战役</button>'
+          : '<button type="button" class="metal-ok" data-act="arena">战法演武</button>'}
         ${resume}
         <button type="button" class="metal-ok begin" data-act="begin">开局</button>
       </div>

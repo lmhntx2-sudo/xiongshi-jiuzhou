@@ -13,6 +13,20 @@ import { paintTechnique } from "../js/battle-techniques.js";
 import { announce } from "../js/battle-ink.js";
 
 const named = GENERALS.filter(g=>!g.detachment);
+test("The public title offers free trials and continuation without a preview checkpoint",()=>{
+  for (const state of [null,{lord:"太守"}]) {
+    const title=render(state,{mode:"title",preview:false});
+    assert.match(title,/data-act="arena">战法演武/);
+    assert.match(title,/data-act="begin">开局/);
+    assert.equal(title.includes('data-act="continue"'),!!state);
+    assert.doesNotMatch(title,/data-act="trial|试玩|休整一日/);
+  }
+  const album=render(null,{mode:"title",album:{arena:true,group:"all",page:0}});
+  assert.match(album,/152 人/);
+  assert.match(album,/data-act="try-hero"/);
+  assert.doesNotMatch(album,/data-act="book-pick"/);
+});
+
 test("Every named officer has a unique line, technique and path/impact pair",()=>{
   assert.equal(signatures.length,152);
   assert.deepEqual(new Set(signatures.map(c=>c.id)),new Set(named.map(g=>g.id)));

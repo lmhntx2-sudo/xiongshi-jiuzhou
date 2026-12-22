@@ -872,9 +872,9 @@ document.getElementById("turn")?.addEventListener("click",()=>{
   view.turned = !view.turned;
   fitCanvas();
 });
-const showcaseId=sample && location.hash.startsWith("#skill/") ? location.hash.slice(7) : "";
+const showcaseId=location.hash.startsWith("#skill/") ? location.hash.slice(7) : "";
 if(sample && location.hash==="#battle")rehearsal();
-else if(sample && location.hash==="#heroes")openAlbum(true);
+else if(location.hash==="#heroes")openAlbum(true);
 else if(signature(showcaseId)){
   view.album=stepOfficer({arena:true,group:"all",page:0,search:""},showcaseId,0);
   rehearsal(showcaseId);

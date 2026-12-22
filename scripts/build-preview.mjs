@@ -97,35 +97,40 @@ const boot = [
   '})();',
 ].join('\n');
 new Script(boot);
-const s = prepareSouth();
-play(s).act("place", "zhangliang", 3);
-play(s).act("arm");
-s.lastReal = 0; // revive() supplies the actual starting time on each device.
-s.reports = [];
-s.news = [];
-s.lord = '长风';
-s.chat = [];
+const release = process.argv.includes('--release');
 const json = object => JSON.stringify(object).replaceAll('<', '\\u003c');
-const html = read('index.html')
-  .replace(/  <link rel="preload".*\n/, '')
-  .replace('href="assets/favicon.svg"', () => 'href="data:image/svg+xml;base64,' + art['assets/favicon.svg'][1] + '"')
-  .replace('<link rel="stylesheet" href="css/realm.css">', '')
-  .replace('<link rel="stylesheet" href="css/game.css">', '<style id="game-css"></style>')
-  .replace('<script type="module" src="js/main.js"></script>', () => [
-    '<script id="campaign-sample" type="application/json">' + json(s) + '</script>',
-    '<script id="art-bank" type="application/json">' + json(art) + '</script>',
-    '<script>\n' + boot.replace(/<\/script/gi, '<\\/script') + '\n</script>',
-  ].join('\n  '));
-assert.ok(html.includes('id="campaign-sample"') && html.includes('<title>雄狮九州</title>'));
-assert.doesNotMatch(html, /<script[^>]+src=|<link rel="stylesheet"/);
-mkdirSync(dirname(preview), { recursive: true });
-writeFileSync(preview, html);
-console.log('Built', preview, emitted.size, 'modules,', Object.keys(art).length, 'images,', Buffer.byteLength(html), 'bytes.');
+function buildTrial() {
+  const s = prepareSouth();
+  play(s).act("place", "zhangliang", 3);
+  play(s).act("arm");
+  s.lastReal = 0; // revive() supplies the actual starting time on each device.
+  s.reports = [];
+  s.news = [];
+  s.lord = '长风';
+  s.chat = [];
+  const html = read('index.html')
+    .replace(/  <link rel="preload".*\n/, '')
+    .replace('href="assets/favicon.svg"', () => 'href="data:image/svg+xml;base64,' + art['assets/favicon.svg'][1] + '"')
+    .replace('<link rel="stylesheet" href="css/realm.css">', '')
+    .replace('<link rel="stylesheet" href="css/game.css">', '<style id="game-css"></style>')
+    .replace('<script type="module" src="js/main.js"></script>', () => [
+      '<script id="campaign-sample" type="application/json">' + json(s) + '</script>',
+      '<script id="art-bank" type="application/json">' + json(art) + '</script>',
+      '<script>\n' + boot.replace(/<\/script/gi, '<\\/script') + '\n</script>',
+    ].join('\n  '));
+  assert.ok(html.includes('id="campaign-sample"') && html.includes('<title>雄狮九州</title>'));
+  assert.doesNotMatch(html, /<script[^>]+src=|<link rel="stylesheet"/);
+  mkdirSync(dirname(preview), { recursive: true });
+  writeFileSync(preview, html);
+  console.log('Built', preview, emitted.size, 'modules,', Object.keys(art).length, 'images,', Buffer.byteLength(html), 'bytes.');
+  return s;
+}
+const s = release ? null : buildTrial();
 
 // For hosted mobile play, keep the original modules and lazy image requests.
-// Use the exact same JSON checkpoint as the standalone build.
-if (process.argv.includes('--static')) {
-  const folder = join(root, 'preview', 'web');
+// Only the preview receives an earned checkpoint. The release loads the player's own save.
+if (release || process.argv.includes('--static')) {
+  const folder = join(root, 'preview', release ? 'release' : 'web');
   // A returning player may still have older modules cached at this URL.
   // Stamp the complete module graph together so imports never mix releases.
   const hash = createHash("sha256").update(css);
@@ -158,11 +163,12 @@ if (process.argv.includes('--static')) {
   }
   const page = read('index.html')
     .replace(/((?:href|src)="(?:js|css)\/[\w.-]+\.(?:js|css))"/g, `$1?v=${cacheKey}"`)
-    .replace('assets/art/realm/county.webp','assets/art/campaign/fronts.webp').replace('  <script type="module"', () =>
-    '  <script type="application/json" id="campaign-sample">' + json(s) + '</script>\n' +
+    .replace('assets/art/realm/county.webp',release ? 'assets/art/realm/county.webp' : 'assets/art/campaign/fronts.webp')
+    .replace('  <script type="module"', () =>
+    (release ? '' : '  <script type="application/json" id="campaign-sample">' + json(s) + '</script>\n') +
     '  <script type="application/json" id="campaign-faces">' + json(faces) + '</script>\n' +
     '  <script type="application/json" id="campaign-symbols">' + json(symbols) + '</script>\n  <script type="module"');
-  assert.ok(page.includes('id="campaign-sample"'));
+  assert.equal(page.includes('id="campaign-sample"'), !release);
   writeFileSync(join(folder, 'index.html'), page);
-  console.log('Static preview', folder);
+  console.log(release ? 'Public build' : 'Static preview', folder, cacheKey);
 }
