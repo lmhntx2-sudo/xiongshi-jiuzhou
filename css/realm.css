@@ -748,7 +748,7 @@
 .board .battlefield .unitstack .unit-tally i {height:3px}
 .board .battlefield:not(.labels,.frozen) .unitstack .unit-tally {left:-32px;width:64px;height:5px;top:0;background:#190d06c2;border:1px solid #e7c88595;padding:0;box-shadow:0 1px 2px #2411008a}
 .board .battlefield:not(.labels,.frozen) .unit-tally :is(b,span) {display:none}
-.board .battlefield .battlelog {left:10px;bottom:7px;height:55px;width:575px;white-space:pre-line;font-size:15px;line-height:22px;padding:5px 12px;opacity:.9}
+.board .battlefield .battlelog {left:10px;bottom:7px;height:55px;width:558px;white-space:pre-line;font-size:15px;line-height:22px;padding:5px 12px;opacity:.9}
 .board .battlefield .speeds {bottom:11px;right:13px;gap:6px}
 .board .battlefield .speeds .btn {min-width:76px;padding:4px 10px;height:42px;font-size:16px}
 .board .battlefield .speeds .btn[aria-pressed=true] {background:var(--scarlet);color:#ffe8b4}
@@ -833,7 +833,7 @@
 }
 
 /* Preserve enough room for the complete name when reading a paused battle. */
-.battlefield.frozen .effects {visibility:hidden}
+.battlefield.frozen .effects .hit-value {visibility:hidden}
 #app[data-layout=pocket] .battlefield:is(.labels,.frozen) .unitstack .unit-tally {
   flex-direction:column;justify-content:center;gap:0;height:27px;top:-1px;
   width:min(11.75vw,72px);left:max(-5.875vw,-36px);padding:0 0 2px
@@ -853,3 +853,64 @@
 #app[data-layout=cover] .create .starters .portrait {height:clamp(46px,15vw,75px);width:clamp(46px,15vw,75px)}
 #app[data-layout=cover] .create .starters .card b {font-size:clamp(15px,4.6vw,20px)}
 #app[data-layout=cover] .hero-stats .signature {font-size:14px}
+
+/* Registered cels and ink cut-ins use the dimensions of the battlefield,
+   independent of the portrait controls and the rotated presentation. */
+.battlefield :is(.ink-ranks,.ink-effects,.ink-cut) {
+  pointer-events:none; position:absolute; inset:0; width:100%; height:100%; display:block;
+}
+.board .battlefield .iso-fit {isolation:isolate; z-index:0}
+.battlefield .ink-ranks {z-index:1}
+.battlefield .ink-cut {z-index:4}
+.battlefield .canvas-ui {isolation:isolate; z-index:5}
+.battlefield .canvas-ui .speeds,.battlefield .canvas-ui .battle-progress {z-index:9}
+.battlefield .unitstack.painted .rank-file,.battlefield .unitstack.painted .squad::before {visibility:hidden}
+.battlefield .unitstack.extended .standing {opacity:0}
+.battlefield .unitstack.extended .striking {opacity:1}
+.battlefield .unitstack.leading {z-index:640!important}
+.battlefield .unitstack.leading .unit-tally {box-shadow:0 0 3px 1px #ffe693,0 0 12px #ffb12d}
+.battlefield .unitstack.leading .bflag {visibility:hidden}
+.battlefield .spirit {
+  position:absolute; top:calc(100% + 2px); left:-1px; right:-1px; height:5px;
+  background:#2b170ef0; border:1px solid #322010; box-shadow:0 1px 1px #2915018a;
+}
+.battlefield .spirit::before {
+  content:""; display:block; width:100%; height:100%; transform-origin:left;
+  transform:scaleX(var(--qi,0));background:linear-gradient(90deg,#df8718,#ffe78c);
+  transition:transform .15s ease-out;
+}
+.battlefield .spirit.primed {box-shadow:0 0 4px #ffb91f}
+.battlefield .spirit.primed::before {background:#ffef92}
+.battlefield .spirit.primed::after {
+  content:"";position:absolute;right:-4px;top:-2px;width:6px;height:6px;
+  background:#fff1b4;transform:rotate(45deg);border:1px solid #875408;box-shadow:0 0 3px #e77e05;
+}
+.battlefield .hit-value.status {color:#d8d1ff}
+.battlefield .move-name {
+  display:none;position:absolute;left:50%;top:87px;transform:translateX(-50%);
+  color:#fff5cd;z-index:3;text-shadow:0 2px 2px #181511;font:700 20px/1.32 var(--script);
+  padding:3px 36px 5px;text-align:center;white-space:nowrap;letter-spacing:.08em;
+  background:linear-gradient(95deg,transparent,#10262bf0 15% 85%,transparent);
+}
+.battlefield .move-name.on {display:block}
+.battlefield .move-name.enemy {background:linear-gradient(95deg,transparent,#561706ee 16% 84%,transparent)}
+.battlefield .move-name.sorcery {color:#acfcff}
+.battlefield .move-name::after {content:"";position:absolute;inset:auto 10% 0; height:1px;background:linear-gradient(90deg,transparent,#edc887,transparent)}
+#app[data-layout=pocket] .battlefield .move-name {top:59px;font-size:clamp(13px,3.6vw,18px);padding:2px 23px;letter-spacing:0}
+#app[data-layout=pocket] .battlefield .spirit {height:4px;top:calc(100% + 1px)}
+#app[data-layout=pocket] .pocket .morale-tip {font-size:14px;line-height:1.55;margin:10px 0 6px}
+.morale-tip i {display:inline-block;vertical-align:middle;width:22px;height:5px;border:1px solid #6a3911;background:#f3b836}
+.board.exercise .rowline {justify-content:center;gap:16px}
+.board.exercise .rowline button {min-width:134px}
+.board.titleboard .gate-drill {color:#fff0be;background:linear-gradient(#8d3f22,#722811);border-color:#ddae56}
+@media(prefers-reduced-motion:reduce){
+  .battlefield .spirit::before{transition:none}
+}
+
+#app[data-layout=pocket] .exercise .pocket-actions:has([data-act=sound]),
+#app[data-layout=pocket] [data-screen=battle] .pocket-actions:has([data-act=sound]) {
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px
+}
+#app[data-layout=pocket] .pocket .pocket-actions:has([data-act=sound]) button {
+  min-width:0;padding-inline:1px;white-space:nowrap
+}

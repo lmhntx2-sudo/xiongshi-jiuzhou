@@ -1,9 +1,11 @@
 import { FACTIONS, NODES, ITEM, NATIONS, REGIONS } from "./data.js";
 import { CD_CLEAR_PER_GOLD, REAL_MS_PER_GAME_MIN } from "./formulas.js";
 import { protectArt, keepRecoveredArt, quickArt, prepareTitle, prepareField } from "./artwork.js";
+import { setSound, soundOn } from "./battle-sound.js";
 import { startBattle } from "./motion.js";
+import { drill } from "./drill.js";
 import { saveSlots } from "./save-slots.js";
-import { render, renderModal, patch, readField, fitMapPan, rememberMapPan } from "./ui.js";
+import { render, renderModal, applyPlayback, patch, readField, fitMapPan, rememberMapPan } from "./ui.js";
 import {
   abandonMine, adoptPositions, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
   claimDaily, claimFaction, claimMain, claimSalary, claimSecretary, clearCooldown, conquerFarm, conquerMine, corpsWar, createGame,
@@ -131,6 +133,11 @@ function enter(save, front, earlier = false, atCity = false) {
 }
 
 function title() {
+  if (view.practice) {
+    view.practice = null;
+    view.screen = "city";
+    if (location.hash === "#battle") history.replaceState(null,"",location.pathname+location.search);
+  }
   state = loadSlot(KEY);
   view.mode = "title";
   view.trial = view.earlier = view.creating = view.turned = false;
@@ -157,7 +164,7 @@ function fitCanvas() {
   if (!board) return;
   const w=app.clientWidth, h=app.clientHeight;
   const narrow=w<=h && w<=920;
-  const layout = !narrow ? "wide" : (view.mode!=="play" || view.album) ? "cover" : view.turned ? "turned" : "pocket";
+  const layout = !narrow ? "wide" : ((view.mode!=="play" && !view.practice) || view.album) ? "cover" : view.turned ? "turned" : "pocket";
   app.dataset.layout=layout;
   const turn=document.getElementById("turn");
   if (turn) turn.textContent=layout==="turned"?"恢复竖屏":"旋转画面";
@@ -247,11 +254,36 @@ function updateNode(current, next) {
   }
 }
 
+function rehearsal() {
+  view.practice = drill();
+  view.mode = "practice";
+  view.creating = false;
+  view.album = null;
+  view.modal = null;
+  view.screen = "battle";
+  view.play = { i:0, paused:false, speed:view.speed || 1, names:!!view.names, done:false };
+  draw();
+}
+
+function playbackAction(name) {
+  if (name === "sound") {
+    setSound(!soundOn());
+    director?.sync();
+  } else if (name === "skip") finishBattle();
+  else if (name === "names" || name === "pause" || name === "speed") {
+    if (name === "pause") view.play.paused = !view.play.paused;
+    else if (name === "names") view.names = view.play.names = !view.play.names;
+    else view.speed = view.play.speed = (view.play.speed % 3) + 1;
+    director?.sync();
+  }
+}
+
 function finishBattle() {
-  if (!view.play || !state.result) return;
+  const replay = (view.practice || state)?.result;
+  if (!view.play || !replay) return;
   director?.dispose();
   director = null;
-  view.play.i = state.result.events.length;
+  view.play.i = replay.events.length;
   view.play.done = true;
   draw();
 }
@@ -267,7 +299,8 @@ function beginBattle() {
 function draw() {
   const key = [view.mode,view.creating,!!view.album,view.screen,view.faction,view.worldTab,view.play?.done].join("/");
   const panel = [view.modal?.name,view.modal?.id,view.tab,view.archive].join("/");
-  const markup = resolveArt(render(state,view));
+  const scene = view.practice || state;
+  const markup = resolveArt(render(scene,view));
   if (key !== screenKey || !app.firstElementChild) {
     director?.dispose();
     director = null;
@@ -284,8 +317,9 @@ function draw() {
     if (box) box.scrollTop = 0;
     panelKey = panel;
   }
-  if (view.screen === "battle" && view.play && !view.play.done && state.result && !director) {
-    director = startBattle(app.querySelector(".battlefield"), state.result, view.play, finishBattle, app.querySelector(".pocket"));
+  if (view.screen === "battle" && view.play && scene?.result && !director) {
+    const record = view.play.done ? { ...applyPlayback(scene.result,view.play.i), events:[] } : scene.result;
+    director = startBattle(app.querySelector(".battlefield"), record, view.play, finishBattle, app.querySelector(".pocket"));
   }
 }
 
@@ -361,6 +395,15 @@ function goToTask() {
 
 function act(name, arg, arg2, arg3) {
   let res = null;
+  if (sample && name === "drill" && (view.mode==="title" || (view.practice && view.play?.done))) {
+    rehearsal();
+    return;
+  }
+  if (view.practice) {
+    if (name==="title") title();
+    else if (!view.play.done) playbackAction(name);
+    return;
+  }
   if (name === "officers") {
     view.album = {group:"choice", page:0, search:""};
     draw();
@@ -442,13 +485,7 @@ function act(name, arg, arg2, arg3) {
 
   if (view.confirm) return;
   if (view.screen === "battle" && view.play && !view.play.done) {
-    if (name === "skip") finishBattle();
-    else if (name === "names" || name === "pause" || name === "speed") {
-      if (name === "pause") view.play.paused = !view.play.paused;
-      else if (name === "names") view.names = view.play.names = !view.play.names;
-      else view.speed = view.play.speed = (view.play.speed % 3) + 1;
-      director?.sync();
-    }
+    playbackAction(name);
     return;
   }
   say("");
@@ -770,13 +807,15 @@ document.getElementById("turn")?.addEventListener("click",()=>{
   view.turned = !view.turned;
   fitCanvas();
 });
-draw();
+if (sample && location.hash==="#battle") rehearsal();
+else draw();
 const warmStart = ()=>{ if (view.mode==="title") prepareTitle(resolveArt); };
 if (window.requestIdleCallback) window.requestIdleCallback(warmStart,{timeout:1200});
 else setTimeout(warmStart,100);
 window.addEventListener("resize",fitCanvas);
 window.addEventListener("pagehide",flush);
 window.addEventListener("storage",event=>{
+  if (view.practice) return;
   if (view.mode==="play") {
     if ((!event.key || event.key===activeSlot()) && slots.changed(activeSlot())) resumeElsewhere();
     return;

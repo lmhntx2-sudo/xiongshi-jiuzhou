@@ -15,7 +15,9 @@ import {
 } from "./state.js";
 import { officerBook } from "./officers.js";
 import { targetOf } from "./battle.js";
+import { soundOn } from "./battle-sound.js";
 import { afterHit } from "./motion.js";
+import { sheetFor } from "./battle-paint.js";
 import { ART } from "./artmeta.js";
 import {
   BUILD_SPOT, FORM, flagDraw, stackKind,
@@ -48,6 +50,11 @@ function live(key, text) {
 
 export function render(state, view) {
   if (view.album) return officerBook(state || view.trialSave,view,portrait,esc);
+  if (view.practice) return `<div class="board exercise" data-screen="battle">
+    <div class="game-field"><main class="stage">${renderBattle(state,view)}</main></div>
+    <div class="phone-bar"><b>战法演武</b><button data-act="title">返回标题</button></div>
+    <aside class="pocket" aria-label="演武指挥">${fieldOrders(state,view)}</aside>
+  </div>`;
   if (view.mode !== "play" || !state) return renderTitle(state, view);
   const pub = publicView(state);
   return `<div class="board" data-screen="${view.screen}">
@@ -93,9 +100,12 @@ function fieldOrders(state,view) {
   if (view.screen==="battle" && state.result) {
     const r=state.result;
     const heading = r.title?.split(" VS ").at(-1) || "战场";
-    if (!view.play?.done) return top(heading,r.replay?"战报回放":"交战中") +
+    if (view.practice && view.play?.done) return top("演武结束","虎卫 · 典韦") + vanguard(r) +
+      row(button("drill","再演一次","",true),button("title","返回标题")) + fieldRoster(state,r,true);
+    if (!view.play?.done) return top(view.practice?"虎卫 · 典韦":heading,view.practice?"战法演武":r.replay?"战报回放":"交战中") +
       `<p class="pocket-log" data-battle-lines>两军对峙</p>` +
-      row(button("pause","暂停"),button("speed",(view.play?.speed||1)+"×"),button("names","军情"),button("skip","跳过","",true)) + fieldRoster(state,r,false);
+      row(button("pause","暂停"),button("speed",(view.play?.speed||1)+"×"),button("names","军情"),soundControl(),button("skip","跳过","",true)) + fieldRoster(state,r,false) +
+      (r.events?.some(e=>e.charge) ? '<p class="morale-tip"><i></i> 金条为士气，蓄满后在出手时发动战法或计策。</p>' : "");
     const node=NODES.find(n=>n.id===r.nodeId);
     const end=node && factionDone(state,node.faction);
     const next=node && !r.replay && (!r.win || (!end && !r.repeat) || (end && !state.claimedFaction[node.faction]));
@@ -161,6 +171,7 @@ function renderTitle(state, view) {
       <div class="front-pair">${fronts}</div>
       <div class="gate-foot">
         <p>${view.trialSave ? "战役进度已保存" : "赵云、张梁、张角已整军"}　·　两路共用战役存档</p>
+        <button class="metal-ok gate-drill" data-act="drill">战法演武</button>
         <button class="metal-ok city-gate" data-act="trial-city">进入主城</button>
         <button class="metal-ok" data-act="new-lord">从平原开局</button>
         <button class="metal-ok" data-act="officers">群英谱</button> ${resume}
@@ -634,6 +645,9 @@ export function applyPlayback(result, index) {
   const shown = events.slice(0, index);
   const last = shown.at(-1) || null;
   for (const ev of shown) {
+    if (Array.isArray(ev.charge)) for (const pair of ev.charge) {
+      if (Array.isArray(pair) && Object.hasOwn(byId,pair[0])) byId[pair[0]].morale=pair[1];
+    }
     if (!ev.amount || !ev.targetId) continue;
     const t = byId[ev.targetId];
     if (!t) continue;
@@ -673,7 +687,34 @@ function spoils(list) {
   }).join("")}</div>`;
 }
 
-function armyHtml(units, mirror) {
+function battleAssets(frame) {
+  const names=new Set(["letters"]);
+  for (const [side,army] of [frame.left,frame.right].entries()) {
+    for (const u of army) {
+      const type=sheetFor(u.klass || GENERAL[u.id]?.klass);
+      if (type) names.add((side ? "red-" : "") + type);
+      if (["jiaxu","zhaolin","zhangjiao","qiantao"].includes(u.id)) names.add("aces");
+      if (u.id==="pw_wei_60") for (const key of ["warrior","dash","comic","shout"]) names.add(key);
+    }
+  }
+  return `<div hidden aria-hidden="true">${[...names].map(key=>
+    `<img data-paint="${key}" src="${ART}/motion/${key}.webp" alt="" decoding="async" fetchpriority="high">`
+  ).join("")}</div>`;
+}
+
+function meterCharge(unit,tracked) {
+  const g=GENERAL[unit.id];
+  if (!tracked || !g || !g.skill || g.skill==="none" || !["tactic","scheme"].includes(g.role)) return "";
+  const value=Math.min(100,Math.max(0,Number(unit.morale)||0));
+  return `<em class="spirit${value===100?" primed":""}" style="--qi:${value/100}" title="士气 ${value}/100" aria-label="士气 ${value}/100"></em>`;
+}
+
+function rehearsalActions() {
+  return `<div class="rowline"><button type="button" class="btn" data-act="drill">再演一次</button>
+    <button type="button" class="btn ghost" data-act="title">返回标题</button></div>`;
+}
+
+function armyHtml(units, mirror, tracked) {
   const flag = flagDraw(mirror ? "red" : "blue", mirror);
   return units.map(u => {
     const spot = FORM[u.pos] || FORM[5];
@@ -689,10 +730,15 @@ function armyHtml(units, mirror) {
       <div class="squad">
         <span class="bflag" style="width:${flag.w}px;height:${flag.h}px"><img src="${flag.src}" alt=""><b>${esc(flagName)}</b></span>
         ${rear ? layer("rear") : ""}${layer(rear ? "vanguard":"engine")}
-        <div class="unit-tally"><b>${esc(u.name)}</b><span>${u.hp}</span><i style="transform:scaleX(${u.hp / Math.max(1,u.maxHp)})"></i></div>
+        <div class="unit-tally"><b>${esc(u.name)}</b><span>${u.hp}</span><i style="transform:scaleX(${u.hp / Math.max(1,u.maxHp)})"></i>${meterCharge(u,tracked)}</div>
       </div>
     </div>`;
   }).join("");
+}
+
+function soundControl() {
+  const on=soundOn();
+  return `<button type="button" class="btn ghost" data-act="sound" title="战斗音效" aria-label="战斗音效" aria-pressed="${on}">${on?"有声":"静音"}</button>`;
 }
 
 function renderBattle(state, view) {
@@ -713,11 +759,16 @@ function renderBattle(state, view) {
     const now = (list || []).reduce((s, u) => s + Math.max(0, u.hp || 0), 0);
     return now / max;
   };
+  const tracked=result.events?.some(e=>e.charge);
+  const terrain=view.practice || node?.faction==="hanzhong" ? "motion/field" :
+    node?.faction==="huainan" || node?.faction==="xiaoshi" ? "realm/river" : "realm/pass";
   return `<div class="canvas flash battlefield${play.names ? " labels" : ""}">
-    <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="600" style="width:1000px;height:600px;background-image:url(${ART}/realm/${node?.faction==="huainan" || node?.faction==="xiaoshi"?"river":"pass"}.webp)">
-      ${armyHtml(frame.left, false)}
-      ${armyHtml(frame.right, true)}
-      <div class="effects" aria-hidden="true"></div>
+    <div class="iso-fit"><div class="iso-stage" data-w="1000" data-h="600" style="width:1000px;height:600px;background-image:url(${ART}/${terrain}.webp),url(${ART}/realm/valley.webp)">
+      ${battleAssets(frame)}
+      <canvas class="ink-ranks" aria-hidden="true"></canvas>
+      ${armyHtml(frame.left, false, tracked)}
+      ${armyHtml(frame.right, true, tracked)}
+      <div class="effects" aria-hidden="true"><canvas class="ink-effects"></canvas></div>
     </div></div>
     <div class="canvas-ui">
     <div class="vsart">
@@ -726,17 +777,21 @@ function renderBattle(state, view) {
       <div class="vsplate foe"><img src="${ART}/battle/ui_vsbar_red.webp" alt=""><b>${esc(foe)}</b><i style="transform:scaleX(${sidePct(frame.right)})"></i></div>
     </div>
     <div class="roundchip">第 ${round} 回合</div>
-    <div class="skillfloat" aria-hidden="true">${portrait(frame.left[0]?.id, "skill-face lead")}<b></b></div>
+    <canvas class="ink-cut" aria-hidden="true"></canvas>
+    <div class="move-name" role="status" aria-live="polite"></div>
     <div class="battle-progress"><i style="transform:scaleX(${done ? 1 : 0})"></i></div>
     <div class="battlelog">${log || "<span class='muted'>两军对峙</span>"}</div>
-    <div class="speeds">
+    <div class="speeds"${done?" inert":""}>
       <button type="button" class="btn ghost" data-act="pause">${play.paused ? "继续" : "暂停"}</button>
       <button type="button" class="btn ghost" data-act="speed">${play.speed || 1}×</button>
       <button type="button" class="btn ghost" data-act="names" aria-pressed="${!!play.names}">军情</button>
+      ${soundControl()}
       <button type="button" class="btn" data-act="skip">跳过</button>
     </div>
     </div></div>
-    ${done ? `<div class="veil"><section class="sheet frame verdict ${result.win?"win":"retreat"}"><header><h2>${result.replay?"回放 · ":""}${result.draw ? "平局" : result.win ? "胜利" : "败北"}</h2></header><div class="body">
+    ${done && view.practice ? `<div class="veil"><section class="sheet frame verdict win"><header><h2>演武结束</h2></header>
+      <div class="body"><p>虎卫 · 典韦　/　${result.rounds} 回合</p>${vanguard(result)}${rehearsalActions()}</div>
+      </section></div>` : done ? `<div class="veil"><section class="sheet frame verdict ${result.win?"win":"retreat"}"><header><h2>${result.replay?"回放 · ":""}${result.draw ? "平局" : result.win ? "胜利" : "败北"}</h2></header><div class="body">
       <p>${result.draw ? "二十回合已尽，两军未分胜负，判为平局。" : result.win ? "敌军溃散。" : "我军收兵。"} ${result.rounds || ""} 回合。</p>
       ${vanguard(result)}
       ${reward ? spoils(result.rewards) : `<p>${result.win?"没有额外缴获。":"府城 35 级前，战败或平局不消耗军令。"}</p>`}

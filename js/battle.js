@@ -329,12 +329,24 @@ export function simulate(attackers, defenders, seed) {
   const B = defenders.map(clone);
   const log = [];
   // Keep one identifier per turn for simultaneous multi-target impacts.
+  const fighters = [...A,...B].filter(u=>moraleUnit(u) && u.skill && u.skill !== "none" && u.role !== "drum");
+  const charges = new Map(fighters.map(u=>[u,Math.min(u.morale,MORALE_CAST)]));
   let turn = 0;
   function perform(actor, allies, foes) {
     const start = log.length;
     act(actor, allies, foes, rng, log);
     turn += 1;
     for (let i = start; i < log.length; i++) log[i].turn = turn;
+    // Save only changes, after the complete turn (including drains, drums
+    // and the caster's reset). Replays never have to infer charge from damage.
+    const changes=[];
+    for (const u of fighters) {
+      const charge=u.backwater ? MORALE_CAST : Math.min(u.morale,MORALE_CAST);
+      if (charges.get(u) === charge) continue;
+      charges.set(u,charge);
+      changes.push([u.uid,charge]);
+    }
+    if (changes.length && log.length>start) log.at(-1).charge=changes;
   }
   let rounds = 0;
   const wiped = () => living(A).length === 0 || living(B).length === 0;
