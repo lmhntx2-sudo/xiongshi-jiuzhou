@@ -30,7 +30,7 @@ export function tryOfficer(id,stageId="") {
   if (!card) return null;
   const g=GENERAL[id], node=Object.hasOwn(NODE,stageId) ? NODE[stageId] : null;
   const level=node ? Math.max(20,node.level || 1) : 28;
-  const leader=company(id,node?7:4,532,level,card.basic||card.help&&g.skill!=="miji"?0:100);
+  const leader=company(id,node?1:4,532,level,card.basic||card.help&&g.skill!=="miji"?0:100);
   const guard=company("hz_pike",5,415,level-2,g.skill==="zhanggu"?52:0);
   const bow=company("hn_bow",6,348,level-3,g.skill==="zhanggu"?68:0);
   if(g.role==="medic") guard.hp-=194;

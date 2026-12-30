@@ -14,8 +14,9 @@ export function emblem(c,art,card,x,y,diam,angle=0,flip=1,alpha=1) {
   c.save();c.translate(x,y);c.rotate(angle);c.scale(flip,1);
   c.globalAlpha*=clamp(alpha);
   if(usable(asset)){
-    const s=(asset.naturalWidth||asset.width)/4,margin=card.art==="spirits"?3:1.6;
-    c.drawImage(asset,(card.tile%4)*s+margin,Math.floor(card.tile/4)*s+margin,s-2*margin,s-2*margin,-diam/2,-diam/2,diam,diam);
+    const cols=card.skin?3:4;
+    const s=(asset.naturalWidth||asset.width)/cols,margin=card.art==="spirits"?3:1.6;
+    c.drawImage(asset,(card.tile%cols)*s+margin,Math.floor(card.tile/cols)*s+margin,s-2*margin,s-2*margin,-diam/2,-diam/2,diam,diam);
   }else{
     // A readable ink crest for a slow or missing atlas.
     c.scale(flip,1);
@@ -37,7 +38,7 @@ function inscription(c,art,card,q){
     c.save();c.globalAlpha*=show;
     c.translate((k-1.5)*span/4, (k%2?6:-7)+62*(show-1));
     c.scale(gain,gain);
-    if(usable(atlas)){
+    if(!card.skin && usable(atlas)){
       const w=(atlas.naturalWidth||atlas.width)/4,h=(atlas.naturalHeight||atlas.height)/10;
       const left=w*(idx%4),y=h*Math.floor(idx/4);
       // Each glyph has its own stagger, without moving the neighbouring strokes.
@@ -83,7 +84,7 @@ function opening(c,art,a,q){
   const ace=["zhaolin","jiaxu","zhangjiao","qiantao"].indexOf(card.id);
   c.save();
   c.translate(-242+(enter-1)*98+24*q,-20);c.rotate(.045*dir);
-  if(ace>=0 && usable(art.aces)){
+  if(!card.skin && ace>=0 && usable(art.aces)){
     const sw=(art.aces.naturalWidth||art.aces.width)/2,sh=(art.aces.naturalHeight||art.aces.height)/2;
     c.drawImage(art.aces,ace%2*sw+2,Math.floor(ace/2)*sh+2,sw-4,sh-4,[-238,-214,-221,-237][ace],-163,472,315);
   }else if(usable(who.face)){
@@ -169,7 +170,7 @@ function inset(c,art,a,q){
 export function announce(c,art,a,t,w,h) {
   const panel=t>=a.portrait;
   const q=panel?(t-a.portrait)/a.panel:t/a.portrait;
-  if(!a.card || a.card.model==="dian" && usable(art.comic)){
+  if(!a.card || !a.card.skin && a.card.model==="dian" && usable(art.comic)){
     if(!panel)paintCall(c,art,a.who,q,w,h);
     else paintComic(c,art.comic,q,w,h);
     return;
@@ -180,6 +181,35 @@ export function announce(c,art,a,t,w,h) {
   c.fillStyle="#0d0b14a4";c.fillRect(0,0,w,h);
   c.translate(w/2,h/2);
   c.scale(v,v);
-  if(panel)inset(c,art,a,q);else opening(c,art,a,q);
+  if(panel && a.card.skin)regalia(c,art,a,q);
+  else if(panel)inset(c,art,a,q);
+  else opening(c,art,a,q);
   c.restore();
+}
+
+// A second camera cut for ceremonial gear. Preserve the champion's
+// portrait, while the spirit illustration travels on a separate layer.
+function regalia(c,art,a,q){
+  const {card,who}=a,[color,hi,ink]=card.inks;
+  const sweep=1-(1-seg(0,.24,q))**3,exit=seg(.78,1,q)**2;
+  c.translate((1-sweep-exit)*985,0);c.rotate(-.048);
+  c.save();
+  c.beginPath();c.rect(-980,-180,1960,360);c.clip();
+  const shade=c.createLinearGradient(-480,0,425,0);
+  shade.addColorStop(0,"#080c13");shade.addColorStop(.37,ink);shade.addColorStop(1,"#0c1017");
+  c.fillStyle=shade;c.fillRect(-980,-182,1960,364);
+  if(usable(who.face)){
+    c.save();c.beginPath();c.moveTo(21,-187);c.lineTo(596,-187);
+    c.lineTo(540,187);c.lineTo(152,187);c.closePath();c.clip();
+    croppedFace(c,who.face,282+q*20,0,548+q*98,71);
+    c.restore();
+  }
+  for(let i=0;i<40;i++)streak(c,600-1400*((q*.47+seed(2+i))%1),-178+seed(4*i)*356,190+seed(45+i)*165,-21,1+2*seed(i),i%5?color+"47":hi+"a3");
+  glow(c,-184,1,227,color,.46);
+  emblem(c,art,card,-280+q*236,-7+28*Math.sin(q*PI),304+q*128,-.22+.38*q);
+  c.restore();
+  for(const y of [-180,180])streak(c,-990,y,2911,0,3,hi);
+  c.textBaseline="middle";c.textAlign="center";
+  brush(c,-498,92,439,69,"#11111df7",17);
+  c.fillStyle=hi;c.font="bold 41px "+font;c.fillText(card.name+" · "+card.skin.title,-278,126,380);
 }

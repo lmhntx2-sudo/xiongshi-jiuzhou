@@ -209,7 +209,8 @@ export function signature(id) { return catalog[id] || null; }
 // Some officers have no morale skill in the rules. Give their opening
 // strike its own performance without inventing a damage or resource event.
 export function signatureForTurn(card,e,seen) {
-  if (!card) return false;
+  // Naval opening volleys are fleet orders and have no hero signature.
+  if (!card || e.turn===0) return false;
   if (e.skill) return true;
   if (card.basic) return !seen && ["normal","crit","miss","block"].includes(e.kind);
   // A resisted inspiration is logged as info and still gives the ally +15.

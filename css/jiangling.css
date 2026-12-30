@@ -1,0 +1,156 @@
+/* The capital, read as a district map. */
+#app[data-layout=war] .board.wc.rb.jp{background:linear-gradient(#101718d9,#111c1ade),url("../assets/art/expedition/jiangling.webp") center/cover fixed}
+.board .gate-foot .jp-jump{
+  display:inline-block;min-height:26px;padding:2px 11px;margin-left:8px;border:1px solid #d5ad66a1;
+  background:#1a241fc4;color:#ffdea0;font:700 15px var(--script);cursor:pointer
+}
+.board .gate-foot .jp-jump:is(:hover,:focus-visible){background:#753412;color:#fff2bb}
+.board .gate-foot .jp-jump small{font:600 .85em system-ui;color:#ffdc88;font-variant-numeric:tabular-nums}
+#app[data-layout=cover] .river-home .gate-foot p{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;text-align:center;
+}
+#app[data-layout=cover] .river-home .gate-foot p>span{grid-column:1/-1}
+#app[data-layout=cover] .river-home .gate-foot .jp-jump{
+  font-size:clamp(14px,4vw,17px);padding:2px;margin:0;min-height:42px;white-space:nowrap;
+  background:linear-gradient(100deg,#182320e8,#44291691),url("../assets/art/expedition/jiangling.webp") center 22%/cover;
+  text-shadow:1px 1px 3px #100900;box-shadow:inset 0 0 0 2px #25150a,inset 0 0 0 3px #d6ae6f55
+}
+#app[data-layout=cover] .river-home .gate-foot [data-act=crown-preview]{
+  background-image:linear-gradient(100deg,#351707de,#56321994),url("../assets/art/expedition/ding.webp")
+}
+#app[data-layout=cover] .river-home .gate-foot .jp-jump:active{filter:brightness(1.25)}
+.board .jp-entry{margin-bottom:7px;background:linear-gradient(90deg,#231109d6,#401605bf),url("../assets/art/expedition/jiangling.webp") center 20%/cover}
+.jp .rb-main{grid-template-columns:minmax(0,1fr) clamp(330px,29vw,455px)}
+.jp .rb-frame{padding-block:clamp(11px,2dvh,26px);gap:clamp(10px,2dvh,24px)}
+.jp-hud,.jp-trail,.jp-works,.jp-officer,.jp-orders,.jp-lanes>div,.jp .jp-lanes button{display:flex;align-items:center;gap:12px}
+.jp-hud,.jp-works{justify-content:space-between;padding:10px clamp(10px,1.7vw,32px)}
+.jp-hud span{white-space:nowrap;color:#c8c0a1;font-size:15px}
+.jp-hud b{color:#ffe9bf;font:700 22px Georgia,serif}
+.jp-map{
+  position:relative;flex:1;isolation:isolate;overflow:hidden;border-block:var(--rbline);
+  min-height:clamp(310px,max(43.5dvh,26vw),770px);box-shadow:inset 0 0 35px #080d12c4;
+  background:linear-gradient(#f2bd7a0a,#09181820 75%,#091414bf),url("../assets/art/expedition/jiangling.webp") center 34%/100% clamp(100%,32vw,120%)
+}
+.jp-river{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 30% 30%,#fff6b320,transparent 49%),linear-gradient(90deg,#15171144,transparent 16%,transparent 84%,#25150133);mix-blend-mode:overlay}
+.jp .jp-map .jp-pin{
+  position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;flex-direction:column;
+  min-width:98px;min-height:57px;padding:7px 14px 5px;gap:1px;
+  background:linear-gradient(#3e3629f5,#1b1d1ef7);border:1px solid #bb9d69;color:#f9d6a3;
+  box-shadow:inset 0 0 0 2px #141510,0 5px 14px #1c0905ad;
+  text-shadow:0 1px 2px #000a;line-height:1.16;opacity:1
+}
+.jp .jp-map .jp-pin.held{background:linear-gradient(#35655a,#11352e);border-color:#b3e6bc}
+.jp .jp-map .jp-pin.held::after{
+  content:"✓";position:absolute;right:calc(100% - 6px);top:-7px;width:22px;height:31px;
+  color:#ffedae;line-height:25px;background:linear-gradient(95deg,#c4822d 6%,#7d180f 9%,#bd4822 52%,#7d180f 94%,#ffc577 95%);
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%);font:700 16px/25px system-ui;pointer-events:none
+}
+.jp .jp-map .jp-pin:enabled:is(:hover,:focus-visible){filter:brightness(1.2)}
+.jp .jp-map .jp-pin.hot{background:linear-gradient(#9e3918,#531708)}
+.jp .jp-map .jp-pin:disabled{color:#d3c8ad;filter:saturate(.2);cursor:default}
+.jp .jp-map .jp-pin[aria-pressed=true]{outline:2px solid #ffc668;outline-offset:2px;box-shadow:inset 0 0 0 2px #3b1304,0 0 22px #94612a,0 4px 14px #1f0a07;color:#fff4c9}
+.jp .jp-pin b{font:700 clamp(19px,1.85vw,34px)/1.08 var(--brush);letter-spacing:.05em}
+.jp .jp-pin small{font:14px var(--type);color:#ffe189}
+.jp .jp-pin[aria-pressed=true]:before{
+  content:"";width:13px;height:13px;transform:rotate(45deg);background:#ffdc83;position:absolute;
+  top:-22px;border:1px solid #602507;box-shadow:inset 0 0 0 2px #aa5b24,0 0 10px #fff2ae8c
+}
+@media(prefers-reduced-motion:no-preference){.jp .jp-pin[aria-pressed=true]:before{animation:jp-lift 1.8s ease-in-out infinite alternate}}
+@keyframes jp-lift{to{translate:0 -6px}}
+.jp-ribbon{position:absolute;pointer-events:none;inset:auto 0 0;text-align:center;background:linear-gradient(transparent,#080f11e0);text-shadow:1px 1px 3px black;color:#ffe9bf;padding:10px 6px;font-size:clamp(14px,1.36vw,22px)}
+.jp-trail{gap:0}
+.jp .jp-trail button{flex:1;display:grid;grid-template-columns:auto auto;align-items:center;justify-content:center;gap:3px 10px;border:0;border-right:var(--rbline);border-bottom:var(--rbline);padding:9px 3px;min-height:73px;color:#f5dab1;background:#0a1c1f}
+.jp .jp-trail button:last-child{border-right:none}
+.jp .jp-trail button[aria-pressed=true]{background:linear-gradient(#72411cd9,#352111);box-shadow:inset 0 3px #f3bc6a;color:#ffedc6}
+.jp-trail button b{font:700 clamp(16px,1.55vw,28px)/1.13 var(--brush)}
+.jp-trail button small{font-size:13px;color:#d0b988}
+.jp-trail button span{grid-column:1/-1;color:#e8bc68;font-size:14px}
+.jp .jp-works{min-height:75px}
+.jp .jp-works b,.jp .jp-works span{display:block}
+.jp .jp-works b{color:var(--gold);font:700 20px var(--face)}
+.jp .jp-works span{color:#d7d0bc;font-size:14px}
+.jp .jp-works.ready{background:linear-gradient(95deg,#21443e,#365041)}
+.jp .jp-works .rb-btn{flex:none;white-space:nowrap}
+.jp .jp-works .rb-primary{width:auto;min-height:45px;font-size:19px;letter-spacing:.06em}
+.jp .rb-right{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:clamp(9px,1.45dvh,24px);padding:clamp(14px,1.55vw,29px)}
+.jp-officer{gap:17px}
+.jp-officer h2{font:700 clamp(27px,2.5vw,43px)/1.25 var(--brush);color:#ffe3ad;margin:2px 0}
+.jp-officer small,.jp-officer strong{color:#ecc07f;font-size:15px}
+.jp-officer strong{color:#ddd4ba;font-weight:500}
+.jp-face{width:clamp(81px,6vw,120px);aspect-ratio:1;object-fit:cover;object-position:50% 15%;border:1px solid #d3a461;box-shadow:0 3px 13px #01090899}
+.jp .jp-hint{font-size:15px;line-height:1.4;color:#f3e4c7}
+.jp-lanes{display:grid;gap:5px}
+.jp-lanes>div,.jp .jp-lanes button{display:grid;grid-template-columns:1fr 40px 1.04fr;gap:6px;text-align:center}
+.jp-lanes>div{font-size:14px;color:#d0c295}
+.jp-lanes>div b:first-child{color:#82d6d0}
+.jp-lanes>div b:last-child{color:#efac82}
+.jp .jp-lanes button{min-height:49px;line-height:1.39;font-size:15px;background:#0c2122;padding:5px 4px;border:1px solid #b59a664d;color:#f8eac8}
+.jp .jp-lanes button[aria-pressed=true]{background:linear-gradient(90deg,#244a48,#514026 56%,#493022);border-color:#f8c574;box-shadow:inset 0 0 0 2px #201b12}
+.jp .jp-lanes button[aria-pressed=true] strong{color:#17110a;background:#e6bd79}
+.jp-lanes strong{font:700 16px var(--face);color:#ecca95;padding:5px 1px}
+.jp-lanes span b{font-weight:500}
+.jp-lanes span small{font-size:13px;font-family:Georgia,var(--type);margin-left:4px;color:#d8c8a7}
+.jp .jp-orders{gap:6px}
+.jp .jp-orders button{flex:1}
+.jp .jp-effect{color:#aaead7;font-size:15px;line-height:1.35;min-height:22px}
+.jp .jp-quiet{font-size:14px;color:#d0c2a1;line-height:1.4}
+.jp .jp-alert{color:#fee193;font-size:15px}
+.jp-alert:empty{display:none}
+@media(min-width:941px) and (max-height:790px){
+  .jp .rb-right{gap:8px;padding:13px 17px}
+  .jp .jp-face{width:73px}
+  .jp .jp-lanes button{min-height:44px}
+  .jp .rb-primary{min-height:45px}
+  .jp .jp-officer h2{font-size:27px}
+  .jp .jp-works{min-height:68px}
+}
+@media(max-width:1120px){
+  .jp .jp-trail button{display:flex;flex-direction:column;gap:3px}
+  .jp-trail button b{font-size:19px}
+  .jp .jp-works span{font-size:13px}
+  .jp .jp-works .rb-primary{font-size:16px;padding-inline:10px}
+}
+@media(max-width:940px){
+  .jp .rb-main{grid-template-columns:minmax(0,1fr)}
+  .jp .rb-right{gap:9px}
+  .jp .jp-map{min-height:0;flex:none;aspect-ratio:1.92}
+  .jp .jp-officer{gap:10px}
+  .jp .jp-face{width:60px}
+  .jp .jp-officer h2{font-size:22px;display:inline-block;margin:0 12px 0 0}
+  .jp .jp-officer small{display:block;font-size:13px}
+  .jp .jp-works{min-height:0}
+  .jp .jp-hud,.jp .jp-works{padding:6px 10px}
+}
+@media(max-width:580px){
+  .jp .rb-frame{padding-top:9px}
+  .jp .rb-title h1{font-size:clamp(24px,6vw,35px)}
+  .jp .rb-header{gap:6px}
+  .jp .rb-header nav{gap:4px}
+  .jp .rb-header nav .rb-btn{padding:5px 7px;min-width:43px}
+  .jp .rb-title small{font-size:12px;letter-spacing:0}
+  .jp .jp-map{aspect-ratio:1.8}
+  .jp .jp-map .jp-pin{padding:5px 7px;min-width:71px;min-height:40px}
+  .jp .jp-map .jp-pin b{font-size:16px}
+  .jp .jp-map .jp-pin.held::after{width:16px;right:calc(100% - 4px);height:24px;font:700 12px/18px system-ui}
+  .jp .jp-map .jp-pin small{font-size:11px}
+  .jp .jp-pin[aria-pressed=true]:before{top:-14px;width:8px;height:8px}
+  .jp .jp-ribbon{display:none}
+  .jp .jp-hud{gap:5px;padding:5px 6px;flex-wrap:wrap}
+  .jp .jp-hud span{font-size:12px}
+  .jp .jp-hud b{font-size:15px}
+  .jp .jp-hud .rb-btn{font-size:12px;padding:5px;min-height:36px}
+  .jp .jp-trail button{min-height:56px;gap:2px;padding:4px 1px}
+  .jp .jp-trail button b{font-size:16px}
+  .jp .jp-trail button small,.jp .jp-trail button span{font-size:12px}
+  .jp .jp-works b{font-size:16px}
+  .jp .jp-works span{font-size:12px}
+  .jp .jp-works{gap:6px}
+  .jp .jp-works .rb-primary{font-size:14px}
+  .jp .jp-works .rb-btn{padding-inline:7px;min-height:40px}
+  .jp .jp-lanes button{min-height:39px}
+  .jp .jp-quiet,.jp .jp-effect,.jp .jp-hint,.jp .jp-alert{font-size:14px}
+  .jp .jp-lanes button span b{font-size:14px}
+  .jp .jp-lanes button span small{font-size:12px}
+  .jp .jp-lanes button strong{font-size:14px}
+  .jp .rb-primary{min-height:46px}
+}

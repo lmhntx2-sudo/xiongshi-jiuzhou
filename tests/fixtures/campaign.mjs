@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import * as game from '../../js/state.js';
+import {setSail,riverRest,riverOrder} from '../../js/river.js';
+import { CHAPTERS } from '../../js/data.js';
+import { readSector } from '../../js/fieldcraft.js';
 import { REAL_MS_PER_GAME_MIN } from '../../js/formulas.js';
 
 // Exercise normal player actions. Only the clock is advanced, through tick().
@@ -63,7 +66,7 @@ export function play(s) {
   return { act, fight, train, build, equip, clear, wait, take, collect };
 }
 
-export function marchToNations() {
+export function reachLuoyang() {
   const s = game.createGame({name: '连战', generalId: 'zhaolin'});
   const {act, fight, train, build, equip, clear, collect} = play(s);
   const first = 'zhaolin', second = 'zhangliang';
@@ -87,6 +90,13 @@ export function marchToNations() {
   assert.equal(s.formation.slots[2], first);
   assert.equal(s.formation.slots[5], second);
   fight('ly5');
+  return s;
+}
+
+export function marchToNations() {
+  const s=reachLuoyang();
+  const {act,build,equip,train,clear}=play(s);
+  const first='zhaolin', second='zhangliang';
   act('relocate', 'luoyang');
   build('main', 12);
   build('drill', 8);
@@ -109,6 +119,8 @@ export function prepareFront(nation = 'wei', level = 12, third = false) {
     act('equip', id, s.bag.at(-1));
   }
   if (third) {
+    build('strategy',2);
+    act('enqueueForm','yulin');
     act('recruitGeneral', 'zhangjiao');
     equip('zhangjiao');
   }
@@ -116,6 +128,64 @@ export function prepareFront(nation = 'wei', level = 12, third = false) {
   for (const general of s.generals) train(general.id, level);
   // Rest for one in-game day. Launch with a full order reserve, no active cooldowns.
   wait(1440);
+  return s;
+}
+ 
+// A real checkpoint for the naval chapter. Win the southern campaigns with
+// the three starting officers, paying the same casualties as a regular save.
+export function prepareSummit(nation="wei"){
+  const s=prepareJiangling(nation);
+  for(const [i,lane] of [1,0,2,2,0,1,0,2,1,2,0,1].entries()){
+    game.supplyArmy(s);
+    assert.ok(game.holdJiangling(s,i,lane,"brace").first);
+    game.dismissResult(s);
+    assert.ok(game.acceptWorks(s).ok);
+  }
+  game.supplyArmy(s);
+  assert.equal(s.buildings.main,60);
+  return s;
+}
+export function prepareJiangling(nation="wei"){
+  const s=prepareRiver(nation);
+  assert.ok(setSail(s,"story").ok);
+  for(const [site,plan] of [["watch","guard"],["stores","charge"],["bend","arrows"],["locks","guard"],["haven","wind"],["drums","fire"],["vanguard","fire"],["flag","charge"]]){
+    if(site==="flag")assert.ok(riverRest(s,"heal").ok);
+    assert.ok(riverOrder(s,site,plan).ok);
+    if(s.result){
+      assert.equal(s.result.win,true,site);
+      game.dismissResult(s);
+    }
+  }
+  assert.ok(s.river.best.story);
+  assert.ok(game.relocate(s,"jiangling").ok);
+  return s;
+}
+
+export function prepareRiver(nation="wei",level=16,reverse=false) {
+  const s=prepareSouth(nation,level,reverse);
+  const {act,wait}=play(s);
+  act("place","zhangliang",3);
+  act("arm");
+  for (const route of (reverse?["huainan","hanzhong"]:["hanzhong","huainan"])) {
+    for(const node of CHAPTERS[route]){
+      const sector=readSector(node.id,game.squad(s).units);
+      const draft=sector?.type==="breach"?{1:"zhangjiao",2:"zhaolin",5:"zhangliang"}:
+        sector?.type==="flanks"?{1:"zhangjiao",3:"zhangliang",5:"zhaolin"}:
+        {1:"zhangjiao",2:"zhaolin",3:"zhangliang"};
+      act("adoptPositions",draft);
+      for(let n=0;!s.cleared[node.id];n++){
+        assert.ok(n<8,"Unable to reach the river at "+node.id);
+        act("campaignFight",node.id);
+        game.dismissResult(s);
+        game.volunteers(s);
+        if(s.generals.some(g=>g.troops<game.maxTroops(s,g)))act("supplyArmy");
+      }
+    }
+    act("claimFaction",route);
+  }
+  act("adoptPositions",{1:"zhangjiao",2:"zhaolin",3:"zhangliang"});
+  wait(1440);
+  assert.equal(s.stats.wins,127);
   return s;
 }
 
@@ -131,6 +201,8 @@ export function prepareSouth(nation = 'wei', level = 15, reverse = false, fourth
     act('equip', who, s.bag.at(-1));
   }
   if (fourth) {
+    build('strategy',5);
+    while(s.forms.yulin<5) act('enqueueForm','yulin');
     act('recruitGeneral','zhangbao');
     equip('zhangbao');
   }

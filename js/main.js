@@ -1,4 +1,10 @@
-import { FACTIONS, NODES, ITEM, NATIONS, REGIONS } from "./data.js";
+import { DEFENSE, ORDERS, defended, portAvailable, portOpen } from "./jiangling.js";
+import { initialPort } from "./jiangling-ui.js";
+import { DUELS, summitReady, reinforcements, seals } from "./crown.js";
+import { following, summitState } from "./crown-ui.js";
+import { acceptWorks, holdJiangling, rebirthPreview, lessonQuote, teachOfficer } from "./state.js";
+import { equipBest, keepPlan, usePlan, trainLine } from "./muster.js";
+import { FACTIONS, NODES, ITEM, NATIONS, REGIONS, GENERAL } from "./data.js";
 import { CD_CLEAR_PER_GOLD, REAL_MS_PER_GAME_MIN } from "./formulas.js";
 import { protectArt, keepRecoveredArt, quickArt, prepareTitle, prepareField } from "./artwork.js";
 import { setSound, soundOn } from "./battle-sound.js";
@@ -6,35 +12,66 @@ import { startBattle } from "./motion.js";
 import { drill, tryOfficer } from "./drill.js";
 import { browseOfficers, stepOfficer } from "./officers.js";
 import { signature } from "./signatures.js";
+import { openTavern, markCampaign, WARDROBE, tavernDayChanged } from "./tavern.js";
+import { newInn, innAction } from "./inn-ui.js";
+import { playArrival } from "./arrival.js";
 import { saveSlots } from "./save-slots.js";
+import { BACKUP_LIMIT, slotName, saveText, readBackup, backupSummary, exportFile } from "./save-backup.js";
+import { wearHonor } from "./achievements.js";
+import { commandState, commandChoice } from "./command.js";
+import { openLeague } from "./alliance-controller.js";
+import { commandSample } from "./legion.js";
+import { riverReady, setSail, riverOrder, riverRest } from "./river.js";
+import { RIVER_SITES, RIVER_MODES } from "./river-chart.js";
+import { marchControls, marchAction, guestOrder, stepMarch, changeClock, saveMarchClock } from "./march-control.js";
+import { inCouncil } from "./march-tactics.js";
+import { deputy, directGuest, makeParty, joinParty } from "./march-party.js";
+import { pairDirect } from "./march-peer.js";
+import { orderTeam } from "./march.js";
+import { marchPrice } from "./march-maps.js";
 import { render, renderModal, applyPlayback, patch, readField, fitMapPan, rememberMapPan } from "./ui.js";
 import {
   abandonMine, adoptPositions, arm, attackLord, boostMagic, buy, buyMall, campaignFight, cancelJob, chooseNation,
-  claimDaily, claimFaction, claimMain, claimSalary, claimSecretary, clearCooldown, conquerFarm, conquerMine, corpsWar, createGame,
+  challengeBanner, claimDaily, claimFaction, claimMain, claimSalary, claimSecretary, clearCooldown, conquerFarm, conquerMine, corpsWar, createGame,
   cultivate, delegate, hunt, inspireCorps, nationWar, postChat, setTruce, upgradeBadge,
   describeEnhance, describeForm, describeTech, describeTrade, dismissResult, dropFarm, enchantItem, enhanceItem, enqueueBuild, enqueueForm, enqueueTech,
   equip, foundCorps, harvestCorps, investCity, levy, openTrainer, pickForm, place, raiseCorps,
   raiseCorpsTech, rebirth, refillTroops, releaseVassal, relocate, resolveLevy, revive,
-  recruitGeneral, rush, sell, sendCaravan, startWeave, stopTrain, subdueVassal, takePlot, tick, tradeFood,
+  recruitGeneral, rush, sell, sendCaravan, startWeave, stopTrain, subdueVassal, takePlot, tick, recoverCamp, tradeFood,
   train, supplyArmy, campaignGate, factionDone, currentQuest, unequip, upgradeSecretary, volunteers,
 } from "./state.js";
 
 // The self-contained review build supplies one post-列侯 save. Both new
 // campaigns share that army. A fresh game and the live save are independent.
 const sample = document.getElementById("campaign-sample")?.textContent;
-const KEY = sample ? "xiongshi-jiuzhou-preview-v2" : "xiongshi-jiuzhou-v2";
+const KEY = sample ? "xiongshi-jiuzhou-coop-preview-v1" : "xiongshi-jiuzhou-v2";
 const TRIAL_KEY = KEY + "-south-v1";
+const RIVER_KEY = KEY + "-redcliffs-v1";
+const PORT_KEY = KEY + "-jiangling-v1";
+const CROWN_KEY = KEY + "-crown-v1";
+const crownSample=document.getElementById("crown-sample")?.textContent;
+const portSample=document.getElementById("port-sample")?.textContent;
+const riverSample = document.getElementById("river-sample")?.textContent;
+const instance=sample?Number(/^#league([23])$/.exec(location.hash)?.[1]||1):1;
+const COMMAND_KEY = KEY + "-muster-v1"+(instance===1?"":"-seat"+instance);
+let league=null;
 const EARLIER_KEY = KEY + "-campaign";
 const app = document.querySelector("#app");
 protectArt(app);
 let resetNotice = "";
 const slots = saveSlots(()=>window.localStorage);
 
+// Only a local slot can accrue time away. Embedded checkpoints and imported
+// JSON never receive offline credit merely for carrying an old timestamp.
+const pendingCamp=new WeakMap();
 function loadSlot(key) {
   try {
     const raw = slots.read(key);
     if (!raw) return null;
-    const saved = revive(JSON.parse(raw));
+    const data=JSON.parse(raw);
+    const stamp={at:data?.lastReal,bank:data?.bank};
+    const saved=revive(data);
+    pendingCamp.set(saved,stamp);
     // Battle costs and awards are already committed before the replay starts.
     // Returning through the title must not leave the next fight blocked.
     if (saved.result) dismissResult(saved);
@@ -47,9 +84,25 @@ function loadSlot(key) {
   }
 }
 
-let state = loadSlot(KEY);
+let state = deputy?null:loadSlot(KEY);
 
+const WATCH_KEY="jiuzhou-watch-v1";
+function watchPreferences() {
+  try {
+    const opts=JSON.parse(localStorage.getItem(WATCH_KEY)||"{}");
+    return {speed:[1,2,3].includes(opts.speed)?opts.speed:1,names:opts.names===true};
+  } catch{return {speed:1,names:false};}
+}
+// Only the title needs the progress of these independent saves. Re-read
+// the chosen slot when entering it, including changes from another window.
+function lateProgress(){
+  return {
+    portCount:portSample&&!deputy?loadSlot(PORT_KEY)?.jiangling?.stars?.length||0:0,
+    crownCount:crownSample&&!deputy?loadSlot(CROWN_KEY)?.crown?.marks?.length||0:0
+  };
+}
 const view = {
+  ...watchPreferences(),...lateProgress(),
   mode: "title",
   screen: "city",
   modal: null,
@@ -66,19 +119,23 @@ const view = {
   highlightArm: false,
   lordName: "长风",
   preview: Boolean(sample),
-  trialSave: sample ? loadSlot(TRIAL_KEY) : null,
-  earlierSave: sample ? loadSlot(EARLIER_KEY) : null,
+  trialSave: sample&&!deputy ? loadSlot(TRIAL_KEY) : null,
+  riverSave: riverSample&&!deputy ? loadSlot(RIVER_KEY) : null,
+  riverPreview: Boolean(riverSample),
+  portPreview:Boolean(portSample),crownPreview:Boolean(crownSample),
+  earlierSave: sample&&!deputy ? loadSlot(EARLIER_KEY) : null,
   resetNotice,
 };
 
 let seenAbs = state?.abs ?? 0;
 
 function activeSlot() {
-  return view.earlier ? EARLIER_KEY : view.trial ? TRIAL_KEY : KEY;
+  return view.crownTrial ? CROWN_KEY : view.portTrial ? PORT_KEY : view.riverTrial ? RIVER_KEY : view.commandTrial ? COMMAND_KEY : view.earlier ? EARLIER_KEY : view.trial ? TRIAL_KEY : KEY;
 }
 
 function persist() {
-  if (!state) return;
+  if (!state || deputy) return;
+  saveMarchClock(state,view.cmd?.field);
   const key = activeSlot();
   const raw = JSON.stringify({ ...state, result:null });
   checkpoint = state.abs;
@@ -103,14 +160,33 @@ function preferredFront(s) {
 }
 
 function closeSheet() {
+  if(view.modal?.fromPort&&portAvailable(state)){
+    if(view.port?.crown){
+      const c=view.port.crown;
+      view.port.crown=summitState(state,c.i,c.guest);
+    }
+    view.screen="port";view.modal=view.returnNode=null;return;
+  }
   if (view.returnNode && view.screen === "campaign") open("node",view.returnNode);
   else view.modal = null;
   view.returnNode = null;
   view.highlightArm = false;
 }
 
-function enter(save, front, earlier = false, atCity = false) {
+function enter(save, front, earlier = false, atCity = false, muster = false, riverTrial = false, portTrial = false, crownTrial = false) {
+  view.crownTrial=crownTrial;
+  view.portTrial=portTrial;
+  view.port=null;
+  view.riverTrial=riverTrial;
+  view.river=null;
+  view.commandTrial=muster;
+  view.cmd=null;
   state = save;
+  const away=pendingCamp.get(save);
+  pendingCamp.delete(save);
+  const summary=away&&recoverCamp(save,away.at,Date.now(),away.bank);
+  openTavern(state);
+  view.inn=null;
   view.resetNotice = resetNotice;
   view.earlier = earlier;
   view.trial = Boolean(front);
@@ -127,14 +203,25 @@ function enter(save, front, earlier = false, atCity = false) {
   view.tools = view.hideAdvisor = view.highlightArm = false;
   view.modal = view.play = view.confirm = view.item = view.placeGid = null;
   if (state.pending) open("levy");
+  else if(muster){ view.screen="command";view.cmd=commandState(state,location.hash==="#raid"?"raid":"march"); }
   state.lastReal = Date.now();
   seenAbs = state.abs;
-  say("");
+  say(summary?.text||"",summary?"open-news":"");
   persist();
   draw();
 }
 
 function title() {
+  league?.stop();league=null;
+  party?.end();
+  view.commandTrial=view.riverTrial=view.portTrial=view.crownTrial=false;
+  view.port=null;
+  view.river=null;
+  if(["#crown","#jiangling","#river","#command","#march","#raid","#league","#league1","#tavern"].includes(location.hash))
+    history.replaceState(null,"",location.pathname+location.search);
+  view.cmd=null;
+  view.screen="city";
+  view.inn=null;
   if (view.practice) {
     view.practice = view.beforeExercise = null;
     view.screen = "city";
@@ -145,7 +232,9 @@ function title() {
   view.trial = view.earlier = view.creating = view.turned = false;
   view.modal = view.play = view.confirm = null;
   view.trialSave = sample ? loadSlot(TRIAL_KEY) : null;
+  view.riverSave = riverSample ? loadSlot(RIVER_KEY) : null;
   view.earlierSave = sample ? loadSlot(EARLIER_KEY) : null;
+  Object.assign(view,lateProgress());
   say("");
   draw();
 }
@@ -164,6 +253,8 @@ function panEdges(map) {
 function fitCanvas() {
   const board = app.querySelector(".board");
   if (!board) return;
+  if(view.inn){app.dataset.layout="inn";board.style.transform="none";return;}
+  if(board.classList.contains("wc")){app.dataset.layout="war";board.style.transform="none";return;}
   const w=app.clientWidth, h=app.clientHeight;
   const narrow=w<=h && w<=920;
   const layout = !narrow ? "wide" : ((view.mode!=="play" && !view.practice) || view.album) ? "cover" : view.turned ? "turned" : "pocket";
@@ -258,16 +349,24 @@ function updateNode(current, next) {
 
 // Rehearsals suspend the current screen without serialising a guest officer.
 // A stage exercise takes its defenders from the open campaign, never its rewards.
-function rehearsal(id="") {
+function rehearsal(id="",showLook) {
   if (!view.practice) {
     view.beforeExercise={
-      mode:view.mode,screen:view.screen,creating:view.creating,modal:view.modal,
+      inn:view.inn,mode:view.mode,screen:view.screen,creating:view.creating,modal:view.modal,
       play:view.play,turned:view.turned,album:view.album&&{...view.album},
     };
   }
   const book=view.beforeExercise.album;
   const scene=id ? tryOfficer(id,book?.training?"":book?.node) : drill();
   if(!scene)return;
+  const inn=view.beforeExercise.inn;
+  if(inn){
+    scene.backToInn=true;
+    scene.lookAvailable=!!WARDROBE[id];
+    const want=showLook ?? (inn.tab==="silk"?!inn.base:inn.tab==="moon"||inn.tab==="tasks"||state.tavern.equipped.includes(id));
+    scene.looks=scene.lookAvailable&&want?[id]:[];
+    view.inn=null;
+  }else if(view.beforeExercise.mode==="play")scene.looks=state?.tavern?.equipped||[];
   director?.dispose();
   director=null;
   // Remount when switching from one live battlefield to another. Unit DOM,
@@ -286,7 +385,7 @@ function chooseAgain() {
   if(!previous)return;
   Object.assign(view,previous);
   view.practice=view.beforeExercise=null;
-  if(!view.album)view.album={arena:true,group:"choice",page:0,search:"",current:"pw_wei_60"};
+  if(!view.inn&&!view.album)view.album={arena:true,group:"choice",page:0,search:"",current:"pw_wei_60"};
   if(view.mode==="play") {
     if(slots.changed(activeSlot()))return resumeElsewhere();
     // Visiting the rehearsal cannot run down training or issue a campaign order.
@@ -310,10 +409,19 @@ function playbackAction(name) {
     setSound(!soundOn());
     director?.sync();
   } else if (name === "skip") finishBattle();
-  else if (name === "names" || name === "pause" || name === "speed") {
-    if (name === "pause") view.play.paused = !view.play.paused;
-    else if (name === "names") view.names = view.play.names = !view.play.names;
-    else view.speed = view.play.speed = (view.play.speed % 3) + 1;
+  else if(name==="step" && view.play.paused) {
+    view.play.stepStart=view.play.i;
+    view.play.paused=false;
+    director?.sync();
+  } else if (name === "names" || name === "pause" || name === "speed") {
+    if (name === "pause") {
+      view.play.paused = !view.play.paused;
+      delete view.play.stepStart;
+    } else {
+      if(name==="names")view.names=view.play.names=!view.play.names;
+      else view.speed=view.play.speed=(view.play.speed%3)+1;
+      try{localStorage.setItem(WATCH_KEY,JSON.stringify({speed:view.speed,names:view.names}));}catch{}
+    }
     director?.sync();
   }
 }
@@ -329,6 +437,7 @@ function finishBattle() {
 }
 
 function beginBattle() {
+  markCampaign(state);
   view.back = view.screen;
   view.modal = null;
   view.returnNode = null;
@@ -336,17 +445,34 @@ function beginBattle() {
   view.play = { i:0, paused:false, speed:view.speed || 1, names:!!view.names, done:false };
 }
 
+let stopArrival;
 function draw() {
-  const key = [view.mode,view.creating,!!view.album,view.screen,view.faction,view.worldTab,view.play?.done].join("/");
-  const panel = [view.modal?.name,view.modal?.id,view.tab,view.archive].join("/");
+  if(view.screen==="command"&&view.cmd?.tab==="march"&&!view.cmd.field)view.cmd.field=marchControls(state);
+  if(party?.active()){
+    const c=view.cmd?.field;
+    if(c&&state?.operation)party.sync(state,c,onMap());
+    else party.end();
+  }
+  const key = [view.mode,view.inn?.tab,view.inn?.serial,view.inn?.dialog,view.creating,!!view.album,view.screen,view.screen==="command"?view.cmd?.tab:"",view.faction,view.worldTab,view.play?.done].join("/");
+  const panel = [view.modal?.name,view.modal?.id,view.tab,view.archive,!!view.modal?.plans,!!view.modal?.choosing,view.modal?.crewPage].join("/");
   const scene = view.practice || state;
-  const markup = resolveArt(render(scene,view));
-  if (key !== screenKey || !app.firstElementChild) {
+  const online=league&&view.screen!=="battle";
+  const markup = resolveArt(online?league.html():render(scene,view));
+  const drawKey=online?league.key():key;
+  if (drawKey !== screenKey || !app.firstElementChild) {
+    stopArrival?.();
+    stopArrival=null;
     director?.dispose();
     director = null;
     app.innerHTML = markup;
-    screenKey = key;
+    screenKey = drawKey;
     fitCanvas();
+    if(view.inn?.show){
+      const scene=app.querySelector(".ji-scene");
+      stopArrival=playArrival(scene,view.inn.show,()=>{
+        if(scene.isConnected)act("inn-next");
+      });
+    }
   } else {
     template.innerHTML = markup;
     updateNode(app.firstElementChild,template.content.firstElementChild);
@@ -388,9 +514,17 @@ function confirmation(name,arg,arg2) {
     const country = NATIONS.find(n=>n.id===arg);
     if (country) return {title:`投效${country.name}国`,detail:"选定国家后不能更改，迁城时将放弃旧城的矿与客田。"};
   }
+  if(name==="lesson"){
+    const lesson=lessonQuote(state,arg);
+    if(lesson)return {title:lesson.title,detail:lesson.detail};
+  }
+  if(name==="rebirth"){
+    const a=rebirthPreview(state,arg);
+    if(a?.ready)return {title:"确认武将转生",detail:"武将等级回到 1 级，经验归零，当前训练结束。获得 "+a.star+" 将星，保留装备并提升带兵量。"};
+  }
   if (name==="move") {
     const i = REGIONS.findIndex(r=>r.id===arg);
-    if (i>=0) return {title:`迁往${REGIONS[i].name}`,detail:`需 ${800*(i+1)} 银。迁城将放弃旧城的矿与客田。`};
+    if (i>=0) return {title:`迁往${REGIONS[i].name}`,detail:`需 ${800*(i+1)} 银。迁城将放弃旧城的矿与客田。${arg==="jiangling"?"府城超过 30 级后无法迁回旧城。":""}`};
   }
   if (name==="sell" && state.items[arg]) {
     const item = state.items[arg];
@@ -433,16 +567,382 @@ function goToTask() {
   view.screen = "campaign";
 }
 
+function onMap(){
+  return view.mode==="play"&&view.screen==="command"&&view.cmd?.tab==="march"&&!!view.cmd.field;
+}
+let wingClient;
+function joinWing(i){
+  const c=view.cmd?.field;
+  if(!c||!state?.operation?.teams[i])return;
+  c.members=[...new Set([...c.members,i])];
+  if(c.focus===i){c.focus=c.seat;c.pick=null;}
+  if(c.waiting)changeClock(c);
+  say("第 "+(i+1)+" 路副将已就位");
+  draw();
+}
+function receiveWing(i,cmd,target){
+  if(!onMap()||slots.changed(activeSlot()))return {error:"主帅未在战场"};
+  const out=guestOrder(state,view.cmd.field,i,cmd,target);
+  if(out.save)persist();
+  draw();
+  return out;
+}
+function quitWing(i){
+  const c=view.cmd?.field;
+  if(!c)return;
+  c.members=c.members.filter(n=>n!==i);
+  const a=state?.operation;
+  if(a?.status==="active"&&a.teams[i]){
+    orderTeam(a,i,"auto");
+    // A paused table has no advancing frame to refresh the host controls.
+    // Schedule outside the ongoing party sync to avoid nested renders.
+    queueMicrotask(()=>{
+      if(state?.operation!==a||view.cmd?.field!==c||!onMap())return;
+      if(!slots.changed(activeSlot()))persist();
+      say("第 "+(i+1)+" 路已交由副将托管");draw();
+    });
+  }
+}
+const party=deputy?null:makeParty(joinWing,receiveWing,quitWing);
+function changeSeat(fragment){
+  location.hash=fragment;location.reload();
+}
+function inviteDirect(i){
+  const c=view.cmd.field,a=state.operation;
+  if(!a||a.status!=="active"||c.dialog!=="join"||!a.teams[i]||i===a.seat||c.members.includes(i))return;
+  const paused=c.paused;
+  changeClock(c,true);draw();
+  pairDirect(i,link=>{
+    if(!onMap()||state.operation!==a||view.cmd.field!==c||slots.changed(activeSlot())){link.close();return;}
+    c.dialog="";c.waiting=false;c.regroup=false;
+    if(!party.attach(i,link))say("该路已有副将");
+    else say("联机成功，主帅点击继续行军");
+    persist();draw();
+  },reason=>{
+    if(!onMap()||state.operation!==a||view.cmd.field!==c)return;
+    changeClock(c,paused);if(reason)say(reason);draw();
+  });
+}
+function openWing(){
+  app.innerHTML='<div class="mx-away">正在连接主帅…</div>';
+  wingClient=joinParty(({army,seat,paused,speed,others})=>{
+    state={operation:army};
+    if(!view.cmd){
+      view.mode="play";view.screen="command";view.cmd={tab:"march",field:marchControls(state)};
+      Object.assign(view.cmd.field,{guest:seat,focus:seat});
+    }
+    Object.assign(view.cmd.field,{paused,speed,members:others});
+    draw();
+  },message=>{say(message);draw();},reason=>{
+    view.mode="title";view.cmd=null;
+    app.innerHTML='<div class="mx-away">联军已解散　<button data-act="mx-disconnect">关闭窗口</button></div>';
+    if(directGuest){
+      if(!reason){changeSeat("march");return;}
+      const panel=app.querySelector(".mx-away");
+      panel.firstChild.textContent=reason+"　";
+      panel.querySelector("button").textContent="回营";
+    }
+  });
+}
+function handleMarch(name,arg,arg2){
+  if(directGuest&&name==="mx-disconnect"&&!view.cmd){changeSeat("march");return;}
+  if(deputy&&name==="mx-disconnect"){wingClient.close();return;}
+  if(!onMap())return;
+  if(!deputy&&slots.changed(activeSlot()))return resumeElsewhere();
+  if(!deputy&&name==="mx-enter-link"&&!state.operation){persist();changeSeat("ally");return;}
+  if(!deputy&&name==="mx-connect"){inviteDirect(+arg);return;}
+  const c=view.cmd.field;
+  const out=marchAction(state,c,name,arg,arg2);
+  if(out.exit)party?.end();
+  if(out.invite!=null)out.text=party?.invite(out.invite);
+  if(out.drop!=null)party?.drop(out.drop);
+  if(out.order){c.pick=null;wingClient.order(out.order);}
+  if(out.error||out.text)say(out.error||out.text);
+  if(out.save)persist();
+  if(out.replay!=null){
+    state.result={...state.reports[out.replay].snapshot,replay:true,sourceIndex:out.replay,fromMap:true};
+    beginBattle();
+  }
+  draw();
+  if(name==="mx-zoom"||name==="mx-army"||name==="mx-map"){
+    const box=app.querySelector(".mx-pan");
+    const who=app.querySelector(".mx-column.selected");
+    if(box&&who){
+      box.scrollLeft=Math.max(0,who.offsetLeft-box.clientWidth/2);
+      box.scrollTop=Math.max(0,who.offsetTop-box.clientHeight/2);
+    }
+  }
+  if(c.dialog)app.querySelector(".mx-dialog")?.focus({preventScroll:true});
+}
+function enterLeague(){
+  if(!state||deputy||view.mode!=="play"||state.result||state.pending||view.practice)return;
+  if(state.operation?.status==="active"||state.raid?.status==="active"){
+    say("请先结束当前战役或军团副本");draw();return;
+  }
+  const slot=activeSlot();
+  const current=()=>{
+    if(slots.changed(slot)){resumeElsewhere();return false;}
+    return activeSlot()===slot;
+  };
+  if(!current())return;
+  const resumeTab=view.cmd?.tab||"march";
+  view.screen="command";view.modal=view.returnNode=null;
+  view.cmd=commandState(state,resumeTab);
+  say("");
+  league=openLeague(state,slot,{
+    instance,preview:!!sample,draw,persist,current,
+    replay(snap){state.result={...snap,replay:true,leagueReplay:true};beginBattle();},
+    close(where){
+      league.stop();league=null;
+      view.cmd=commandState(state,where==="array"?"array":resumeTab);
+      if(location.hash==="#league")history.replaceState(null,"",location.pathname+location.search+"#command");
+      state.lastReal=Date.now();persist();draw();
+    }
+  });
+  if(view.commandTrial&&instance===1&&!location.hash.startsWith("#league"))history.replaceState(null,"",location.pathname+location.search+"#league");
+  draw();league.pulse();
+}
+function showPort(startHere=false){
+  if(!portOpen(state)||state.result||state.pending)return;
+  view.modal=view.cmd=view.river=view.returnNode=view.play=null;
+  view.turned=false;
+  if(!portAvailable(state)){
+    view.screen="world";view.worldTab="atlas";
+    open("province","jiangling");
+  }else{
+    view.screen="port";view.port=initialPort(state);
+    if(!startHere&&summitReady(state))view.port.crown=summitState(state);
+  }
+  draw();
+}
+function handlePort(name,arg){
+  if(slots.changed(activeSlot()))return resumeElsewhere();
+  if(name==="port-open")return showPort();
+  if(view.screen!=="port"||!portAvailable(state))return;
+  const c=view.port;
+  c.message="";
+  let out;
+  const stage=c.crown;
+  if(stage?.picker&&!["port-help","port-picker"].includes(name))return;
+  if(name==="port-city"){view.screen="city";view.hideAdvisor=false;}
+  else if(name==="port-crown"&&summitReady(state))c.crown=summitState(state);
+  else if(name==="port-return")view.port=initialPort(state);
+  else if(name==="port-select"&&stage&&DUELS[+arg])c.crown=summitState(state,+arg,stage.guest);
+  else if(name==="port-picker"&&stage)stage.picker=!stage.picker;
+  else if(name==="port-help"&&stage&&(!arg||reinforcements(state,DUELS[stage.i]).includes(arg))){
+    stage.guest=arg;stage.picker=false;stage.message="";
+  }else if(name==="port-final"&&stage&&seals(state).length===DUELS.length)stage.final=true;
+  else if(name==="port-seal"&&stage&&stage.final)out=wearHonor(state,"united");
+  else if(name==="port-challenge"&&stage&&+arg===stage.i)out=challengeBanner(state,stage.i,stage.guest);
+  else if(name==="port-office"){
+    view.screen="city";view.tab="equip";
+    view.modal={name:"drill",fromPort:true};
+  }else if(name==="port-wave"&&DEFENSE[+arg]&&Number(arg)<=defended(state))view.port=initialPort(state,Number(arg));
+  else if(name==="port-lane"&&/^[012]$/.test(arg))c.lane=Number(arg);
+  else if(name==="port-order"&&ORDERS.some(o=>o.id===arg))c.order=arg;
+  else if(name==="port-supply")out=supplyArmy(state);
+  else if(name==="port-works")out=acceptWorks(state);
+  else if(name==="port-fight"&&Number(arg)===c.i)out=holdJiangling(state,c.i,c.lane,c.order);
+  if(out){
+    c.message=out.text||out.error||"";
+    if(stage)stage.message=c.message;
+    if(out.ok){
+      if(state.result)beginBattle();
+      persist();if(view.mode!=="play")return;
+    }
+  }
+  draw();
+  if(c.crown?.picker)app.querySelector(".sm-picker [aria-pressed=true]")?.focus();
+  else if(name==="port-help"||name==="port-picker")app.querySelector("[data-act=port-picker]")?.focus({preventScroll:true});
+  else if(name==="port-crown"||name==="port-return"||name==="port-final")app.querySelector(".board")?.scrollTo(0,0);
+}
+function showRiver() {
+  if(!state||state.pending||state.result||!riverReady(state))return;
+  const mode=state.river?.run?.mode||"story";
+  view.river={mode,point:"",note:"",panel:""};
+  view.cmd=view.modal=view.returnNode=view.play=null;
+  view.screen="river";
+  view.turned=false;
+  if(view.riverTrial && location.hash!=="#river")history.replaceState(null,"",location.pathname+location.search+"#river");
+  draw();
+}
+function handleRiver(name,arg,arg2) {
+  if(slots.changed(activeSlot()))return resumeElsewhere();
+  if(name==="river-open")return showRiver();
+  if(view.screen!=="river")return;
+  const c=view.river;
+  if(c.panel&&!["river-panel","river-retire","river-replay"].includes(name))return;
+  c.note="";
+  let r;
+  if(name==="river-city"){
+    view.screen="city";view.river=null;view.hideAdvisor=false;
+    if(location.hash==="#river")history.replaceState(null,"",location.pathname+location.search);
+  }else if(name==="river-mode"&&Object.hasOwn(RIVER_MODES,arg))c.mode=arg;
+  else if(name==="river-point"&&Object.hasOwn(RIVER_SITES,arg))c.point=arg;
+  else if(name==="river-panel")c.panel=arg;
+  else if(name==="river-sail")r=setSail(state,c.mode);
+  else if(name==="river-rest")r=riverRest(state,arg);
+  else if(name==="river-order")r=riverOrder(state,arg,arg2);
+  else if(name==="river-retire"&&c.panel==="retire"){
+    delete state.river.run;
+    c.panel="";
+    r={ok:true};
+  }else if(name==="river-replay"){
+    const record=state.reports[Number(arg)]?.snapshot;
+    if(!record||record.stage!=="chibi")return;
+    state.result={...record,sourceIndex:Number(arg),replay:true};
+    beginBattle();
+  }
+  if(r?.ok){
+    if(name!=="river-rest")c.point="";
+    if(state.result)beginBattle();
+    persist();
+  }
+  if(r?.error)c.note=r.error;
+  draw();
+  if(c.panel&&view.screen==="river")app.querySelector(".rb-close")?.focus({preventScroll:true});
+}
+
+function changePlan(name,arg){
+  const command=view.screen==="command"&&view.cmd?.tab==="array";
+  const panel=command?view.cmd:view.modal;
+  if(!command&&panel?.name!=="drill")return;
+  const close=()=>{
+    if(command)panel.confirm="";
+    else panel.plans=false;
+    panel.replacing=-1;
+  };
+  const slot=Number(arg);
+  if(name==="plans-open"){
+    if(command)panel.confirm="plans";
+    else panel.plans=true;
+    panel.replacing=-1;
+  }else if(name==="plans-close")close();
+  else if(name==="plans-replace")panel.replacing=slot;
+  else if(name==="plans-cancel")panel.replacing=-1;
+  else if(name==="plans-store"||name==="plans-use"){
+    if(slots.changed(activeSlot()))return resumeElsewhere();
+    const load=name==="plans-use";
+    const out=load?usePlan(state,slot):keepPlan(state,slot,panel.replacing===slot);
+    if(out.ok){
+      panel.replacing=-1;
+      if(load){
+        const first=Object.values(state.formation.slots)[0];
+        if(command)Object.assign(panel,{targeting:false,selected:first,query:"",slot:null,focus:null});
+        else {view.gid=first;view.highlightArm=false;Object.assign(panel,{crewQuery:"",crewFilter:"field",crewPage:0});}
+        close();
+      }
+      persist();
+      if(view.mode!=="play")return;
+    }
+    say(out.error||out.text);
+  }
+  draw();
+  if(name==="plans-open")app.querySelector(".wc-veil [role=dialog]")?.focus({preventScroll:true});
+}
+function prepareLoad(raw) {
+  if(view.modal?.name!=="secretary"||view.archive!=="save"||view.confirm)return;
+  let saved;
+  try{
+    saved=readBackup(raw,view);
+    render(saved,{ ...view,screen:"city",modal:null,gid:saved.mainGeneral });
+  }catch(e){
+    say(saved?"存档读取失败，原进度未变":e.message);draw();return;
+  }
+  view.confirm={name:"backup-apply",arg:saved,title:"载入到"+slotName(view)+"？",
+    detail:"新存档　"+backupSummary(saved)+"。将覆盖本局「"+backupSummary(state)+"」。其他存档保持不变。"};
+  draw();
+}
+
+app.addEventListener("change",async event=>{
+  const input=event.target;
+  if(input?.name!=="savefile"||!input.files?.length)return;
+  const file=input.files[0],inSlot=activeSlot(),panel=view.modal;
+  input.value="";
+  if(file.size>BACKUP_LIMIT){say("存档过大，请选择 5 MB 以内的存档");draw();return;}
+  try{
+    const text=await file.text();
+    if(view.modal===panel&&activeSlot()===inSlot)prepareLoad(text);
+  }catch{if(view.modal===panel){say("无法读取文件，原进度未变");draw();}}
+});
+
 function act(name, arg, arg2, arg3) {
   let res = null;
+  if(league&&view.screen!=="battle"){
+    if(name.startsWith("lg-")||name.startsWith("mx-"))league.act(name.slice(3),arg,arg2);
+    return;
+  }
+  if(name==="league-open")return enterLeague();
+  if(name.startsWith("mx-"))return handleMarch(name,arg,arg2);
+  if(deputy)return;
+  if(!deputy&&party.active()&&["title","war-city","war-inn","war-campaign"].includes(name)){
+    party.end();persist();
+    if(view.mode!=="play")return;
+  }
+  if(onMap()&&state.operation?.status==="active"&&
+    (["war-city","war-inn","title"].includes(name)||(name==="war-tab"&&arg!=="march"))){
+    changeClock(view.cmd.field,true);view.cmd.field.dialog="";persist();
+    if(!onMap())return;
+  }
+  if(name==="rewatch"&&view.screen==="battle"&&view.play?.done&&state?.result&&!view.practice){
+    // Resume the same recording in place. Keep the source and return screen.
+    view.play={i:0,paused:false,speed:view.speed,names:view.names,done:false};
+    draw();
+    return;
+  }
   if (view.practice) {
     if(name==="choose-hero")chooseAgain();
     else if(name==="hero-prev")changeChampion(-1);
     else if(name==="hero-next")changeChampion(1);
-    else if(name==="drill")rehearsal(view.practice.champion);
+    else if(name==="drill")rehearsal(view.practice.champion,view.practice.looks?.includes(view.practice.champion));
+    else if(name==="swap-look" && view.practice.backToInn && view.practice.lookAvailable)
+      rehearsal(view.practice.champion,!view.practice.looks.includes(view.practice.champion));
     else if(name==="title"&&!view.beforeExercise?.album)title();
     else if (!view.play.done) playbackAction(name);
     return;
+  }
+  if(view.inn){
+    if(!name.startsWith("inn-"))return;
+    if(slots.changed(activeSlot()))return resumeElsewhere();
+    const transition=innAction(state,view.inn,name,arg,Date.now(),matchMedia("(prefers-reduced-motion: reduce)").matches);
+    // Browsing and replaying the collection is read-only. Avoid writing a
+    // large endgame army to the save slot on each page turn.
+    if(!["inn-page","inn-wish","inn-rank","inn-highlight","inn-entrance","inn-replay","inn-next","inn-again","inn-skip"].includes(name)){
+      state.lastReal=Date.now();
+      persist();
+    }
+    if(!view.inn)return;
+    if(transition==="fight"){rehearsal(arg);return;}
+    if(transition){
+      if((transition==="formation"||transition==="training") && view.inn.result && state.generals.some(g=>g.id===view.inn.highlight))view.gid=view.inn.highlight;
+      view.inn=null;
+      if(location.hash==="#tavern")history.replaceState(null,"",location.pathname+location.search);
+      if(transition==="training"){
+        view.tab="train";view.screen="city";open("drill");
+        view.modal.crewQuery=GENERAL[view.gid].name;
+        draw();return;
+      }
+      if(transition==="formation"){
+        act("open-form");
+        const list=app.querySelector(".ji-roster"),pick=list?.querySelector('[aria-pressed="true"]');
+        if(pick)list.scrollTop=pick.offsetTop-list.clientHeight/2+pick.offsetHeight/2;
+        return;
+      }
+      if(transition==="campaign"){act("screen","campaign");return;}
+    }
+    draw();
+    if(view.inn?.dialog && !app.querySelector(".ji-sheet")?.contains(document.activeElement))app.querySelector(".ji-sheet")?.focus({preventScroll:true});
+    if(["inn-page","inn-rank"].includes(name))app.querySelector(".ji-catalog-body")?.scrollTo(0,0);
+    return;
+  }
+  if(name==="inn" && !view.album && (view.mode==="play" || sample) && view.screen!=="battle" && !view.modal){
+    if(view.mode==="title"){
+      const south=view.trialSave||revive(JSON.parse(sample));
+      enter(south,preferredFront(south),false,true);
+    }
+    if(view.mode!=="play" || !state || view.modal)return;
+    view.inn=newInn(state,view.preview);
+    say("");persist();draw();return;
   }
   if(name==="try-leader" && view.mode==="play" && !view.album && view.screen!=="battle" && signature(arg) && state.generals.some(g=>g.id===arg)){
     view.album=stepOfficer({arena:true,group:"all",page:0,search:""},arg,0);
@@ -500,6 +1000,43 @@ function act(name, arg, arg2, arg3) {
   if (name === "pick") { view.pick = arg; draw(); return; }
   if (name === "new-lord") { view.creating = true; draw(); return; }
   if (name === "title") { if (view.mode === "play") persist(); title(); return; }
+  if(name==="crown-preview"&&crownSample&&view.mode==="title"){
+    const save=loadSlot(CROWN_KEY)||revive(JSON.parse(crownSample));
+    enter(save,preferredFront(save),false,true,false,false,false,true);
+    if(view.mode==="play"){
+      if(location.hash!=="#crown")history.replaceState(null,"",location.pathname+location.search+"#crown");
+      showPort();
+    }
+    return;
+  }
+  if(name==="port-preview"&&portSample&&view.mode==="title"){
+    const save=loadSlot(PORT_KEY)||revive(JSON.parse(portSample));
+    enter(save,preferredFront(save),false,true,false,false,true);
+    if(view.mode==="play"){
+      if(location.hash!=="#jiangling")history.replaceState(null,"",location.pathname+location.search+"#jiangling");
+      showPort(true);
+    }
+    return;
+  }
+  if(name==="river-preview"&&riverSample&&view.mode==="title"){
+    const save=view.riverSave||revive(JSON.parse(riverSample));
+    enter(save,preferredFront(save),false,true,false,true);
+    if(view.mode==="play")showRiver();
+    return;
+  }
+  if(name==="league-preview"&&sample&&view.mode==="title"){
+    act("muster");enterLeague();return;
+  }
+  if (name === "muster" && sample && view.mode==="title") {
+    const previous=loadSlot(COMMAND_KEY);
+    const demo=previous||commandSample(revive(JSON.parse(sample)));
+    if(!previous&&instance>1){
+      demo.lord=instance===2?"云帆":"飞羽";
+      commandChoice(demo,commandState(demo,"array"),"war-template",String(instance-1));
+    }
+    enter(demo,preferredFront(demo),false,true,true);
+    return;
+  }
   if (name === "trial-city" && sample) {
     const south = view.trialSave || revive(JSON.parse(sample));
     enter(south,preferredFront(south),false,true);
@@ -562,6 +1099,56 @@ function act(name, arg, arg2, arg3) {
       return;
     }
   }
+  if(name.startsWith("port-")&&view.screen!=="battle"&&!state.pending)return handlePort(name,arg);
+  if(name.startsWith("river-")&&view.screen!=="battle"&&!state.pending)return handleRiver(name,arg,arg2);
+  if (name==="command" && view.screen!=="battle" && !state.pending) {
+    if(arg==="raid" && arg2 && !state.raid)state.raidChoice=arg2;
+    view.cmd=commandState(state,arg||"raid",arg2);
+    view.screen="command";
+    view.modal=view.returnNode=null;
+    view.turned=false;
+    draw();return;
+  }
+  if (name==="analyse" && !state.pending){
+    const index=Number(arg||0);
+    if(!state.reports[index]?.snapshot)return;
+    if(view.screen==="battle"){dismissResult(state);view.play=null;}
+    view.modal=view.returnNode=null;
+    view.screen="command";
+    const inProgress=view.cmd?.field;
+    view.cmd=commandState(state,"reports");view.cmd.report=index;
+    if(inProgress&&state.operation)view.cmd.field=inProgress;
+    draw();return;
+  }
+  if(name.startsWith("plans-"))return changePlan(name,arg);
+  if(view.screen==="command" && name.startsWith("war-")){
+    if(slots.changed(activeSlot()))return resumeElsewhere();
+    if(name==="war-campaign"){
+      const node=NODES.find(n=>n.id===arg);
+      if(!node)return;
+      view.screen="campaign";view.faction=node.faction;view.cmd=null;view.modal=null;
+      view.overview=false;view.turned=false;
+      draw();return;
+    }
+    if(name==="war-city"||name==="war-inn"){
+      view.screen="city";view.cmd=null;view.modal=null;
+      if(name==="war-inn")view.inn=newInn(state,view.preview);
+      draw();return;
+    }
+    const c=view.cmd;
+    if(c.confirm&&!["war-confirm","war-leave","war-wake"].includes(name))return;
+    res=commandChoice(state,c,name,arg,arg2);
+    if(res.error||res.text)say(res.error||res.text);
+    if(res.ok&&state.result)beginBattle();
+    if(res.ok&&!["war-tab","war-open-report","war-turn","war-select","war-team","war-peek","war-confirm","war-watch"].includes(name))persist();
+    if(view.mode!=="play")return;
+    draw();
+    if(name==="war-confirm"&&c.confirm)app.querySelector(".wc-veil [role=dialog]")?.focus({preventScroll:true});
+    if(name==="war-open-report")app.querySelector(".wc-scroll-play")?.scrollIntoView({block:"nearest"});
+    if(name==="war-turn")app.querySelector(".wc-rounds .active")?.scrollIntoView({block:"nearest",inline:"nearest"});
+    if(name==="war-peek" && c.forecast)app.querySelector(".wc-sequence")?.scrollIntoView({block:"nearest"});
+    return;
+  }
   if (name === "close") closeSheet();
   else if (name === "tactics" || name === "plan-reset") {
     view.returnNode = view.modal.id;
@@ -597,6 +1184,7 @@ function act(name, arg, arg2, arg3) {
   else if (name === "field-officer") { view.tab = "equip"; view.gid = arg; open("drill"); }
   else if (name === "open-tech") open("tech");
   else if (name === "open-quest") open("quest");
+  else if (name === "open-news") open("news");
   else if (name === "open-form") {
     view.tab = "form";
     view.highlightArm = true;
@@ -646,7 +1234,30 @@ function act(name, arg, arg2, arg3) {
   }
   else if (name === "node") open("node", arg);
   else if (name === "build") open(arg === "drill" ? "drill" : "build", arg);
-  else if (name === "tab") view.tab = arg;
+  else if(name.startsWith("crew-")&&view.modal?.name==="drill"){
+    const v=view.modal;
+    if(name==="crew-filter"){v.crewFilter=arg;v.crewPage=0;}
+    else if(name==="crew-page")v.crewPage=Math.max(0,Number(arg)||0);
+    else if(name==="crew-open")Object.assign(v,{choosing:true,crewPage:0,crewQuery:"",crewFilter:"all"});
+    else if(name==="crew-close")v.choosing=false;
+    else if(name==="crew-clear"){
+      Object.assign(v,{crewQuery:"",crewPage:0,crewFilter:"all"});
+      const field=app.querySelector("[name=crew-search]");
+      if(field)field.value="";
+    }
+    else if(name==="crew-choose"||name==="crew-kit"){
+      view.gid=arg;v.choosing=false;
+      if(name==="crew-kit")view.tab="equip";
+    }
+  }
+  else if(name==="tab"){
+    view.tab=arg;
+    if(view.modal?.name==="drill"){
+      Object.assign(view.modal,{crewPage:0,crewQuery:"",crewFilter:"all"});
+      const field=app.querySelector("[name=crew-search]");
+      if(field)field.value="";
+    }
+  }
   else if (name === "shop-pick") view.shopId = arg;
   else if (name === "gid") view.gid = arg;
   else if (name === "upgrade") res = enqueueBuild(state, arg);
@@ -675,8 +1286,11 @@ function act(name, arg, arg2, arg3) {
     res = resolveLevy(state, Number(arg));
     if (res?.ok) view.modal = null;
   } else if (name === "salary") res = claimSalary(state);
+  else if(name==="train-field")res=trainLine(state);
+  else if(name==="equip-best")res=equipBest(state,arg);
   else if (name === "train") res = train(state, arg, arg2);
   else if (name === "stop-train") res = stopTrain(state, arg);
+  else if (name==="lesson" && view.skipConfirm) res=teachOfficer(state,arg,arg2);
   else if (name === "rush") res = rush(state, arg);
   else if (name === "trainer") res = openTrainer(state, arg, arg2 || "soul");
   else if (name === "cult") res = cultivate(state, arg, arg2, arg3);
@@ -719,7 +1333,13 @@ function act(name, arg, arg2, arg3) {
   else if (name === "weave") res = startWeave(state);
   else if (name === "move") {
     res = relocate(state, arg);
-    if (res.ok) { view.modal = null; view.worldTab = "atlas"; say("迁移成功"); }
+    if (res.ok) {
+      view.modal=null;view.worldTab="atlas";say("迁移成功");
+      if(arg==="jiangling"){
+        view.screen="port";view.port=initialPort(state);
+        view.port.message="已入驻江陵。点击上、中、下路，再选本阵军令。";
+      }
+    }
   }
   else if (name === "world-tab") { view.modal = null; view.worldTab = arg; }
   else if (name === "province" || name === "field") open(name,arg);
@@ -746,6 +1366,18 @@ function act(name, arg, arg2, arg3) {
     if (res.ok) res.text = "已交付 · " + res.got.join("，");
   }
   else if (name === "claim-daily") res = claimDaily(state, arg);
+  else if (name === "daily-go") {
+    view.modal=view.returnNode=null;
+    if(arg==="levy")open(state.pending?"levy":"build","main");
+    else if(arg==="train"||arg==="cultivate"){
+      view.gid=state.mainGeneral;view.tab=arg==="cultivate"?"grow":"train";open("drill");
+    }else if(arg==="campaign"){
+      view.screen="campaign";view.faction=preferredFront(state);
+    }else if(arg==="trade"||arg==="enhance")open(arg==="trade"?"market":"enhance");
+    else if(arg==="farm")view.screen="farm";
+    else if(arg==="mine"||arg==="attack"){view.screen="world";view.worldTab="region";}
+  }
+  else if (name === "wear-honor")res=wearHonor(state,arg);
   else if (name === "claim-faction") {
     res = claimFaction(state, arg);
     if (res.ok) { view.modal = null; res.text = res.got.join("，"); }
@@ -770,34 +1402,49 @@ function act(name, arg, arg2, arg3) {
     dismissResult(state);
     view.play = null;
     view.screen = view.back || "city";
-    if (last?.replay) open("secretary");
+    if(view.screen==="command"){
+      if(!view.cmd)view.cmd=commandState(state);
+      if(last?.leagueReplay){league?.pulse();}
+      else if(last?.fromMap){view.cmd.tab="march";}
+      else if(last?.replay){view.cmd.tab="reports";view.cmd.report=last.sourceIndex||0;}
+    }
+    else if(view.screen==="port"&&view.port){
+      if(last.stage==="summit"&&view.port.crown){
+        if(!last.win||last.first)view.port.crown=following(state,last.win,view.port.crown);
+        else view.port.crown.message="已记录最佳战绩。";
+      }else if(last.win&&last.portStage===defended(state)-1&&defended(state)<DEFENSE.length)view.port=initialPort(state);
+      if(!last.win)view.port.message="可先补兵或整军，再调整布防。";
+    }
+    else if (view.screen==="river" && view.river) view.river.panel=last?.replay?"log":"";
+    else if (last?.replay) open("secretary");
     else if (name === "next-battle" && last?.nodeId) {
       const next = last.win ? NODES.find(n => n.req.includes(last.nodeId) && n.faction === view.faction) : null;
       if (!last.win || next) open("node", next?.id || last.nodeId);
       else open("chapter");
     }
+  } else if (name === "backup-download") {
+    try{exportFile(state);say("请在浏览器下载列表中查看存档");}
+    catch{say("下载未成功，请用下方的文字备份");}
+    draw();return;
+  } else if (name === "backup-choose") {
+    app.querySelector('[name=savefile]')?.click();return;
   } else if (name === "export") {
-    const area = document.querySelector("[name=savejson]");
-    if (area) { area.value = JSON.stringify({ ...state, result:null }); area.focus(); area.select(); }
     say("存档已选中，请复制保存");
     draw();
+    const area = app.querySelector("[name=savejson]");
+    if (area) { area.value=saveText(state);area.focus();area.select(); }
     return;
   } else if (name === "import") {
-    try {
-      const loaded = revive(JSON.parse(readField(app, "savejson")));
-      dismissResult(loaded);
-      render(loaded,{ ...view,screen:"city",modal:null,gid:loaded.mainGeneral });
-      if (!window.confirm("导入会覆盖当前进度。确认载入这份存档？")) return;
-      enter(loaded,view.trial ? preferredFront(loaded) : null,view.earlier);
-      say("存档已导入");
-    } catch {
-      say("这份存档读不了");
-    }
+    prepareLoad(readField(app, "savejson"));return;
+  } else if (name === "backup-apply" && view.skipConfirm && typeof arg==="object") {
+    if(slots.changed(activeSlot()))return resumeElsewhere();
+    enter(arg,view.trial?preferredFront(arg):null,view.earlier,true,view.commandTrial,view.riverTrial,view.portTrial,view.crownTrial);
+    if(view.mode!=="play")return;
+    say("已载入 · "+backupSummary(state));
   } else if (name === "reset") {
     if (!window.confirm("确认清除当前存档并返回标题？")) return;
     const key = activeSlot();
-    session.delete(key);
-    try { localStorage.removeItem(key); } catch { /* memory-only browser */ }
+    if(!slots.clear(key)){resumeElsewhere();return;}
     title();
     return;
   } else if (name === "unequip") res = unequip(state, arg, arg2);
@@ -820,13 +1467,51 @@ app.addEventListener("scroll",event=>{
   }
 }, {capture:true,passive:true});
 
+// Touch uses the device's native two-axis pan. A mouse can drag a magnified
+// map from any point, including a camp, without accidentally ordering it.
+let mapDrag=null;
+app.addEventListener("pointerdown",event=>{
+  const box=event.target.closest(".mx-pan.magnify");
+  if(!box||event.pointerType!=="mouse"||event.button!==0)return;
+  mapDrag={box,id:event.pointerId,x:event.clientX,y:event.clientY,left:box.scrollLeft,top:box.scrollTop,dragging:false};
+});
+window.addEventListener("pointermove",event=>{
+  const d=mapDrag;
+  if(!d||event.pointerId!==d.id)return;
+  if(!event.buttons||!d.box.isConnected){mapDrag=null;return;}
+  const x=event.clientX-d.x,y=event.clientY-d.y;
+  if(!d.dragging&&Math.hypot(x,y)>5){
+    d.dragging=true;d.box.setPointerCapture(d.id);
+  }
+  if(d.dragging){d.box.scrollLeft=d.left-x;d.box.scrollTop=d.top-y;}
+});
+function endMapDrag(event){
+  if(mapDrag?.id===event.pointerId)mapDrag=null;
+}
+window.addEventListener("pointerup",endMapDrag);
+window.addEventListener("pointercancel",endMapDrag);
 app.addEventListener("click", (event) => {
   const button = event.target.closest("[data-act]");
   if (!button || button.disabled || !app.contains(button)) return;
   act(button.dataset.act, button.dataset.arg || "", button.dataset.arg2 || "", button.dataset.arg3 || "");
 });
 
+function searchTavern(field){
+  if(field?.name==="crew-search"&&view.modal?.name==="drill"){
+    Object.assign(view.modal,{crewQuery:field.value.slice(0,16),crewPage:0});
+    refreshPanel();
+    return;
+  }
+  if(field?.name==="war-query"&&view.screen==="command"&&view.cmd){
+    view.cmd.query=field.value.slice(0,12);draw();app.querySelector(".wc-people")?.scrollTo(0,0);return;
+  }
+  if(field?.name!=="inn-search"||!view.inn||!["choice","pool"].includes(view.inn.dialog))return;
+  Object.assign(view.inn,{query:field.value.slice(0,16),page:0});
+  draw();
+  app.querySelector(".ji-catalog-body")?.scrollTo(0,0);
+}
 app.addEventListener("input", (event) => {
+  if(!event.isComposing)searchTavern(event.target);
   if (event.target?.name === "lord") view.lordName = event.target.value;
   if (event.target.name === "officer-search" && view.album && !event.isComposing) {
     Object.assign(view.album, {search:event.target.value, current:null, page:0});
@@ -835,6 +1520,7 @@ app.addEventListener("input", (event) => {
 });
 
 app.addEventListener("compositionend", event=>{
+  searchTavern(event.target);
   if (event.target.name === "officer-search" && view.album) {
     Object.assign(view.album, {search:event.target.value, current:null, page:0});
     draw();
@@ -842,12 +1528,48 @@ app.addEventListener("compositionend", event=>{
 });
 
 function frame() {
-  if (view.mode !== "play" || !state || document.hidden) return;
+  if (deputy||view.mode !== "play" || !state) return;
+  if(league){
+    if(view.screen!=="battle")league.pulse(document.hidden);
+    return;
+  }
+  if(document.hidden&&!party.active())return;
+  if(onMap()&&state.operation){
+    const c=view.cmd.field,a=state.operation;
+    const before=a.changes,at=a.time;
+    if(stepMarch(state,c,performance.now())){
+      if(before!==a.changes||Math.floor(at/8)!==Math.floor(a.time/8)||c.waiting)persist();
+      if(onMap())draw();
+    }else if(party.active())party.sync(state,c,true);
+  }
+  if (view.inn){
+    const t=state.tavern;
+    if(tavernDayChanged(t)){
+      openTavern(state);
+      if(!view.inn.show&&view.inn.dialog!=="result")view.inn.dialog="";
+      view.inn.notice="新的一日 · 免费招募和日课已刷新";
+      persist();draw();
+    }
+    return;
+  }
+  // Passive recovery and the 05:00 price reset need not produce a notification.
+  // Keep the displayed cost and disabled state in sync without redrawing every tick.
+  const inCamp=onMap()&&!state.operation;
+  const priorOrders=state.res.orders,priorPrice=inCamp?marchPrice(state):0;
   const { notes } = tick(state, Date.now());
   if (state.abs === seenAbs) return;
   seenAbs = state.abs;
   if (notes.length || seenAbs - checkpoint >= 12) persist();
   if (view.mode !== "play" || view.screen === "battle" || view.album) return;
+  if(view.screen==="port"){
+    if(notes.length||state.res.orders!==priorOrders||state.abs%60===0)draw();
+    return;
+  }
+  if(view.screen==="river")return;
+  if(view.screen==="command"){
+    if(notes.length||state.res.orders!==priorOrders||(inCamp&&marchPrice(state)!==priorPrice))draw();
+    return;
+  }
   if (notes.length || (view.screen === "world" && !view.modal && view.worldTab !== "chat" && seenAbs%10===0)) draw();
   else {
     patch(app,state);
@@ -859,11 +1581,35 @@ function flush() {
   if (view.mode === "play" && state) persist();
 }
 
+window.addEventListener("keydown",event=>{
+  if(view.screen!=="battle"||!view.play||view.play.done||event.isComposing||event.defaultPrevented||
+     event.altKey||event.ctrlKey||event.metaKey||event.target.closest?.("input,textarea,select,[contenteditable=true]"))return;
+  const action=event.key==="ArrowRight"&&view.play.paused?"step":
+    event.key===" "&&!event.target.closest?.("button,a")?"pause":"";
+  if(!action)return;
+  event.preventDefault();
+  if(!event.repeat)playbackAction(action);
+});
 app.addEventListener("keydown", (event)=>{
+  if(league&&view.screen!=="battle"){
+    if(event.key==="Enter"&&!event.isComposing&&event.target.matches("input")){
+      const action={"lg-name":"register","lg-guild":"found","lg-signal":"signal","lg-dispatch":"notice"}[event.target.name];
+      if(action)league.act(action);
+    }
+    return;
+  }
   if (event.key !== "Escape" || event.isComposing) return;
-  if (view.album) act("book-exit");
+  if (onMap()&&view.cmd.field.dialog)act("mx-close");
+  else if (onMap()&&state.operation?.status==="active"&&!inCouncil(state.operation))act("mx-clock");
+  else if (view.inn) act("inn-back");
+  else if (view.screen==="port"&&view.port?.crown?.picker)act("port-picker","");
+  else if (view.screen==="river"&&view.river?.panel)act("river-panel","");
+  else if (view.album) act("book-exit");
   else if (view.practice && view.play?.done) act("choose-hero");
   else if (view.confirm) act("confirm-no");
+  else if (view.modal?.plans||view.cmd?.confirm==="plans")act("plans-close");
+  else if (view.modal?.choosing)act("crew-close");
+  else if (view.screen==="command" && view.cmd?.confirm)act("war-confirm","");
   else if (view.modal) act("close");
   else if (view.play && !view.play.done) act("pause");
 });
@@ -872,8 +1618,26 @@ document.getElementById("turn")?.addEventListener("click",()=>{
   view.turned = !view.turned;
   fitCanvas();
 });
+// Opening another preview link in the same tab changes only its fragment.
+// Stay inside the loaded game and save this slot before switching chapters.
+const previewGates=new Map([["#river","river-preview"],["#jiangling","port-preview"],
+  ["#crown","crown-preview"],["#league","league-preview"]]);
+if(sample&&!deputy&&instance===1)window.addEventListener("hashchange",event=>{
+  if(location.href!==event.newURL)return;
+  const action=previewGates.get(location.hash);
+  if(!action&&(location.hash||!previewGates.has(new URL(event.oldURL).hash)))return;
+  flush();
+  view.album=null;
+  title();
+  if(action)act(action);
+});
 const showcaseId=location.hash.startsWith("#skill/") ? location.hash.slice(7) : "";
-if(sample && location.hash==="#battle")rehearsal();
+if(deputy)openWing();
+else if(sample&&previewGates.has(location.hash))act(previewGates.get(location.hash));
+else if(sample&&/^#league[123]$/.test(location.hash)){act("muster");enterLeague();}
+else if(sample && ["#command","#raid","#march"].includes(location.hash))act("muster");
+else if(sample && location.hash==="#tavern")act("inn");
+else if(sample && location.hash==="#battle")rehearsal();
 else if(location.hash==="#heroes")openAlbum(true);
 else if(signature(showcaseId)){
   view.album=stepOfficer({arena:true,group:"all",page:0,search:""},showcaseId,0);
@@ -883,15 +1647,31 @@ const warmStart = ()=>{ if (view.mode==="title") prepareTitle(resolveArt); };
 if (window.requestIdleCallback) window.requestIdleCallback(warmStart,{timeout:1200});
 else setTimeout(warmStart,100);
 window.addEventListener("resize",fitCanvas);
-window.addEventListener("pagehide",flush);
+window.addEventListener("pagehide",()=>{party?.end();flush();});
 window.addEventListener("storage",event=>{
-  if (view.practice) return;
+  if (deputy||view.practice) return;
   if (view.mode==="play") {
     if ((!event.key || event.key===activeSlot()) && slots.changed(activeSlot())) resumeElsewhere();
     return;
   }
-  if (!view.album && !view.creating && (!event.key || [KEY,TRIAL_KEY,EARLIER_KEY].includes(event.key))) title();
+  if (!view.album && !view.creating && (!event.key || [KEY,TRIAL_KEY,EARLIER_KEY,RIVER_KEY,PORT_KEY,CROWN_KEY].includes(event.key))) title();
 });
-document.addEventListener("visibilitychange", () => document.hidden ? flush() : frame());
+document.addEventListener("visibilitychange", () => {
+  if(!deputy&&onMap()&&!party.active())view.cmd.field.last=0;
+  if(document.hidden)flush();
+  else{
+    if(state&&view.mode==="play"&&!deputy&&!league&&!party.active()&&!view.inn){
+      if(slots.changed(activeSlot()))return resumeElsewhere();
+      const summary=recoverCamp(state,state.lastReal,Date.now(),state.bank);
+      if(summary){
+        persist();
+        if(view.mode==="play"&&!view.album&&!view.modal&&["city","campaign","world","farm"].includes(view.screen)){
+          say(summary.text,"open-news");draw();
+        }
+      }
+    }
+    frame();
+  }
+});
 if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitCanvas).observe(app);
 setInterval(frame,250);

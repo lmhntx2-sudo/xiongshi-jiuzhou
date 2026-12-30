@@ -25,6 +25,10 @@ const modelIds={
 const base={shield:"shield",archer:"archer",spear:"sunce",scheme:"jia",infantry:"blade",
   cavalry:"mounted",medic:"doctor",support:"envoy"};
 export function costume(card,unit) {
+  if(card?.skin){
+    const row=card.skin.row;
+    return ["ceremony",row,[178,181,180,145,148,161][row],row<3?"ride":row===5?"heavy":"invoke"];
+  }
   if(!card || card.model==="dian")return null;
   const id=card.model || (unit.skill==="zhanggu"?"drummer":modelIds[card.id]) || base[unit.klass];
   return models[id]||null;
@@ -34,6 +38,7 @@ export function leaderFrame(style,p,follow,hold,shock) {
   if(hold && p>.55)return style==="bow"?3:2;
   if(follow && p<.17)return 2;
   switch(style){
+    case "invoke": return p<.09?0:p<.32?1:p<.64?2:p<.89?3:0;
     case "cast": return p<.085?0:p<.203?1:p<.349?2:p<.65?3:p<.80?1:0;
     case "dance":return p<.129?1:p<.3?2:p<.53?3:p<.7?2:p<.85?1:0;
     case "drum":return p<.11?1:p<.22?2:p<.32?3:p<.44?2:p<.61?3:p<.75?1:0;

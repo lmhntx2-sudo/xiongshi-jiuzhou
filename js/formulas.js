@@ -190,7 +190,8 @@ export function prestigeSlots(prestige) {
 }
 
 export function deployCap(formationLevel, prestige) {
-  return Math.min(7, Math.max(formationSlots(formationLevel), prestigeSlots(prestige)));
+  // Prestige expands the marching roster, never the nine-square battlefield.
+  return Math.min(formationSlots(formationLevel), Math.max(3, prestigeSlots(prestige)));
 }
 
 export function vassalCap(prestige) {

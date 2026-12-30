@@ -1,0 +1,109 @@
+/* Home garrison. Reuse the existing bronze frame and control artwork. */
+.mu-tools,.mu-filters,.mu-pager,.mu-back,.mu-quick,.mu-reco,.mu-reco span,.mu-plans>.mu-top,.mu-current,.mu-books article>div,.mu-books footer{
+  display:flex;gap:9px;align-items:center
+}
+.mu-drill-actions,.mu-tools,.mu-back,.mu-quick,.mu-reco,.mu-reco span{flex-wrap:wrap}
+.mu-tools,.mu-quick,.mu-reco,.mu-back{margin:8px 0}
+.mu-tools input{
+  color:#ffeab9;outline:none;border:1px solid #957649;background:#071b1edb;padding:8px 12px;
+  height:39px;min-width:100px;flex:1;font-family:inherit;font-size:16px
+}
+.mu-tools input:focus-visible{border-color:#ffe0a2;box-shadow:inset 0 0 0 2px #cba35e47}
+.mu-tools input::placeholder{color:#b2bcb3}
+.mu-filters{gap:2px}
+.mu-filters button{
+  border:1px solid #917243;background:#0f282b;color:#efe0c1;font:inherit;padding:8px 17px;cursor:pointer;
+  white-space:nowrap;min-height:39px
+}
+.mu-filters button[aria-pressed=true],.mu-filters button:hover{background:#7e3420;color:#fff1c8;border-color:#ddac5d}
+.mu-pager span{font-variant-numeric:tabular-nums;min-width:42px;text-align:center}
+.board .mu-pager .btn{font-size:21px;padding:0;min-width:39px}
+.mu-quick,.mu-reco,.mu-current{
+  border-block:1px solid #c490456b;background:linear-gradient(90deg,#32635c7d,#11312ee8 72%,#1c342b54);
+  color:#efe1bd;padding:8px 14px;gap:13px;justify-content:space-between
+}
+.mu-quick strong,.mu-reco b,.mu-back strong{font:700 20px var(--script);color:#ffda90}
+.mu-quick span{flex:1}
+.mu-reco span{flex:1;gap:6px 12px}
+.mu-reco strong{color:#9ee4c3;font-size:15px;white-space:nowrap;font-weight:500}
+.mu-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.board .sheet .mu-picker .card{display:flex;align-items:center;gap:15px;text-align:left;margin:0;min-width:0;padding:9px}
+.board .sheet .mu-picker [aria-pressed=true]{border-color:#efc378;background:#4b351e}
+.mu-picker small,.mu-choice small,.mu-kit .slotgrid small{display:block;font-size:14px;line-height:1.55;color:#d5cfb7}
+.mu-picker b,.mu-kit .portrait+p b{font:700 20px var(--script);color:#ffe3a8}
+.mu-picker .portrait{width:74px;height:84px;flex:none}
+.mu-empty{margin:1em 0 1em;grid-column:1/-1}
+.board .sheet .mu-kit .portrait{width:100%;height:165px;object-fit:cover;object-position:50% 20%}
+.board .sheet .mu-kit .slotgrid .card{font-size:16px;letter-spacing:0;text-align:left;justify-content:flex-start;min-height:88px;min-width:0;overflow-wrap:anywhere}
+.board .sheet .mu-kit .slotgrid .gear-art{width:47px;height:51px;object-fit:contain;flex:none}
+.mu-kit .slotgrid small{font-size:13px;line-height:1.35}
+.board .mu-kit .slotgrid b{font-size:16px}
+.mu-bag{max-height:277px;min-height:55px;display:grid;align-content:start;gap:5px;overflow:auto;scrollbar-width:thin;padding-right:3px}
+.mu-choice{display:flex;align-items:center;gap:8px;text-align:left;padding:7px;border:1px solid #a989534d;
+  font-size:16px;color:#efe0ba;background:#0b1f20ba;cursor:pointer;font-family:inherit}
+.mu-choice.better{background:#1f53497a;border-color:#69a18a}
+.mu-choice:hover,.mu-choice:focus-visible{border-color:#ffe1a6;background:#4c3c23}
+.mu-choice em{margin-left:auto;font:700 17px Georgia,serif;white-space:nowrap}
+.mu-choice em.bad{font-size:14px;color:#ffad96}
+.mu-choice em.good{color:#9aebc1}
+.board .mu-choice .gear-art{width:41px;height:43px;object-fit:contain}
+.mu-choice b{font-weight:500}
+.mu-tip{font-size:14px}
+.board.wc .wc-veil>.mu-popup{display:block;padding:19px 25px;width:min(94vw,840px);max-width:840px;max-height:94dvh;overflow-y:auto}
+.board.wc .wc-veil .mu-popup>.mu-plans{display:block}
+.board .mu-plans>.mu-top{ background:none;height:auto;border:0;justify-content:space-between;padding:0;margin-bottom:12px;min-height:44px}
+.board .mu-plans>.mu-top h3{margin:0;padding:0;line-height:1.35;font:700 27px var(--script);color:#ffe1a5}
+.board .mu-plans>.mu-top h3:before{display:none}
+.mu-current{justify-content:flex-start;gap:17px}
+.mu-plans .mu-current b{color:#ffe1a3;font-size:18px;margin-right:22px}
+.mu-books{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.mu-books article{
+  display:flex;flex-direction:column;text-align:left;gap:7px;min-height:216px;min-width:0;padding:13px;
+  border:1px solid #b48d4da1;box-shadow:inset 0 0 0 3px #221507,inset 0 0 0 4px #a0804b5c;
+  background:radial-gradient(ellipse at 10% 5%,#79442784,transparent 74%),#0c1d1edb
+}
+.mu-books article.vacant{background:linear-gradient(130deg,#222d29,#101c1e);box-shadow:none;border:1px dashed #99703f}
+.mu-books article>div{justify-content:space-between;height:40px}
+.mu-books article b{color:#ffdc9c;font:700 23px var(--script);letter-spacing:.16em}
+.mu-books article strong{font-size:17px;color:#fae5b8}
+.board .mu-books p,.board.wc .mu-books p{font-size:15px;display:block;margin:0;color:#f6e8ca;line-height:1.55}
+.mu-plans small{font-size:14px;color:#d9c7a5}
+.mu-books footer{margin-top:auto}
+.board .mu-books footer .btn{flex:auto;min-width:0;padding:5px;letter-spacing:0;white-space:nowrap}
+.mu-grid{display:grid;grid-template-columns:repeat(3,11px);grid-auto-rows:11px;gap:2px;flex:none}
+.mu-grid i{background:#101c1c;border:1px solid #89725055}
+.mu-grid .filled{background:#ffe0a4;box-shadow:inset 0 0 0 1px #8e4f23,0 0 6px #f4a74982}
+.mu-grid .legal{border-color:#ae9967;background:#36615f}
+.board.wc .mu-plans button.btn:not(.ghost){color:#fff3d3;background:linear-gradient(#b6492c,#711e12);border-color:#dfb278}
+.board .mu-plans>p{font-size:15px;margin:11px 0}
+@media(max-width:690px){
+  .board.wc .wc-veil>.mu-popup{padding:14px;width:94vw}
+  .board .mu-books{grid-template-columns:1fr}
+  .board .mu-books article{min-height:0;padding:10px 13px;gap:4px}
+  .mu-current{gap:11px}
+  .mu-current>div>span{display:block}
+  .mu-books article>div{height:33px}
+  .mu-books footer{margin-top:4px}
+}
+#app[data-layout=pocket] .mu-tools{gap:6px}
+#app[data-layout=pocket] .mu-filters{width:100%}
+#app[data-layout=pocket] .mu-filters button{flex:1;padding:6px;font-size:14px}
+#app[data-layout=pocket] .mu-tools input{width:119px;flex:1}
+#app[data-layout=pocket] .mu-pager{gap:4px;font-size:14px}
+#app[data-layout=pocket] .mu-reco,#app[data-layout=pocket] .mu-quick{gap:6px;padding:8px;font-size:14px}
+#app[data-layout=pocket] .mu-quick strong,#app[data-layout=pocket] .mu-reco b{font-size:16px}
+#app[data-layout=pocket] .mu-reco span{gap:3px 8px}
+#app[data-layout=pocket] .mu-reco strong{font-size:13px}
+#app[data-layout=pocket] .mu-picker{grid-template-columns:1fr}
+#app[data-layout=pocket] .mu-kit>div:first-child{gap:9px;flex-wrap:wrap}
+#app[data-layout=pocket] .mu-kit>div:first-child .portrait{width:54px;height:66px}
+#app[data-layout=pocket] .mu-kit>div:first-child p{font-size:13px;flex:1}
+#app[data-layout=pocket] .mu-kit>div:first-child p b{font-size:17px}
+#app[data-layout=pocket] .mu-kit .slotgrid .card{min-width:0;min-height:74px;gap:4px}
+#app[data-layout=pocket] .mu-kit .slotgrid small{font-size:12px}
+#app[data-layout=pocket] .mu-kit .slotgrid .gear-art{width:33px;height:38px}
+#app[data-layout=pocket] .mu-kit .slotgrid b{font-size:14px}
+#app[data-layout=pocket] .mu-drill-actions .btn{padding-inline:6px;font-size:14px}
+#app[data-layout=pocket] .mu-bag{max-height:239px}
+#app[data-layout=pocket] .mu-books{grid-template-columns:1fr}
+#app[data-layout=pocket] .mu-books article{min-height:0}
