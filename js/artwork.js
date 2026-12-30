@@ -1,6 +1,6 @@
-import { GENERAL, NODE, STARTERS, portraitSrc } from "./data.js?v=47f978d959d2";
-import { stackKind } from "./sceneart.js?v=47f978d959d2";
-import { browseOfficers } from "./officers.js?v=47f978d959d2";
+import { GENERAL, NODE, STARTERS, portraitSrc } from "./data.js?v=97f666ac0abd";
+import { stackKind } from "./sceneart.js?v=97f666ac0abd";
+import { browseOfficers } from "./officers.js?v=97f666ac0abd";
 
 // Keep a failed image from being requested on every clock tick. A changed
 // selection or a newly mounted screen gets another chance to load the art.

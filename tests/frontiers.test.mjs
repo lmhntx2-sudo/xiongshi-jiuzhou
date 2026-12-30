@@ -7,8 +7,19 @@ import { grainPrice, refillFood } from '../js/formulas.js';
 import { applyPlayback, render, renderModal } from '../js/ui.js';
 import { afterHit, beatsFor, startBattle } from '../js/motion.js';
 import { play, prepareFront, prepareSouth } from './fixtures/campaign.mjs';
+import { readSector } from '../js/fieldcraft.js';
 
 const routes = ['hanzhong','huainan'];
+// Read the visible scout hint. Keep the same three recruits and use only
+// the existing legal seats of the initial formation, never a stat override.
+function redeploy(s,node) {
+  const field=readSector(node.id,game.squad(s).units);
+  const draft=field?.type==="breach"?{1:"zhangjiao",2:"zhaolin",5:"zhangliang"}
+    :field?.type==="flanks"?{1:"zhangjiao",3:"zhangliang",5:"zhaolin"}
+    :{1:"zhangjiao",2:"zhaolin",3:"zhangliang"};
+  assert.ok(game.adoptPositions(s,draft).ok);
+  if(field)assert.ok(readSector(node.id,game.squad(s).units).struck,node.id);
+}
 const restore = s=>game.revive(JSON.parse(JSON.stringify(s)));
 function preview(nation, reverse) {
   const s = prepareSouth(nation,15,reverse);
@@ -51,6 +62,7 @@ test("A level 16 party can pay for real losses all the way to both capitals", ()
     for (const node of CHAPTERS[name]) {
       for (let attempts=0; !s.cleared[node.id]; ++attempts) {
         assert.ok(attempts<6,node.id);
+        redeploy(s,node);
         play(s).act("campaignFight",node.id);
         game.dismissResult(s);
         const v=game.volunteers(s);
@@ -230,6 +242,7 @@ for (const nation of ['wei','shu','wu']) for (const reverse of [false,true]) {
       for (const [i,node] of CHAPTERS[key].entries()) {
         for (let attempt=1;attempt<=6;attempt++) {
           const wins = s.stats.wins;
+          redeploy(s,node);
           play(s).act('campaignFight',node.id);
           if (s.result.win) break;
           assert.equal(s.stats.wins,wins);

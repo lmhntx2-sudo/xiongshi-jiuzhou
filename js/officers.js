@@ -1,5 +1,5 @@
-import { GENERALS, FACTIONS, NODES, NATIONS, NODE } from "./data.js?v=47f978d959d2";
-import { signature } from "./signatures.js?v=47f978d959d2";
+import { GENERALS, FACTIONS, NODES, NATIONS, NODE } from "./data.js?v=97f666ac0abd";
+import { signature } from "./signatures.js?v=97f666ac0abd";
 
 const all = GENERALS.filter(g => !g.detachment);
 const choice = "赵云 吕布 关羽 张飞 诸葛亮 周瑜 司马懿 华佗 典韦 曹操 刘备 孙权".split(" ");

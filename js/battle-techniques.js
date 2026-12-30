@@ -1,8 +1,8 @@
 // Per-turn choreography. Use the recorded source, targets and clock exclusively.
 // Both armies use the same right-facing coordinates in this module. The mirror
 // around the caster's feet keeps a long cut or a missile on its actual target.
-import { glow, streak, crescent, sparks, fire, thunder, usable } from "./battle-paint.js?v=47f978d959d2";
-import { emblem } from "./battle-ink.js?v=47f978d959d2";
+import { glow, streak, crescent, sparks, fire, thunder, usable } from "./battle-paint.js?v=97f666ac0abd";
+import { emblem } from "./battle-ink.js?v=97f666ac0abd";
 
 const {PI,cos,sin,abs,hypot,atan2}=Math, tau=2*PI;
 const unit=n=>Math.max(0,Math.min(1,n));

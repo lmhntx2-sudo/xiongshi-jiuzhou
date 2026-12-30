@@ -9,8 +9,10 @@ import { companyCels, soldierPose, warriorPose } from '../js/battle-paint.js';
 test('演武 opens with two independent blows, then spends charge once',()=>{
   const scene=drill(),copy=structuredClone(scene);
   const r=scene.result, beats=beatsFor(r.events);
-  assert.equal(r.rounds,3);
-  assert.equal(beats.length,16);
+  // The strategist can now cast again without waiting for morale.
+  assert.equal(r.rounds,2);
+  assert.equal(beats.length,11);
+  assert.equal(beats.filter(b=>b[0].actorId==="jiaxu" && b[0].kind==="scheme").length,2);
   assert.deepEqual(beats.flat(),r.events);
   const [a,b]=beats;
   assert.equal(a[0].turn,b[0].turn);

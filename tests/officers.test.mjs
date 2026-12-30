@@ -154,7 +154,13 @@ test("Scouting uses real battle lanes and only the confirmed layout changes the 
   checkAim();
   for(let pos=1;pos<=9;pos++){
     const draft={...s,formation:{...s.formation,slots:modal.slots}};
-    assert.ok(place(draft,first,pos).ok);
+    const move=place(draft,first,pos);
+    if(![1,2,3,5,8].includes(pos)) {
+      assert.equal(move.ok,false);
+      assert.deepEqual(draft.formation.slots,modal.slots);
+      continue;
+    }
+    assert.ok(move.ok);
     modal.slots=draft.formation.slots;
     checkAim();
   }

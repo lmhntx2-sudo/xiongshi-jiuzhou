@@ -406,8 +406,12 @@ test("a fight still going after 20 rounds is a draw", () => {
   assert.equal(sim.rounds, 20);
   assert.equal(sim.winner, "draw");
   assert.ok(sim.A[0].hp > 0 && sim.B[0].hp > 0);
-  assert.equal(sim.A[0].morale % 34, 0);
-  assert.ok(sim.A[0].morale >= 34);
+  // This infantry has no morale-consuming tactic and never gains hidden defence.
+  assert.equal(sim.A[0].morale, 0);
+  assert.equal(sim.B[0].morale, 0);
+  const ready=simulate([{...unit("甲",2),skill:"qinzei"}],[{...unit("乙",2),skill:"qinzei"}],1,1);
+  assert.equal(ready.A[0].morale,68);
+  assert.equal(ready.B[0].morale,68);
 });
 
 test("crit is 1.6 on normal attacks and 1.3 on tactics", () => {

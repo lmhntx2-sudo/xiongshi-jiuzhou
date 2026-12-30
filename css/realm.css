@@ -972,3 +972,43 @@
 .battlefield .battle-light {position:absolute;inset:0;pointer-events:none;opacity:0;
  background:radial-gradient(ellipse at 50% 52%,#1916267a,#0b0d1ad4 73%,#100713)}
 .battlefield .iso-fit {transform-origin:50% 50%}
+/* Campaign journal */
+.dispatch-goal,.dispatch-line,.dispatch-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.dispatch-goal{background:linear-gradient(100deg,#071d20ff,#0b2324ce 77%,#33230d80),url("../assets/art/realm/pass.webp") center/cover;border:1px solid #b49357b0;padding:14px}
+.dispatch-goal div,.dispatch-line div{flex:1;min-width:0}
+.board .sheet .dispatch-goal h3,.board .sheet .dispatch-head h3{margin:2px 0}
+.dispatch small,.dispatch-marks small,.honor-name{display:block;color:#e8c68d;font-size:14px}
+.board .lord-card .honor-name{font:700 14px/1.15 var(--script);letter-spacing:2px;white-space:nowrap}
+.dispatch-goal .btn,.dispatch-line .btn{flex:none}
+.dispatch-head{margin:14px 0 7px;flex-wrap:wrap}
+.dispatch-line{padding:7px 11px;border-bottom:1px solid #cdaa6c45;line-height:1.45;background:#06161a50}
+.dispatch-line b{font-size:16px;font-weight:600}
+.dispatch-goal span,.dispatch-head span{font-size:15px}
+.dispatch summary{font-size:14px;color:#c9d7c9;cursor:pointer;padding-top:4px}
+.dispatch-marks{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.dispatch-marks .dispatch-line{background:#0d1a1b8c;gap:10px;border:1px solid #ad844442}
+.dispatch-marks em{border:1px solid #859487;font:600 17px var(--script);height:37px;width:37px;display:grid;place-items:center;color:#bfcec0;transform:rotate(-5deg)}
+.dispatch-marks small{color:#c2cfcf;font-size:13px}
+.dispatch-marks .lit{background:linear-gradient(110deg,#5c3119a8,#202d24 60%);border-color:#ae794b}
+.dispatch-marks .lit em{background:#8b2914;color:#ffdc9a;border:1px double #df9759;outline:1px solid #e49656;outline-offset:2px;font-size:23px}
+.dispatch-marks .lit b{color:#f4d28c}
+#app[data-layout=pocket] .dispatch-marks{grid-template-columns:1fr}
+#app[data-layout=pocket] .dispatch-head{gap:5px}
+#app[data-layout=pocket] .dispatch-head span{font-size:13px}
+#app[data-layout=pocket] .dispatch-marks .dispatch-line{padding:10px 7px}
+#app[data-layout=pocket] .dispatch-line .btn{min-width:55px;padding-inline:9px}
+#app[data-layout=pocket] .dispatch-head small{font-size:12px}
+#app[data-layout=pocket] .dispatch-goal{padding:10px;gap:6px}
+#app[data-layout=pocket] .dispatch-goal span{font-size:13px}
+
+/* Playback uses the same five fixed slots on small screens. */
+:is(.battlefield,.pocket):not(.can-step) [data-act=step],
+:is(.battlefield,.pocket).can-step [data-act=speed]{display:none!important}
+.board .stage .verdict .rowline:has([data-act=rewatch]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:13px}
+.board .stage .verdict .rowline:has([data-act=rewatch]) .btn{margin:0;min-width:0}
+.board .stage .verdict .rowline>[data-act=analyse]:last-child{grid-column:1/-1}
+.battle-orders{font-size:15px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px;border-block:1px solid #c69a5e52;padding:8px 0;line-height:1.3;color:#ffe6b5;background:linear-gradient(90deg,transparent,#15535b8c,transparent)}
+.battle-orders strong{color:#8de0db}
+#app[data-layout=pocket] .pocket-actions:has([data-act=rewatch]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#app[data-layout=pocket] .pocket-actions>[data-act=analyse]:last-child{grid-column:1/-1}
+#app[data-layout=pocket] .battle-orders{font-size:14px}

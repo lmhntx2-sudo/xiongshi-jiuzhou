@@ -1,10 +1,10 @@
-import { FRONTIERS, FRONTIER_UNITS, SPOILS, HZ, HN } from "./frontiers.js?v=47f978d959d2";
-import { stackKind } from "./sceneart.js?v=47f978d959d2";
-import { hashStr } from "./rng.js?v=47f978d959d2";
+import { FRONTIERS, FRONTIER_UNITS, SPOILS, HZ, HN } from "./frontiers.js?v=97f666ac0abd";
+import { stackKind } from "./sceneart.js?v=97f666ac0abd";
+import { hashStr } from "./rng.js?v=97f666ac0abd";
 import {
   LEVY_UNSPECIFIED, TRAINER_CRIT_CHANCE, TRAINER_CRIT_MULT, TRAINER_DOUBLE_RUSH,
   TRAINER_SOUL_BONUS, TRAINER_SOUL_DOUBLE, TRAINER_TOKEN_CHANCE, TRAINER_XP,
-} from "./tuning.js?v=47f978d959d2";
+} from "./tuning.js?v=97f666ac0abd";
 
 export const SLOTS = [
   { id: "weapon", name: "武器", stat: "普通攻击" },
@@ -337,7 +337,7 @@ export const BUILDINGS = [
   bld({ id: "shop", name: "市肆", start: 1, x: 84, y: 50, silver: 130, food: 20, minutes: 8, blurb: "购买装备。府城不超过 10 级时，强化成功率固定为 100%。府城 30 级且市肆或米市达到 21 级后，可委派马商与披风商。" }),
   bld({ id: "vault", name: "帑藏", start: 1, x: 90, y: 42, silver: 150, food: 20, minutes: 8, blurb: "提高银币储存上限。满仓后征收与战利银币不再增加。" }),
   bld({ id: "shangshu", name: "台阁", start: 1, x: 62, y: 44, silver: 140, food: 30, minutes: 8, blurb: "内政科技：农政、货殖、征收术、官箴。等级限制这些科技的上限。" }),
-  bld({ id: "strategy", name: "幕府", unlock: 0, start: 1, x: 30, y: 44, silver: 220, food: 80, minutes: 14, blurb: "军事科技与阵法。1 级密围，5 长蛇，10 锋矢，20 偃月，30 锥形，35 八卦，40 七星，45 雁行。科技不能超过幕府。" }),
+  bld({ id: "strategy", name: "幕府", unlock: 0, start: 1, x: 30, y: 44, silver: 220, food: 80, minutes: 14, blurb: "军事科技与阵法。1 级密围，5 贯行，10 前矛，20 侧翼，30 散行，35 演策，40 回锋，45 却行。科技不能超过幕府。" }),
   bld({ id: "market", name: "米市", unlock: 12, x: 70, y: 58, silver: 200, food: 40, minutes: 12, blurb: "买卖粮食。粮价约每 8 个时辰循环于 0.50 到 1.90 之间。每日交易量在子时刷新，升级米市也会立刻补满交易量。黑市按现价两倍无限购买。" }),
   bld({ id: "barracks", name: "军营", unlock: 15, x: 38, y: 64, silver: 210, food: 90, minutes: 12, blurb: "补充兵力，并按等级×200 募集义兵。义兵冷却 30 分钟，每日 10 次。府城 16 级起，战损不再自动补满。" }),
   bld({ id: "account", name: "计曹", unlock: 25, x: 8, y: 36, silver: 280, food: 60, minutes: 16, blurb: "按等级提高征收所得，每级 +5%。" }),
@@ -368,6 +368,7 @@ export const REGIONS = [
   { id: "beiping", name: "北平", min: 1, max: 30, need: "dongzhuo", nation: "wei", desc: "魏国 30 级区。" },
   { id: "jianning", name: "建宁", min: 1, max: 30, need: "dongzhuo", nation: "shu", desc: "蜀国 30 级区。" },
   { id: "wu", name: "吴", min: 1, max: 30, need: "dongzhuo", nation: "wu", desc: "吴国 30 级区。" },
+  { id: "jiangling", name: "江陵", min: 16, max: 60, need: null, nation: null, desc: "赤壁获胜后可迁入。固守十二阵修复至 60 级，问鼎九州可升至 105 级。超过 30 级后不能迁回旧城。" },
 ];
 export const REGION = Object.fromEntries(REGIONS.map((r) => [r.id, r]));
 
@@ -558,12 +559,20 @@ export const NPC_FARMS = [
 
 export const MINES = [
   { id: "mine1", name: "洛阳小矿", region: "luoyang", perHour: 50, needMain: 16, enemy: "dong_bing", level: 14 },
+  { id: "mine3", name: "建宁富矿", region: "jianning", perHour: 120, needMain: 28, enemy: "dong_bing", level: 22 },
+  { id: "mine4", name: "吴郡富矿", region: "wu", perHour: 120, needMain: 28, enemy: "dong_bing", level: 22 },
+  { id: "mine5", name: "江陵银坑", region: "jiangling", perHour: 210, needMain: 20, enemy: "hn_watch", level: 24 },
+  { id: "mine6", name: "荆南深井", region: "jiangling", perHour: 460, needMain: 40, enemy: "pw_wei_63", level: 44 },
   { id: "mine2", name: "北平富矿", region: "beiping", perHour: 120, needMain: 28, enemy: "dong_bing", level: 22 },
 ];
 
 export const VASSALS = [
   { id: "v1", name: "县令刘艾", region: "pingyuan", power: 3, needPrestige: 2000, enemy: "huangjin_qi", level: 10 },
   { id: "v2", name: "亭侯韩猛", region: "beiping", power: 5, needPrestige: 8000, enemy: "dong_bing", level: 18 },
+  { id: "v4", name: "偏将邓贤", region: "jianning", power: 5, needPrestige: 8000, enemy: "dong_bing", level: 18 },
+  { id: "v5", name: "校尉陈武", region: "wu", power: 5, needPrestige: 8000, enemy: "dong_bing", level: 18 },
+  { id: "v6", name: "别驾蒋琬", region: "jiangling", power: 10, needPrestige: 12000, enemy: "hn_bow", level: 30 },
+  { id: "v7", name: "长沙太守韩玄", region: "jiangling", power: 18, needPrestige: 24000, enemy: "pw_shu_61", level: 49 },
   { id: "v3", name: "都尉张济", region: "luoyang", power: 8, needPrestige: 20000, enemy: "bandit", level: 28 },
 ];
 
@@ -785,7 +794,7 @@ export const DAILY_TYPES = [
   { type: "levy", name: "征收" },
   { type: "trade", name: "粮食买卖" },
   { type: "enhance", name: "升级装备" },
-  { type: "cultivate", name: "洗属性" },
+  { type: "cultivate", name: "培养武将" },
   { type: "farm", name: "农田占领" },
   { type: "mine", name: "银矿" },
   { type: "attack", name: "征服" },
@@ -811,7 +820,7 @@ export function rollDailies(dayIndex, bestStar) {
   return tasks;
 }
 
-export const ACT_ORDER = [7, 4, 1, 8, 5, 2, 9, 6, 3];
+export const ACT_ORDER = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 export function rowOf(pos) {
   if ([1, 4, 7].includes(pos)) return 0;

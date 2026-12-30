@@ -1,4 +1,4 @@
-import { leaderCel } from "./commanders.js?v=47f978d959d2";
+import { leaderCel } from "./commanders.js?v=97f666ac0abd";
 
 // Shared 2D battle renderer. Poses are drawn cels. Each foot has a registered
 // floor line and the paths are clocked by the replay, never by monitor refresh.
@@ -90,7 +90,7 @@ function companyCels(parts,u,art,t) {
   if(solo){leaderCel(parts,u,model,officer,true,t,art);return true;}
   if (!usable(sheet)) return false;
   const horse=type==="cavalry", mage=type==="scheme", spear=type==="spear";
-  const leader=u.id==="pw_wei_60" && usable(art.warrior);
+  const leader=!featured && u.id==="pw_wei_60" && usable(art.warrior);
   const deep=type==="archer" || spear;
   const count=mage?1:horse?featured?3:4:leader||featured?4:6;
   const frac=u.maxHp>0 ? u.hp/u.maxHp : 1;

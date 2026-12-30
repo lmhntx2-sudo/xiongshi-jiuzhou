@@ -1,6 +1,6 @@
 /** Sprite placement for the original art pack. Coordinates are 1x; files are @2x. */
 
-import { ART, SPR } from "./artmeta.js?v=47f978d959d2";
+import { ART, SPR } from "./artmeta.js?v=97f666ac0abd";
 
 const src = (file) => `${ART}/${file}`;
 

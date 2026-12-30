@@ -27,5 +27,11 @@ export function saveSlots(storage) {
       return "memory";
     }
   }
-  return {read,write,changed};
+  function clear(key) {
+    if(changed(key)) return false;
+    try { storage().removeItem(key); } catch { /* blocked storage */ }
+    memory.delete(key); known.set(key,null);
+    return true;
+  }
+  return {read,write,changed,clear};
 }

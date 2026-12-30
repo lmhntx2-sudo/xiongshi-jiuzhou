@@ -9,7 +9,7 @@ import {
   CRIT_NORMAL, CRIT_TACTIC, FORM_LEVEL_BONUS, LEVY_CD_ADD, MERIT_OVER_FLOOR, MERIT_OVER_STEP,
   MERIT_UNDER_CAP, MERIT_UNDER_STEP, MORALE_ATK_PER, MORALE_DEF_PER, MORALE_CAST, MORALE_GAIN,
   REBIRTH_BASE, REBIRTH_STEP, RUSH_CD_ADD, STAR_PER_LEVEL, fatigueMul as tuningFatigue,
-} from "./tuning.js?v=47f978d959d2";
+} from "./tuning.js?v=97f666ac0abd";
 
 export {
   CD_CAP, CD_CLEAR_PER_GOLD, CRIT_NORMAL, CRIT_TACTIC, MORALE_CAST, MORALE_GAIN, STAR_PER_LEVEL,
@@ -190,7 +190,8 @@ export function prestigeSlots(prestige) {
 }
 
 export function deployCap(formationLevel, prestige) {
-  return Math.min(7, Math.max(formationSlots(formationLevel), prestigeSlots(prestige)));
+  // Prestige expands the marching roster, never the nine-square battlefield.
+  return Math.min(formationSlots(formationLevel), Math.max(3, prestigeSlots(prestige)));
 }
 
 export function vassalCap(prestige) {

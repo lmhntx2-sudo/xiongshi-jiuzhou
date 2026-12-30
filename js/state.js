@@ -1,12 +1,19 @@
-import { hashStr, mulberry32, rollInt } from "./rng.js?v=47f978d959d2";
-import { updateOfficers } from "./officer-save.js?v=47f978d959d2";
-import { simulate } from "./battle.js?v=47f978d959d2";
+import { hashStr, mulberry32, rollInt } from "./rng.js?v=97f666ac0abd";
+import { validExpedition } from "./raids.js?v=97f666ac0abd";
+import { validSummit, cityLimit, summonLock, DUELS, summitMark, guestUnit, crownGuard, crownReward, crownGrade, crownLine } from "./crown.js?v=97f666ac0abd";
+import { applyPortOrder, defended, DEFENSE, portFoes, portLock, portNote, portOpen, portSpoils, portStars, portXp, repairPlan, worksSummary, validatePort } from "./jiangling.js?v=97f666ac0abd";
+import { validRiver } from "./river-chart.js?v=97f666ac0abd";
+import { validMarchSave, refreshMarchBests } from "./march-save.js?v=97f666ac0abd";
+import { updateOfficers } from "./officer-save.js?v=97f666ac0abd";
+import { simulate } from "./battle.js?v=97f666ac0abd";
+import { sectorDefense } from "./fieldcraft.js?v=97f666ac0abd";
+import { alignFormation, refreshReserves, fieldLimit, seatsFor, wakeUnit } from "./strategy.js?v=97f666ac0abd";
 import {
   AI_LORDS, CHAPTERS, BUILDING, BUILDINGS, CARAVAN_CITIES, COLOR_DOWN, COLOR_PRESTIGE, FACTION_REWARDS,
   FACTIONS, FORMATION, FORMATIONS, GENERAL, ITEM, ITEMS, LEGION_MATES, LEVY_EVENTS, MALL,
   MAIN_QUESTS, MINES, NATIONS, NODE, NODES, NPC_FARMS, PLOTS, QUALITY, RANKS, REGION, REGIONS,
   SLOTS, TECHS, TRAINER, TRAINERS, VASSALS, featuredItem, nextRank, rankOf, rollDailies,
-} from "./data.js?v=47f978d959d2";
+} from "./data.js?v=97f666ac0abd";
 import {
   CD_CAP, DAILY_QUEST_LEVEL, LONG_TRAIN_GOLD, LOSS_LEVEL, ORDER_LOSS_LEVEL,
   REAL_MS_PER_GAME_MIN, TRAIN_LONG, TRAIN_SHORT, TRAIN_SLOTS,
@@ -14,9 +21,9 @@ import {
   grainPrice, itemPower, levyGoldChance, levyLimit, levySilver, magicRate, marketVolume,
   meritAfterLevelGap, orderCap, prestigeDecay, rebirthNeed, refillFood, rushCost, rushXp,
   seasonOf, silverCap, statCap, cultivateGain, techCost, trainXpPerMin, troopMax, troopStar,
-  upgradeCost, vassalCap, xpNeed, deployCap, farmHour, growStat,
-} from "./formulas.js?v=47f978d959d2";
-import { CAMPAIGN_LOCK_WINDOWS, CD_CLEAR_PER_GOLD, SECRETARY, SOUL_MAX, SOUL_MIN, TROOP_PER_LEVEL, TROOP_POWER } from "./tuning.js?v=47f978d959d2";
+  upgradeCost, vassalCap, xpNeed, farmHour, growStat,
+} from "./formulas.js?v=97f666ac0abd";
+import { CAMPAIGN_LOCK_WINDOWS, CD_CLEAR_PER_GOLD, SECRETARY, SOUL_MAX, SOUL_MIN, TROOP_PER_LEVEL, TROOP_POWER } from "./tuning.js?v=97f666ac0abd";
 
 const SAVE_VERSION = 2;
 
@@ -89,7 +96,8 @@ export function createGame({ name = "测君", generalId = "zhaolin" } = {}) {
     cd: { build: 0, tech: 0, campaign: 0, levy: 0, rush: 0 },
     techs: Object.fromEntries(["bingqi", "kaijia", "chongfeng", "liedui", "gongcheng", "zhencha", "jiazhou", "junqi", "xiwen", "nongzheng", "huozhi", "zhengshou", "guanzhen"].map((id) => [id, 0])),
     forms: { yulin: 1, changshe: 0, fengshi: 0, yanyue: 0, zhuixing: 0, bagua: 0, qixing: 0, yanxing: 0 },
-    formation: { id: "yulin", slots: { 2: generalId }, armed: true },
+    formation: { id: "yulin", slots: { 2: generalId }, reserves: [], armed: true },
+    peakPrestige: 0,
     offers: {},
     trainers: {},
     secretary: 0,
@@ -171,7 +179,7 @@ function usableSave(s) {
       held.add(key);
     }
   }
-  return s.reports.every(r=>record(r) && Array.isArray(r.lines) &&
+  return validExpedition(s) && validMarchSave(s) && validRiver(s) && validatePort(s) && validSummit(s) && s.reports.every(r=>record(r) && Array.isArray(r.lines) &&
     (!r.snapshot || [r.snapshot.events,r.snapshot.left,r.snapshot.right].every(rows=>Array.isArray(rows) && rows.every(record))));
 }
 
@@ -182,6 +190,13 @@ export function revive(data) {
     throw err;
   }
   updateOfficers(data);
+  refreshMarchBests(data);
+  data.peakPrestige = Math.max(Number.isSafeInteger(data.peakPrestige) ? data.peakPrestige : 0, data.res.prestige);
+  if(!Array.isArray(data.formation.reserves)) data.formation.reserves=[];
+  for(const g of data.generals){
+    if(![1,2].includes(g.awake)||!["guard","art"].includes(g.path)){delete g.awake;delete g.path;}
+  }
+  alignFormation(data);
   data.res.soul = data.res.soul || 0;
   data.res.tokens = data.res.tokens || 0;
   data.trainers = data.trainers || {};
@@ -299,6 +314,8 @@ function gainPrestige(state, n) {
   const mul = 1 + (state.techs.guanzhen || 0) * 0.02;
   const got = Math.max(0, Math.floor(n * mul));
   state.res.prestige += got;
+  state.peakPrestige=Math.max(state.peakPrestige||0,state.res.prestige);
+  refreshReserves(state);
   return got;
 }
 
@@ -427,14 +444,16 @@ export function buildingView(state, id) {
   const region = REGION[state.region];
   const locked = main < (def.unlock || 0);
   const capped = id !== "main" && level >= main;
-  const regionCap = id === "main" && level >= region.max;
+  const maxCity=region.id==="jiangling"?cityLimit(state):region.max;
+  const regionCap = id === "main" && level >= maxCity;
   const cost = upgradeCost(def, Math.max(0, level));
   const minutes = addedCooldown("build", cost.minutes, state.daily.builds || 0);
   let block = "";
   if (locked) block = `府城 ${def.unlock} 级解锁`;
   else if (capped) block = "不可超过府城";
-  else if (regionCap) block = region.max === Math.max(...REGIONS.map(r=>r.max))
-    ? "府城已达本篇上限 " + region.max + " 级" : region.name + "上限 " + region.max + " 级，请先迁移";
+  else if (regionCap) block = region.id==="jiangling"
+    ? maxCity>=105?"府城已达本篇上限 105 级":"府城已达当前上限 "+maxCity+" 级，问鼎九州首胜可继续升府"
+    : region.max===30?"赤壁告捷后可迁入江陵，府城上限 60 级":region.name + "上限 " + region.max + " 级，请先迁移";
   else if (bankFull(state, "build")) block = "建筑冷却已满，请等待或花费金币消除";
   else if (state.res.silver < cost.silver) block = "银币不足";
   else if (state.res.food < cost.food) block = "粮食不足";
@@ -629,6 +648,7 @@ export function train(state, gid, mode) {
   const duration = mode === "long" ? TRAIN_LONG : TRAIN_SHORT;
   g.train = { mode: mode === "long" ? "long" : "short", until: state.abs + duration };
   state.stats.trains += 1;
+  bump(state,"train");
   news(state, `${GENERAL[g.id].name} 开始${mode === "long" ? "24 时" : "20 分"}训练`);
   refreshQuest(state);
   return ok();
@@ -736,6 +756,7 @@ export function rush(state, gid) {
   const add = Math.max(0, addedCooldown("rush") - first.cdCut);
   state.cd.rush = cdLeft(state, "rush") + add;
   state.stats.trains += 1;
+  bump(state,"train");
   const xp = first.xp + (extra?.xp || 0);
   const ups = grantXp(state, g, 0);
   news(state, `${GENERAL[g.id].name} 突飞猛进，经验 +${xp}，将魄 +${first.soul + (extra?.soul || 0)}${ups ? `，升至 ${g.level} 级` : ""}`);
@@ -770,6 +791,47 @@ export function cultivate(state, gid, stat, tier) {
   return ok({ gain: real });
 }
 
+// A veteran can teach a much lower-level officer without transferring gear,
+// XP or troops. Leave several levels before the next rebirth: lessons alone
+// cannot drive a cycle of rebirths. The displayed price is checked on commit.
+export function lessonQuote(s,gid){
+  const g=findGeneral(s,gid);
+  if(!g||s.buildings.main<12)return null;
+  const teacher=s.generals.reduce((best,x)=>x!==g&&(!best||x.level>best.level)?x:best,null);
+  if(!teacher)return null;
+  const level=Math.min(teacher.level,s.buildings.main,105);
+  const target=Math.min(level-Math.max(2,Math.ceil(level*.08)),g.reborn?rebirthNeed(g.reborn)-5:105);
+  const gap=target-g.level;
+  if(gap<4)return null;
+  let xp=-Math.floor(g.xp);
+  for(let lv=g.level;lv<target;lv++)xp+=xpNeed(lv);
+  if(xp<=0)return null;
+  const cost={merit:gap*24,silver:gap*80};
+  const token=[teacher.id,g.level,target].join("/");
+  return {target,xp,cost,teacher:teacher.id,token,
+    title:"传习 · "+gName(gid)+"　"+g.level+" → "+target+" 级",
+    detail:gName(teacher.id)+"亲授兵法。需军功 "+cost.merit+"、银 "+cost.silver+"。师将经验与装备不变。"+(g.reborn?"转生武将须自练最后五级。":"")};
+}
+export function teachOfficer(s,gid,token){
+  const lesson=lessonQuote(s,gid);
+  if(!lesson||token!==lesson.token)return fail("等级已变，请重新查看传习");
+  if(!pay(s,lesson.cost))return fail("传习需要军功 "+lesson.cost.merit+"、银 "+lesson.cost.silver);
+  const g=findGeneral(s,gid);
+  grantXp(s,g,lesson.xp);
+  s.stats.trains++;
+  bump(s,"train");
+  const text=gName(lesson.teacher)+"传授兵法，"+gName(gid)+"升至 "+g.level+" 级";
+  news(s,text);
+  refreshQuest(s);
+  return ok({text});
+}
+export function rebirthPreview(state,gid) {
+  const g=findGeneral(state,gid);
+  if(!g)return null;
+  const need=rebirthNeed(g.reborn||0);
+  return {need,ready:g.level>=need,star:Math.max(g.star||0,state.buildings.main-50)};
+}
+
 export function rebirth(state, gid) {
   const g = findGeneral(state, gid);
   if (!g) return fail("没有这位武将");
@@ -791,7 +853,7 @@ export function pickForm(state, id) {
   const strategy = state.buildings.strategy || 0;
   if (strategy < def.unlock) return fail(`幕府 ${def.unlock} 级后开放`);
   if ((state.forms[id] || 0) < 1) return fail("此阵尚未研习");
-  state.formation.id = id;
+  alignFormation(state,id);
   state.formation.armed = false;
   return ok();
 }
@@ -801,18 +863,21 @@ export function place(state, gid, pos) {
   if (!g) return fail("没有这位武将");
   const slots = { ...state.formation.slots };
   if (!Number.isInteger(pos) || pos < 0 || pos > 9) return fail("阵位无效");
+  if (pos && !seatsFor(state.formation.id).includes(pos)) return fail("此处不属当前阵型，请选亮起的阵位");
   const origin = Object.keys(slots).find(k => slots[k] === gid);
+  const outgoing = slots[pos];
   if (origin && Number(origin) === pos) return ok();
   if (origin) {
     if (pos && slots[pos]) slots[origin] = slots[pos];
     else delete slots[origin];
   }
   if (pos) {
-    const cap = deployCap(state.forms[state.formation.id] || 0, state.res.prestige);
+    const cap = fieldLimit(state);
     if (!slots[pos] && Object.keys(slots).length >= cap) return fail(`此阵当前可上阵 ${cap} 人`);
     slots[pos] = gid;
   }
   state.formation.slots = slots;
+  refreshReserves(state,!origin && outgoing ? [outgoing] : []);
   state.formation.armed = false;
   return ok();
 }
@@ -838,7 +903,8 @@ export function arm(state) {
   if (level < 1) return fail("此阵尚未研习");
   const ids = Object.values(state.formation.slots);
   if (!ids.length) return fail("阵中无人");
-  const cap = deployCap(level, state.res.prestige);
+  const cap = fieldLimit(state);
+  if (Object.keys(state.formation.slots).some(p=>!seatsFor(state.formation.id).includes(+p))) return fail("阵位与阵型不符");
   if (ids.length > cap) return fail(`此阵当前只能上阵 ${cap} 人`);
   state.formation.armed = true;
   news(state, `默认阵型设为${FORMATION[state.formation.id].name}`);
@@ -1014,7 +1080,7 @@ function techBundle(state) {
   };
 }
 
-function makePlayerUnit(state, g, pos) {
+export function makePlayerUnit(state, g, pos) {
   const d = GENERAL[g.id];
   const gear = gearOf(state, g);
   const rank = rankOf(state.res.prestige, state.nation);
@@ -1024,7 +1090,7 @@ function makePlayerUnit(state, g, pos) {
   // Reinforcement matters when a detachment marches at less than a fifth
   // strength. Keep in-battle healing capped at the number that set out.
   const strength = Math.min(1, 5 * max / Math.max(1, capacity));
-  return {
+  return wakeUnit({
     uid: g.id,
     id: g.id,
     name: d.name,
@@ -1050,10 +1116,10 @@ function makePlayerUnit(state, g, pos) {
     hp: max,
     maxHp: max,
     morale: 0,
-  };
+  },g);
 }
 
-function makeNpc(who, level, pos, hp, heals) {
+export function makeNpc(who, level, pos, hp, heals) {
   const d = GENERAL[who];
   const max = hp || troopMax({ level });
   const form = blankMods();
@@ -1088,24 +1154,24 @@ function makeNpc(who, level, pos, hp, heals) {
   };
 }
 
-const SEAT_ORDER = [5, 4, 6, 8, 7, 9, 1, 3, 2];
-
 function seatRecruit(state, gid) {
-  const cap = deployCap(state.forms[state.formation.id] || 0, state.res.prestige);
+  const cap = fieldLimit(state);
   const slots = { ...state.formation.slots };
   const taken = new Set(Object.keys(slots).map((key) => Number(key)));
   const name = gName(gid);
   if (Object.keys(slots).length >= cap) {
+    refreshReserves(state);
     news(state, `${name} 归降。默认阵已满，可到演武替换`);
     return;
   }
-  const pos = SEAT_ORDER.find((p) => !taken.has(p));
+  const pos = seatsFor(state.formation.id).find((p) => !taken.has(p));
   if (pos == null) {
     news(state, `${name} 归降`);
     return;
   }
   slots[pos] = gid;
   state.formation.slots = slots;
+  refreshReserves(state);
   state.formation.armed = true;
   news(state, `${name} 归降，已编入默认阵`);
 }
@@ -1124,6 +1190,19 @@ export function recruitGeneral(state, id) {
     if (state.res.silver < price) return fail(`需要 ${price} 银`);
     if (price) state.res.silver -= price;
   }
+  return joinArmy(state, d);
+}
+
+// The local 酒馆 save can invite any named officer, including a defender.
+// This does not change the campaign's silver, nation or prestige checks.
+export function enlistCompanion(state, id) {
+  const d = Object.hasOwn(GENERAL,id) && GENERAL[id];
+  if (!state.tavern || !d || d.detachment || findGeneral(state,id)) return fail("不可邀约");
+  return joinArmy(state, d);
+}
+
+function joinArmy(state,d) {
+  const id = d.id;
   const ng = makeGeneral(id);
   ng.troops = maxTroops(state, ng);
   state.generals.push(ng);
@@ -1165,7 +1244,9 @@ export function questCopy(state) {
   return { title: q.title, line: q.hint || q.title };
 }
 
-function squad(state) {
+export function squad(state) {
+  const team=Object.entries(state.formation.slots);
+  if (team.length>fieldLimit(state)||team.some(([p])=>!seatsFor(state.formation.id).includes(+p))) return {error:"请重新确认阵位与出阵人数"};
   if (!state.formation.armed) return { error: "请先在演武布阵，并设为默认" };
   const units = [];
   for (const [pos, gid] of Object.entries(state.formation.slots)) {
@@ -1188,12 +1269,40 @@ function applyCasualties(state, ended) {
   }
 }
 
-function fightUnits(state, enemies, title, tag) {
+export function battleFace(u) {
+  return { uid:u.uid,id:u.id,name:u.name,art:u.art,pos:u.pos,hp:u.hp,maxHp:u.maxHp,klass:u.klass,
+    morale:u.morale||0,role:u.role,skill:u.skill,discipline:u.discipline,awake:u.awake,path:u.path };
+}
+export function encounterSeed(tag,nonce,left,right) {
+  const armyKey = units => units.map(u => [u.uid,u.level,u.pos,u.hp].join(":")).join(",");
+  return hashStr([tag,nonce,armyKey(left),armyKey(right)].join("|"));
+}
+export function scoutOpening(state,node,slots) {
+  const scout={...state,formation:{...state.formation,armed:true,slots}};
+  const side=squad(scout);
+  if(side.error)return null;
+  const right=sectorDefense(node.id,side.units,defendersFor(node));
+  const seed=encounterSeed("campaign",state.battleNonce+1,side.units,right);
+  return {left:side.units,right,log:simulate(side.units,right,seed,1).log};
+}
+export function rememberReport(state,entry) {
+  state.reports.unshift(entry);
+  if(state.reports.length>12)state.reports.length=12;
+  // A full expedition can run seven times. Ordinary combat keeps five replays.
+  state.reports.forEach((row,index)=>{
+    if(row.snapshot && index>=(row.snapshot.raid?7:5)) delete row.snapshot;
+  });
+}
+function fightUnits(state, enemies, title, tag, sector="") {
   if (state.result) return fail("请先关闭上一场战报");
   const season = seasonOf(state.abs);
-  if (tag !== "campaign" && tag !== "legion" && !season.pvp) return fail("寒冬禁止夺田、夺矿与征服");
+  if (tag !== "campaign" && tag !== "legion" && tag!=="defense" && tag!=="summit" && !season.pvp) return fail("寒冬禁止夺田、夺矿与征服");
   const side = squad(state);
   if (side.error) return fail(side.error);
+  if(tag==="defense")applyPortOrder(sector.order,sector.lane,side.units,enemies);
+  else if(tag==="summit"){
+    if(sector.guest)side.units.push(sector.guest);
+  }else if(sector)sectorDefense(sector,side.units,enemies);
   const spent = tag === "legion"
     ? { free: true, keep: true }
     : tag === "campaign" && state.freeCampaign > 0
@@ -1202,8 +1311,7 @@ function fightUnits(state, enemies, title, tag) {
   if (!spent) return fail("军令不足");
   state.battleNonce += 1;
   // Translation and display names must never decide a fight.
-  const armyKey = units => units.map(u => `${u.uid}:${u.level}:${u.pos}:${u.hp}`).join(",");
-  const seed = hashStr(`${tag}|${state.battleNonce}|${armyKey(side.units)}|${armyKey(enemies)}`);
+  const seed = encounterSeed(tag,state.battleNonce,side.units,enemies);
   const sim = simulate(side.units, enemies, seed);
   const win = sim.winner === "attacker";
   const draw = sim.winner === "draw";
@@ -1214,10 +1322,10 @@ function fightUnits(state, enemies, title, tag) {
     else state.res.orders += 1;
   }
   applyCasualties(state, sim.A);
-  const face = (u) => ({ uid: u.uid, id: u.id, name: u.name, art: u.art, pos: u.pos, hp: u.maxHp, maxHp: u.maxHp, klass: u.klass });
+  const face = battleFace;
   const left = side.units.map(face);
   const right = enemies.map(face);
-  state.reports.unshift({
+  rememberReport(state,{
     abs: state.abs,
     title,
     win, draw,
@@ -1236,11 +1344,97 @@ function fightUnits(state, enemies, title, tag) {
       right,
     },
   });
-  if (state.reports.length > 12) state.reports.length = 12;
-  state.reports.forEach((row, index) => {
-    if (index >= 5 && row.snapshot) delete row.snapshot;
-  });
+
   return ok({ sim, win, draw, seed, spent, left, right });
+}
+
+// Battle settlement stays on the same path as ordinary campaign battles.
+// First clears fund the captured works. Replaying only improves a star score.
+export function holdJiangling(state,index,lane,order){
+  const w=Number.isInteger(index)?DEFENSE[index]:null;
+  const block=portLock(state,w,lane,order);
+  if(block)return fail(block);
+  const title="江陵 · "+w.name;
+  const fight=fightUnits(state,portFoes(w,makeNpc),title,"defense",{order,lane});
+  if(!fight.ok)return fight;
+  const stars=portStars(fight),first=fight.win&&index===defended(state);
+  const rewards=[];
+  if(fight.win){
+    const r=state.jiangling??={version:1,stars:[]};
+    r.stars[index]=Math.max(stars,r.stars[index]||0);
+    bump(state,"campaign");
+    if(first){
+      const veterans=new Set(fight.left.map(u=>u.id));
+      const grant=portXp(w);
+      for(const g of state.generals)if(veterans.has(g.id))grantXp(state,g,grant);
+      rewards.push(...giveReward(state,portSpoils(w)),"出阵经验 "+grant);
+      if(w.restore>state.buildings.main)rewards.push("可修复府城至 "+w.restore+" 级");
+    }
+  }
+  const note=portNote(w,lane,order)+" · "+(fight.win?"★".repeat(stars)+(first?" 初捷":" 再战"):"失守");
+  const record={...battleResult(state,{...fight,title},rewards),stage:"jiangling",portStage:index,
+    raidNote:note,serial:state.battleNonce};
+  state.result=record;
+  state.reports[0].snapshot={...record,replay:true};
+  news(state,w.name+" · "+note);
+  refreshQuest(state);
+  return ok({stars,first});
+}
+
+// A guest fights once, receives no permanent XP and never enters the roster.
+// Each newly defeated captain raises the limit and funds one tier of works.
+export function challengeBanner(s,index,ally=""){
+  const w=Number.isInteger(index)?DUELS[index]:null;
+  const block=summonLock(s,w,ally);
+  if(block)return fail(block);
+  const guest=guestUnit(s,w,ally,makeNpc);
+  if(ally&&!guest)return fail("阵中没有接应援将的位置");
+  const title="问鼎 · "+w.name;
+  const fight=fightUnits(s,crownGuard(s,w,makeNpc),title,"summit",{guest});
+  if(!fight.ok)return fight;
+  const stars=crownGrade(fight),prior=summitMark(s,index),first=fight.win&&!prior;
+  const rewards=[];
+  if(fight.win){
+    bump(s,"campaign");
+    if(first){
+      const prize=crownReward(s,w);
+      const track=s.crown??={version:1,marks:[]};
+      track.marks.push({i:index,stars,rounds:fight.sim.rounds});
+      const active=new Set(fight.left.map(u=>u.uid));
+      for(const g of s.generals)if(active.has(g.id))grantXp(s,g,prize.xp);
+      for(let lv=s.buildings.main+1;lv<=prize.next;lv++)applyBuild(s,"main",lv);
+      for(const f of prize.facilities)applyBuild(s,f.id,f.target);
+      rewards.push("府城 "+prize.next+" 级",...prize.facilities.map(f=>f.name+" "+f.target+" 级"),
+        "结盟 "+GENERAL[w.boss].name,...giveReward(s,prize.spoils));
+    }else{
+      const best=Math.max(prior.stars,stars);
+      prior.rounds=Math.min(fight.sim.rounds,prior.rounds);
+      if(best>prior.stars)rewards.push("星级提升至 "+best);
+      prior.stars=best;
+    }
+  }
+  const line=crownLine(w,ally)+" · "+(fight.win?"★".repeat(stars):"退兵");
+  s.result={...battleResult(s,{...fight,title},rewards),stage:"summit",challenge:index,
+    raidNote:line,serial:s.battleNonce,guest:ally,first};
+  s.reports[0].snapshot={...s.result,replay:true};
+  news(s,w.name+" · "+line);
+  refreshQuest(s);
+  return ok({stars,first});
+}
+
+// Town improvements are optional. They come from recaptured facilities and
+// are proportional to the farthest line held, never to the number of retries.
+export function acceptWorks(state){
+  const plan=repairPlan(state);
+  if(state.result||state.pending||!plan.length)return fail("当前没有待修复的城防");
+  for(const {id,from,target} of plan){
+    if(id==="main")for(let lv=from+1;lv<=target;lv++)applyBuild(state,id,lv);
+    else applyBuild(state,id,target);
+  }
+  refreshQuest(state);
+  const text="江陵修复 · "+worksSummary(plan);
+  news(state,text);
+  return ok({text});
 }
 
 function inCampaignLock(state) {
@@ -1276,7 +1470,7 @@ export function campaignFight(state, nodeId) {
   const node = NODE[nodeId];
   const faction = FACTIONS.find(f => f.id === node.faction);
   const enemies = defendersFor(node);
-  const fought = fightUnits(state, enemies, node.name, "campaign");
+  const fought = fightUnits(state, enemies, node.name, "campaign",node.id);
   if (!fought.ok) return fought;
   state.lastFront = node.faction;
   state.cd.campaign = cdLeft(state, "campaign") + addedCooldown("campaign", 0, state.daily.campaigns || 0);
@@ -1423,7 +1617,7 @@ function battleResult(state, fought, rewards) {
   return {
     kind: "battle",
     title: fought.title,
-    win: fought.win,
+    win: fought.win,draw:fought.draw,
     rounds: fought.sim.rounds,
     events: fought.sim.log,
     lines: fought.sim.log.map((l) => l.text),
@@ -1479,12 +1673,34 @@ export function claimMain(state) {
   return ok({ got, title: q.title });
 }
 
+// Keep the legacy high-level pool. Before it opens, every assignment
+// uses a building and an action available on the first day.
+export function dailyOrders(state) {
+  const tasks=state.daily.tasks||[
+    {id:"camp-levy",type:"levy",name:"征收城税",need:1,stars:1,merit:15},
+    {id:"camp-train",type:"train",name:"派武将训练",need:1,stars:1,merit:15},
+    {id:"camp-win",type:"campaign",name:"征战获胜",need:1,stars:1,merit:25},
+  ];
+  // Land and vassals can be exhausted permanently. Give each finite order
+  // a repeatable option with the same claim id, including on an older save.
+  const alternatives={
+    farm:["train","训练"],mine:["levy","征收"],attack:["campaign","征战获胜"],
+  };
+  return tasks.map(task=>{
+    const extra=alternatives[task.type];
+    const done=(state.daily.progress[task.type]||0)+(extra?state.daily.progress[extra[0]]||0:0);
+    const progress=task.auto?task.need:Math.min(task.need,done);
+    const claimed=!!state.daily.claimed[task.id];
+    const name=extra?task.name+"或"+extra[1]:task.name;
+    return {...task,name,go:extra?.[0]||task.type,progress,claimed,ready:!claimed&&progress>=task.need};
+  });
+}
 export function claimDaily(state, id) {
-  const task = (state.daily.tasks || []).find((t) => t.id === id);
+  const task = dailyOrders(state).find((t) => t.id === id);
   if (!task) return fail("没有这个日常");
   if (state.daily.claimed[id]) return fail("已领取");
-  if (!task.auto && (state.daily.progress[task.type] || 0) < task.need) return fail("尚未完成");
-  gainMerit(state, task.merit);
+  if (!task.ready) return fail("尚未完成");
+  const earned=gainMerit(state, task.merit);
   let book = null;
   if (task.book && ITEM[task.book]) {
     addItem(state, task.book);
@@ -1493,7 +1709,7 @@ export function claimDaily(state, id) {
   state.daily.claimed[id] = true;
   if (task.stars > (state.quest.bestStar || 0)) state.quest.bestStar = task.stars;
   news(state, `领取日常「${task.name}」`);
-  return ok({ book });
+  return ok({book,text:`军功 +${earned}${book?" · "+book:""}`});
 }
 
 export function claimFaction(state, faction) {
@@ -1564,7 +1780,9 @@ export function investCity(state) {
 
 export function relocationPreview(state, regionId) {
   const dest = REGION[regionId];
-  if (!dest) return fail("没有这个地区");
+  if (!Object.hasOwn(REGION,regionId)) return fail("没有这个地区");
+  if(dest.id==="jiangling"&&!portOpen(state))return fail("平定汉中与淮南，在赤壁击破曹操帅舰后开放");
+  if((dest.id==="jiangling"||state.region==="jiangling")&&(state.river?.run?.status==="active"||state.operation?.status==="active"||state.raid?.status==="active"))return fail("请先完成当前出征");
   if (dest.id === state.region) return fail("已在此地");
   if (dest.need && !factionDone(state, dest.need)) return fail("去路未开");
   if (dest.nation && state.nation !== dest.nation) return fail(state.nation ? "这是别国的城" : "先选定国家");
@@ -1788,6 +2006,13 @@ function advance(state, notes) {
     state.eliteUses = {};
   }
   if (mark === "22:00") state.daily.mall = {};
+  campMinute(state,notes,c,state.abs);
+}
+
+// Production and jobs share the same arithmetic while the local campaign is
+// closed. Only deadlines move. Calendar, politics, encounters and daily
+// rewards stay where the player left them.
+function campMinute(state,notes,c,at){
   const cap = orderCap(state.buildings.main, c.season);
   if (state.res.orders < cap) {
     state.frac.orders += 1;
@@ -1813,11 +2038,11 @@ function advance(state, notes) {
   }
   for (const g of state.generals) {
     if (!g.train) continue;
-    if (state.abs <= g.train.until) {
+    if (at <= g.train.until) {
       const per = trainXpPerMin(state.buildings.drill || 1, g.train.mode, c.season);
       grantXp(state, g, per);
     }
-    if (state.abs >= g.train.until) {
+    if (at >= g.train.until) {
       g.train = null;
       notes.push(`${GENERAL[g.id].name} 训练结束`);
       news(state, `${GENERAL[g.id].name} 训练结束`);
@@ -1828,16 +2053,16 @@ function advance(state, notes) {
       if (state.cd[key] > 0) state.cd[key] -= 1;
     }
   }
-  if (state.weave && state.abs >= state.weave.until) {
+  if (state.weave && at >= state.weave.until) {
     const payout = state.weave.payout;
     state.weave = null;
     gainSilver(state, payout);
     news(state, `织成布匹，银 +${payout}`);
   }
-  if (state.delegate && state.abs >= state.delegate.until) {
+  if (state.delegate && at >= state.delegate.until) {
     const job = state.delegate;
     state.delegate = null;
-    const rng = mulberry32(hashStr(`del:${state.abs}:${job.kind}`));
+    const rng = mulberry32(hashStr(`del:${at}:${job.kind}`));
     const tables = [
       [["white", 70], ["blue", 25], ["green", 5]],
       [["blue", 45], ["green", 35], ["yellow", 20]],
@@ -1853,14 +2078,41 @@ function advance(state, notes) {
     if (ITEM[tpl]) addItem(state, tpl);
     news(state, `委派归来，获得${ITEM[tpl]?.name || "货物"}`);
   }
-  const arrived = state.caravans.filter((cvan) => state.abs >= cvan.until);
+  const arrived = state.caravans.filter((cvan) => at >= cvan.until);
   if (arrived.length) {
-    state.caravans = state.caravans.filter((cvan) => state.abs < cvan.until);
+    state.caravans = state.caravans.filter((cvan) => at < cvan.until);
     for (const cvan of arrived) {
       gainSilver(state, cvan.payout);
       news(state, `${cvan.name}商队归来，银 +${cvan.payout}`);
     }
   }
+}
+
+export function recoverCamp(state,savedAt,now=Date.now(),fraction=0){
+  if(!Number.isSafeInteger(savedAt)||savedAt<=0||!Number.isSafeInteger(now)||now<savedAt||!state.started)return null;
+  const elapsed=(now-savedAt)/REAL_MS_PER_GAME_MIN+(fraction>=0&&fraction<1&&Number.isFinite(fraction)?fraction:0);
+  const minutes=Math.min(24*60,Math.floor(elapsed));
+  state.bank=elapsed-Math.floor(elapsed);
+  state.lastReal=now;
+  if(!minutes)return null;
+  const epoch=clock(state.abs),prior={...state.res},notes=[];
+  const jobs=state.caravans.length+Number(!!state.weave)+Number(!!state.delegate);
+  const waiting=Object.values(state.cd).filter(x=>x>0).length;
+  for(let step=1;step<=minutes;step++)campMinute(state,notes,epoch,state.abs+step);
+  for(const job of [state.weave,state.delegate,...state.caravans,...state.generals.map(g=>g.train)])if(job)job.until-=minutes;
+  for(const timer of ["volunteerReady","investReady"])if(state[timer]>state.abs)state[timer]=Math.max(state.abs,state[timer]-minutes);
+  const complete=jobs-state.caravans.length-Number(!!state.weave)-Number(!!state.delegate);
+  const cleared=waiting-Object.values(state.cd).filter(x=>x>0).length;
+  const gains=[["orders","军令"],["silver","银"],["food","粮"]].filter(([k])=>state.res[k]>prior[k])
+    .map(([k,label])=>label+" +"+(state.res[k]-prior[k]));
+  if(cleared)gains.push("冷却完成 "+cleared+" 项");
+  if(complete)gains.push("差事完成 "+complete+" 项");
+  gains.push(...notes);
+  refreshQuest(state);
+  if(!gains.length)return null;
+  const text="离营休整 · "+gains.join("，");
+  news(state,text);
+  return {text,minutes,gains};
 }
 
 function lordState(state, id) {

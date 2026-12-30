@@ -1,6 +1,6 @@
 // A v2 save retains permanent IDs, but the old replays also stored display strings.
 // Only rewrite engine-generated text. In particular, leave the lord and chat alone.
-import { GENERAL } from "./data.js?v=47f978d959d2";
+import { GENERAL } from "./data.js?v=97f666ac0abd";
 
 const aliases = {
   "赵衡": "zhaolin",

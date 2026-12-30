@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Script } from 'node:vm';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { prepareSouth, play } from '../tests/fixtures/campaign.mjs';
+import { prepareSouth, prepareRiver, prepareJiangling, prepareSummit, play } from '../tests/fixtures/campaign.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
@@ -84,7 +84,8 @@ function assets(images) {
     (_, prefix, file) => prefix + url(file));
 }
 
-const css = [read('css/game.css'), read('css/realm.css')].join('\n');
+const cssFiles=['css/game.css','css/realm.css','css/tavern.css','css/command.css','css/march.css','css/alliance.css','css/river.css','css/muster.css','css/jiangling.css','css/crown.css'];
+const css = cssFiles.map(read).join('\n');
 for (const [, file] of css.matchAll(/\.\.\/(assets\/[\w./-]+\.(?:webp|jpg|svg))/g)) {
   assert.ok(art[file], 'Missing CSS asset ' + file);
 }
@@ -99,6 +100,18 @@ const boot = [
 new Script(boot);
 const release = process.argv.includes('--release');
 const json = object => JSON.stringify(object).replaceAll('<', '\\u003c');
+function crownTrial() {
+  const s=prepareSummit();
+  return {...s,lastReal:0,lord:"长风",reports:[],news:[],chat:[]};
+}
+function portTrial() {
+  const s=prepareJiangling();
+  return {...s,lastReal:0,lord:"长风",reports:[],news:[],chat:[]};
+}
+function riverTrial() {
+  const s=prepareRiver();
+  return {...s,lastReal:0,lord:"长风",reports:[],news:[],chat:[]};
+}
 function buildTrial() {
   const s = prepareSouth();
   play(s).act("place", "zhangliang", 3);
@@ -112,9 +125,20 @@ function buildTrial() {
     .replace(/  <link rel="preload".*\n/, '')
     .replace('href="assets/favicon.svg"', () => 'href="data:image/svg+xml;base64,' + art['assets/favicon.svg'][1] + '"')
     .replace('<link rel="stylesheet" href="css/realm.css">', '')
+    .replace('<link rel="stylesheet" href="css/tavern.css">', '')
+    .replace('<link rel="stylesheet" href="css/command.css">', '')
+    .replace('<link rel="stylesheet" href="css/march.css">', '')
+    .replace('<link rel="stylesheet" href="css/alliance.css">', '')
+    .replace('<link rel="stylesheet" href="css/river.css">', '')
+    .replace('<link rel="stylesheet" href="css/muster.css">', '')
+    .replace('<link rel="stylesheet" href="css/jiangling.css">', '')
+    .replace('<link rel="stylesheet" href="css/crown.css">', '')
     .replace('<link rel="stylesheet" href="css/game.css">', '<style id="game-css"></style>')
     .replace('<script type="module" src="js/main.js"></script>', () => [
       '<script id="campaign-sample" type="application/json">' + json(s) + '</script>',
+      '<script id="crown-sample" type="application/json">' + json(crownTrial()) + '</script>',
+      '<script id="port-sample" type="application/json">' + json(portTrial()) + '</script>',
+      '<script id="river-sample" type="application/json">' + json(riverTrial()) + '</script>',
       '<script id="art-bank" type="application/json">' + json(art) + '</script>',
       '<script>\n' + boot.replace(/<\/script/gi, '<\\/script') + '\n</script>',
     ].join('\n  '));
@@ -136,7 +160,7 @@ if (release || process.argv.includes('--static')) {
   const hash = createHash("sha256").update(css);
   for (const file of emitted) hash.update(file).update(read(file));
   const cacheKey = hash.digest("hex").slice(0,12);
-  for (const path of [...emitted, 'css/game.css', 'css/realm.css', ...Object.keys(art)]) {
+  for (const path of [...emitted, ...cssFiles, ...Object.keys(art)]) {
     const to = join(folder, path);
     mkdirSync(dirname(to), { recursive: true });
     if (emitted.has(path)) {
@@ -166,6 +190,9 @@ if (release || process.argv.includes('--static')) {
     .replace('assets/art/realm/county.webp',release ? 'assets/art/realm/county.webp' : 'assets/art/campaign/fronts.webp')
     .replace('  <script type="module"', () =>
     (release ? '' : '  <script type="application/json" id="campaign-sample">' + json(s) + '</script>\n') +
+    (release ? '' : '  <script type="application/json" id="crown-sample">' + json(crownTrial()) + '</script>\n') +
+    (release ? '' : '  <script type="application/json" id="port-sample">' + json(portTrial()) + '</script>\n') +
+    (release ? '' : '  <script type="application/json" id="river-sample">' + json(riverTrial()) + '</script>\n') +
     '  <script type="application/json" id="campaign-faces">' + json(faces) + '</script>\n' +
     '  <script type="application/json" id="campaign-symbols">' + json(symbols) + '</script>\n  <script type="module"');
   assert.equal(page.includes('id="campaign-sample"'), !release);
