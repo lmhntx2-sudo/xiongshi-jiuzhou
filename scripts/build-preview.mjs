@@ -102,20 +102,21 @@ const release = process.argv.includes('--release');
 const json = object => JSON.stringify(object).replaceAll('<', '\\u003c');
 function crownTrial() {
   const s=prepareSummit();
-  return {...s,lastReal:0,lord:"长风",reports:[],news:[],chat:[]};
+  return {...s,previewOnly:true,lastReal:0,lord:"长风",reports:[],news:[],chat:[]};
 }
 function portTrial() {
   const s=prepareJiangling();
-  return {...s,lastReal:0,lord:"长风",reports:[],news:[],chat:[]};
+  return {...s,previewOnly:true,lastReal:0,lord:"长风",reports:[],news:[],chat:[]};
 }
 function riverTrial() {
   const s=prepareRiver();
-  return {...s,lastReal:0,lord:"长风",reports:[],news:[],chat:[]};
+  return {...s,previewOnly:true,lastReal:0,lord:"长风",reports:[],news:[],chat:[]};
 }
 function buildTrial() {
   const s = prepareSouth();
   play(s).act("place", "zhangliang", 3);
   play(s).act("arm");
+  s.previewOnly = true;
   s.lastReal = 0; // revive() supplies the actual starting time on each device.
   s.reports = [];
   s.news = [];
@@ -195,7 +196,9 @@ if (release || process.argv.includes('--static')) {
     (release ? '' : '  <script type="application/json" id="river-sample">' + json(riverTrial()) + '</script>\n') +
     '  <script type="application/json" id="campaign-faces">' + json(faces) + '</script>\n' +
     '  <script type="application/json" id="campaign-symbols">' + json(symbols) + '</script>\n  <script type="module"');
-  assert.equal(page.includes('id="campaign-sample"'), !release);
+  const samples=[...page.matchAll(/id="(\w+-sample)">(.*?)<\/script>/g)];
+  assert.equal(samples.length,release?0:4);
+  for(const [,id,raw] of samples)assert.equal(JSON.parse(raw).previewOnly,true,id);
   writeFileSync(join(folder, 'index.html'), page);
   console.log(release ? 'Public build' : 'Static preview', folder, cacheKey);
 }

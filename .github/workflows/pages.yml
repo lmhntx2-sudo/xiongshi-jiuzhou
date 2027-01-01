@@ -1,30 +1,45 @@
-name: Deploy GitHub Pages
+name: Verify Pages release
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+# Publication stays with gh-pages. This job cannot deploy the raw source tree.
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  deploy:
+  verify:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run campaign and save regressions
+        run: node --test --test-isolation=none tests/*.mjs
+      - name: Build production files
+        run: node scripts/build-preview.mjs --release
+      - name: Verify production entry point
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync,existsSync} from "node:fs";
+          import assert from "node:assert/strict";
+          const root="preview/release/";
+          const page=readFileSync(root+"index.html","utf8");
+          assert.doesNotMatch(page,/id=["'][^"']*-sample["']/);
+          const paths=[...page.matchAll(/(?:href|src)="((?:css|js)\/[^"]+)"/g)].map(m=>m[1]);
+          assert.ok(paths.some(f=>f.startsWith("js/main.js?")));
+          assert.ok(paths.some(f=>f.startsWith("css/game.css?")));
+          const keys=new Set();
+          for(const path of paths){
+            assert.match(path,/\?v=[a-f0-9]{12}$/);
+            const [file,key]=path.split("?");
+            assert.ok(existsSync(root+file),file);
+            keys.add(key);
+          }
+          assert.equal(keys.size,1);
+          JS

@@ -29,7 +29,7 @@ export function openLeague(s,slot,handlers){
       try{
         if(!transport){
           if(!handlers.current())return;
-          transport=connectAlliance(slot,s,handlers.persist);v.hosted=transport.hosted;
+          transport=connectAlliance(slot,s,handlers.persist,handlers.preview);v.hosted=transport.hosted;
         }
         const prev=v.data;
         const result=await transport.send({seq:(prev?.me.seq||0)+1,room:prev?.room?.id,...command});

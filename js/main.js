@@ -16,7 +16,7 @@ import { openTavern, markCampaign, WARDROBE, tavernDayChanged } from "./tavern.j
 import { newInn, innAction } from "./inn-ui.js";
 import { playArrival } from "./arrival.js";
 import { saveSlots } from "./save-slots.js";
-import { BACKUP_LIMIT, slotName, saveText, readBackup, backupSummary, exportFile } from "./save-backup.js";
+import { BACKUP_LIMIT, slotName, saveText, readBackup, restoreSave, lineupNotice, backupSummary, exportFile } from "./save-backup.js";
 import { wearHonor } from "./achievements.js";
 import { commandState, commandChoice } from "./command.js";
 import { openLeague } from "./alliance-controller.js";
@@ -67,19 +67,15 @@ const pendingCamp=new WeakMap();
 function loadSlot(key) {
   try {
     const raw = slots.read(key);
-    if (!raw) return null;
+    if (raw===null) return null;
     const data=JSON.parse(raw);
     const stamp={at:data?.lastReal,bank:data?.bank};
-    const saved=revive(data);
+    const saved=restoreSave(data,{preview:!!sample});
     pendingCamp.set(saved,stamp);
-    // Battle costs and awards are already committed before the replay starts.
-    // Returning through the title must not leave the next fight blocked.
-    if (saved.result) dismissResult(saved);
     return saved;
-  } catch (error) {
-    resetNotice = error.code === "reset" || error instanceof SyntaxError
-      ? "存档无法读取。可以重新开局。"
-      : "浏览器限制了存档，进度只在本次打开时保留。";
+  } catch {
+    slots.protect(key);
+    resetNotice="无法读取存档。已保护原档，新进度仅本次有效，请及时导出。";
     return null;
   }
 }
@@ -137,11 +133,16 @@ function persist() {
   if (!state || deputy) return;
   saveMarchClock(state,view.cmd?.field);
   const key = activeSlot();
-  const raw = JSON.stringify({ ...state, result:null });
+  const raw = saveText(state,view);
   checkpoint = state.abs;
   const status=slots.write(key,raw);
   if (status==="changed") resumeElsewhere();
-  if (status==="memory") view.resetNotice = "进度只在本次打开时保留。";
+  if (status==="memory"){
+    view.resetNotice = "进度仅本次有效，请在关闭前导出存档或重试保存。";
+    if(!view.temporary)say(view.resetNotice);
+    view.temporary=true;
+  }
+  return status;
 }
 
 function resumeElsewhere() {
@@ -187,9 +188,10 @@ function enter(save, front, earlier = false, atCity = false, muster = false, riv
   const summary=away&&recoverCamp(save,away.at,Date.now(),away.bank);
   openTavern(state);
   view.inn=null;
-  view.resetNotice = resetNotice;
   view.earlier = earlier;
   view.trial = Boolean(front);
+  view.resetNotice = "";
+  view.temporary=false;
   view.mode = "play";
   view.creating = false;
   view.screen = front && !atCity ? "campaign" : "city";
@@ -206,9 +208,12 @@ function enter(save, front, earlier = false, atCity = false, muster = false, riv
   else if(muster){ view.screen="command";view.cmd=commandState(state,location.hash==="#raid"?"raid":"march"); }
   state.lastReal = Date.now();
   seenAbs = state.abs;
-  say(summary?.text||"",summary?"open-news":"");
-  persist();
+  const status=persist();
+  if(view.mode!=="play")return status;
+  const notice=status==="memory"?view.resetNotice:lineupNotice(save);
+  say(notice||summary?.text||"",summary&&!notice?"open-news":"");
   draw();
+  return status;
 }
 
 function title() {
@@ -235,6 +240,7 @@ function title() {
   view.riverSave = riverSample ? loadSlot(RIVER_KEY) : null;
   view.earlierSave = sample ? loadSlot(EARLIER_KEY) : null;
   Object.assign(view,lateProgress());
+  if(slots.temporary(KEY)&&!state)view.resetNotice=resetNotice;
   say("");
   draw();
 }
@@ -510,6 +516,9 @@ function say(text, act = "") {
 }
 
 function confirmation(name,arg,arg2) {
+  if(name==="save-retry"&&view.temporary){
+    return {title:"保存本次临时进度？",detail:"将用本次进度更新当前存档。无法解析的原档会先另存一份。若其他窗口已更新存档，本次不会覆盖。"};
+  }
   if (name==="nation") {
     const country = NATIONS.find(n=>n.id===arg);
     if (country) return {title:`投效${country.name}国`,detail:"选定国家后不能更改，迁城时将放弃旧城的矿与客田。"};
@@ -1422,8 +1431,22 @@ function act(name, arg, arg2, arg3) {
       if (!last.win || next) open("node", next?.id || last.nodeId);
       else open("chapter");
     }
+  } else if(name==="save-retry"&&view.skipConfirm&&view.temporary&&
+            view.modal?.name==="secretary"&&view.archive==="save"){
+    persist();
+    const status=slots.retry(activeSlot());
+    if(status==="saved"){
+      view.temporary=false;
+      view.resetNotice="";
+      say("已保存到当前浏览器。");
+    }else{
+      say(status==="changed"?"浏览器原档已变化，未覆盖。请先导出本次进度。":
+        status==="occupied"?"已有其他原档备份，未覆盖。请导出本次进度。":
+        "保存未成功，请导出本次进度。");
+    }
+    draw();return;
   } else if (name === "backup-download") {
-    try{exportFile(state);say("请在浏览器下载列表中查看存档");}
+    try{exportFile(state,view);say("请在浏览器下载列表中查看存档");}
     catch{say("下载未成功，请用下方的文字备份");}
     draw();return;
   } else if (name === "backup-choose") {
@@ -1432,19 +1455,23 @@ function act(name, arg, arg2, arg3) {
     say("存档已选中，请复制保存");
     draw();
     const area = app.querySelector("[name=savejson]");
-    if (area) { area.value=saveText(state);area.focus();area.select(); }
+    if (area) { area.value=saveText(state,view);area.focus();area.select(); }
     return;
   } else if (name === "import") {
     prepareLoad(readField(app, "savejson"));return;
   } else if (name === "backup-apply" && view.skipConfirm && typeof arg==="object") {
     if(slots.changed(activeSlot()))return resumeElsewhere();
-    enter(arg,view.trial?preferredFront(arg):null,view.earlier,true,view.commandTrial,view.riverTrial,view.portTrial,view.crownTrial);
+    const status=enter(arg,view.trial?preferredFront(arg):null,view.earlier,true,view.commandTrial,view.riverTrial,view.portTrial,view.crownTrial);
     if(view.mode!=="play")return;
-    say("已载入 · "+backupSummary(state));
+    if(status==="saved")say(lineupNotice(state)||"已载入 · "+backupSummary(state));
   } else if (name === "reset") {
-    if (!window.confirm("确认清除当前存档并返回标题？")) return;
+    if (!window.confirm(slots.temporary(activeSlot())?"仅清除本次临时进度并返回标题？浏览器原档保留。":"确认清除当前存档并返回标题？")) return;
     const key = activeSlot();
-    if(!slots.clear(key)){resumeElsewhere();return;}
+    if(!slots.clear(key)){
+      if(slots.changed(key))resumeElsewhere();
+      else {say("无法清除存档，原进度未变。");draw();}
+      return;
+    }
     title();
     return;
   } else if (name === "unequip") res = unequip(state, arg, arg2);

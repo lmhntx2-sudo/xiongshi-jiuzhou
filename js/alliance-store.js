@@ -5,14 +5,19 @@ import { newRealm, transact } from "./alliance.js";
 function random(){
   return Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,"0")).join("");
 }
-let ready;
-function worldDB(){
-  if(!ready)ready=new Promise((resolve,reject)=>{
-    const r=indexedDB.open("jiuzhou-private-world-1",1);
+// Preview seats share their own realm even when served on the same origin.
+const worlds=new Map();
+function worldDB(preview){
+  const name=preview?"jiuzhou-preview-world-1":"jiuzhou-private-world-1";
+  if(worlds.has(name))return worlds.get(name);
+  const ready=new Promise((resolve,reject)=>{
+    const r=indexedDB.open(name,1);
     r.onupgradeneeded=()=>r.result.createObjectStore("state");
     r.onsuccess=()=>resolve(r.result);
-    r.onerror=()=>{ready=null;reject(Error("无法打开本机战区，请允许浏览器保存数据"));};
+    r.onerror=()=>{reject(Error("无法打开本机战区，请允许浏览器保存数据"));};
   });
+  worlds.set(name,ready);
+  ready.catch(()=>worlds.delete(name));
   return ready;
 }
 function local(db,token,cmd){
@@ -33,7 +38,7 @@ function local(db,token,cmd){
     tx.onabort=()=>reject(Error("保存失败，请检查磁盘空间后重试"));
   });
 }
-export function connectAlliance(slot,save,persist){
+export function connectAlliance(slot,save,persist,preview=false){
   const hosted=!!document.getElementById("jiuzhou-host");
   // The profile label is portable, the bearer pass is not. Starting a fresh
   // campaign in the same slot must never grant its predecessor's winnings.
@@ -45,7 +50,7 @@ export function connectAlliance(slot,save,persist){
   let pass=localStorage.getItem(id);
   if(!pass||!/^[a-f0-9]{48}$/.test(pass)){pass=random();localStorage.setItem(id,pass);}
   async function send(cmd){
-    if(!hosted)return local(await worldDB(),pass,cmd);
+    if(!hosted)return local(await worldDB(preview),pass,cmd);
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
     try{
       const res=await fetch("/alliance",{method:"POST",credentials:"omit",redirect:"error",signal:controller.signal,

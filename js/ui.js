@@ -1381,9 +1381,11 @@ function renderSecretary(state, view) {
   const summary = `<div class="rowline archive-nav">${tabs}<span>战斗 ${state.stats.battles} · 胜 ${state.stats.wins} · 征收 ${state.stats.levy} · 玉石 ${state.res.jade}</span></div>`;
   if (section === "save") {
     const slot = slotName(view);
+    const info=view.preview?"试玩存档仅可在试玩版载入，不能转入正式开局。":"进度保存在当前浏览器。换设备时请先下载存档，再到正式版载入。联机世界独立保存。";
     return `${summary}<h3>${slot} · ${esc(state.lord)} · 府城 ${state.buildings.main} 级</h3>
-      <p>${view.resetNotice ? esc(view.resetNotice) : "进度保存在当前浏览器。换浏览器、换设备或改用离线版时，可下载本局存档，再从文件载入。联机世界独立保存。"}</p>
+      <p>${view.resetNotice ? esc(view.resetNotice) : info}</p>
       <div class="rowline">
+        ${view.temporary?'<button class="btn" data-act="save-retry">重试保存</button>':""}
         <button class="btn" data-act="backup-download">下载本局存档</button>
         <button class="btn ghost" data-act="backup-choose">从文件载入</button>
         <input type="file" hidden name="savefile" accept=".json,application/json" aria-label="选取存档">
